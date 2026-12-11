@@ -14,6 +14,9 @@ final class PlayerModel: ObservableObject {
     @Published private(set) var error: String?
     @Published private(set) var documentError: String?
     @Published private(set) var openingDocument = false
+    @Published private(set) var preparing = false
+    @Published private(set) var activeSounds: PreparedAudio.Sounds?
+    let soundPackage = SoundPackage()
     #if DEBUG
     let probe = ProcessInfo.processInfo.arguments.contains("--observe-mixer") ? TAMixerProbe() : nil
     @Published private(set) var outputReport = "0,0,0,0"
@@ -36,6 +39,8 @@ final class PlayerModel: ObservableObject {
     private let session = AVAudioSession.sharedInstance()
     private var run: AudioRun?
     private var documentOpen: Task<Void, Never>?
+    private var preparation: Task<Void, Never>?
+    private var preparationID: UUID?
     private var sessionActive = false
     private var interruptionInProgress = false
     private var resumeAfterInterruption = false
@@ -101,6 +106,7 @@ final class PlayerModel: ObservableObject {
         timer?.invalidate()
         observers.forEach(NotificationCenter.default.removeObserver)
         for (command, target) in remoteTargets { command.removeTarget(target) }
+        preparation?.cancel()
         run = nil
         if sessionActive { try? session.setActive(false, options: .notifyOthersOnDeactivation) }
     }
@@ -163,7 +169,7 @@ final class PlayerModel: ObservableObject {
     }
 
     func play() {
-        guard state != .playing else { return }
+        guard state != .playing, !preparing else { return }
         interruptionInProgress = false
         resumeAfterInterruption = false
         if drain != nil {
@@ -201,9 +207,11 @@ final class PlayerModel: ObservableObject {
         // must not be bypassed by recovery before its notification arrives.
         guard !automatic || canRecoverOnCurrentOutput else { suspendOutput(); return }
         error = nil
-        if state == .stopped { run = nil }
+        if run == nil {
+            prepareRun(automatic: automatic)
+            return
+        }
         do {
-            if run == nil { run = try AudioRun(work: work) }
             if !sessionActive {
                 try session.setCategory(.playback, mode: .default)
                 try session.setActive(true)
@@ -217,14 +225,52 @@ final class PlayerModel: ObservableObject {
             run?.setRunning(true)
             try run?.startGraph()
             state = .playing
+            activeSounds = run?.sounds
         } catch {
             run?.setRunning(false)
             releaseGraph()
             if state == .playing { state = .paused }
+            if state == .stopped { run = nil }
             self.error = error.localizedDescription
         }
         tick()
         publishNowPlaying()
+    }
+
+    private func prepareRun(automatic: Bool) {
+        guard preparationID == nil else { return }
+        let id = UUID()
+        let work = self.work
+        let disk = soundPackage.disk
+        preparationID = id
+        preparing = true
+        preparation = Task { [weak self] in
+            let result: Result<PreparedAudio, Error>
+            do { result = .success(try await disk.prepare(work)) }
+            catch { result = .failure(error) }
+            guard let self, self.preparationID == id else { return }
+            self.clearPreparation()
+            switch result {
+            case .success(let prepared):
+                self.run = AudioRun(prepared: prepared)
+                self.startPlayback(automatic: automatic)
+            case .failure(let error):
+                self.error = error.localizedDescription
+                if automatic { self.releaseGraph() }
+                self.publishNowPlaying()
+            }
+        }
+    }
+
+    private func cancelPreparation() {
+        preparation?.cancel()
+        clearPreparation()
+    }
+
+    private func clearPreparation() {
+        preparation = nil
+        preparationID = nil
+        preparing = false
     }
 
     func pause() {
@@ -242,6 +288,9 @@ final class PlayerModel: ObservableObject {
         playAfterDrain = false
         error = nil
         finishing = nil
+        let wasPreparing = preparing
+        cancelPreparation()
+        if wasPreparing { releaseGraph() }
         guard state != .stopped else { publishNowPlaying(); return }
         beginDrain()
         resetPosition()
@@ -338,6 +387,7 @@ final class PlayerModel: ObservableObject {
         state = .stopped
         elapsed = 0
         partIndex = 0
+        activeSounds = nil
     }
 
     private func settleResult(_ result: AudioRun.Result) {
@@ -413,6 +463,7 @@ final class PlayerModel: ObservableObject {
     }
 
     private func suspendOutput() {
+        cancelPreparation()
         playAfterDrain = false
         run?.setRunning(false)
         if state == .playing { state = .paused }

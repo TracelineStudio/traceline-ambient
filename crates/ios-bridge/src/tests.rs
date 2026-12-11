@@ -286,3 +286,54 @@ fn rejects_invalid_rate_and_short_planes() {
     assert!(left[0].is_nan() && right[0].is_nan());
     assert_eq!(player.frames(), 0);
 }
+
+#[test]
+#[ignore = "requires the verified, published general SoundFont"]
+fn optional_general_bank_changes_only_scores_using_its_programs() {
+    // The iPhone Sound package plan calls for Chapel, Foundry, and a
+    // built-in-only score to play through the actual bridge.
+    let bank = std::env::var_os("AMBIENT_IOS_SOUNDFONT").expect("set AMBIENT_IOS_SOUNDFONT");
+    let bank = c_path(Path::new(&bank));
+    assert!(unsafe { ta_soundfont_readable(bank.as_ptr()) });
+    for (name, uses_bank) in [("chapel", true), ("foundry", true), ("attic", false)] {
+        let score = scores_dir().join(format!("{name}.txt"));
+        let path = c_path(&score);
+        let with_bank =
+            unsafe { ta_player_open_with_bank(path.as_ptr(), RATE, SEED, 0, bank.as_ptr()) };
+        assert!(
+            !with_bank.is_null(),
+            "{name} should open with the released bank"
+        );
+        let mut with_bank = Player(with_bank);
+        let mut built_in = Player::open(&score, 0);
+        assert_eq!(
+            unsafe { ta_player_uses_bank(with_bank.0) },
+            uses_bank,
+            "{name}"
+        );
+        assert!(!unsafe { ta_player_uses_bank(built_in.0) });
+        with_bank.running(true);
+        built_in.running(true);
+        let count = RATE as usize * 6;
+        let sampled = with_bank.render(count);
+        let built_in_pcm = built_in.render(count);
+        let differs = sampled
+            .iter()
+            .zip(&built_in_pcm)
+            .any(|(sampled, built_in)| {
+                sampled
+                    .iter()
+                    .zip(built_in)
+                    .any(|(a, b)| a.to_bits() != b.to_bits())
+            });
+        assert_eq!(differs, uses_bank, "{name} PCM at {RATE} Hz");
+        println!(
+            "{name}: {count} stereo frames {}, bank active: {uses_bank}",
+            if differs {
+                "differ"
+            } else {
+                "match bit for bit"
+            }
+        );
+    }
+}

@@ -11,7 +11,7 @@ use std::{
         Arc,
     },
 };
-use traceline_ambient::{AmbientConfig, AmbientEngine, Piece, Playlist};
+use traceline_ambient::{AmbientConfig, AmbientEngine, Piece, Playlist, SoundBank};
 
 mod sequence;
 #[path = "../../bridge-common/sound.rs"]
@@ -49,6 +49,7 @@ pub struct TAPlayer {
     frames: AtomicU64,
     sequence: AtomicU64,
     _worker: Option<Worker>,
+    uses_bank: bool,
 }
 
 enum Source {
@@ -139,7 +140,7 @@ impl Render {
 }
 
 impl TAPlayer {
-    fn new(source: Source, fade: u32, worker: Option<Worker>) -> *mut Self {
+    fn new(source: Source, fade: u32, worker: Option<Worker>, uses_bank: bool) -> *mut Self {
         Box::into_raw(Box::new(Self {
             render: UnsafeCell::new(Render {
                 source,
@@ -154,6 +155,7 @@ impl TAPlayer {
             frames: AtomicU64::new(0),
             sequence: AtomicU64::new(0),
             _worker: worker,
+            uses_bank,
         }))
     }
 }
@@ -167,6 +169,50 @@ pub unsafe extern "C" fn ta_player_open(
     seed: u64,
     fade_frames: u32,
 ) -> *mut TAPlayer {
+    unsafe { open_player(path, rate, seed, fade_frames, None) }
+}
+
+/// # Safety
+/// `path` and `verified_bank` must point to readable NUL-terminated strings
+/// for this call. Verify the bank against the release digest before calling.
+#[no_mangle]
+pub unsafe extern "C" fn ta_player_open_with_bank(
+    path: *const c_char,
+    rate: u32,
+    seed: u64,
+    fade_frames: u32,
+    verified_bank: *const c_char,
+) -> *mut TAPlayer {
+    let Some(bank) = (unsafe { open_bank(verified_bank) }) else {
+        return std::ptr::null_mut();
+    };
+    unsafe { open_player(path, rate, seed, fade_frames, Some(&bank)) }
+}
+
+/// # Safety
+/// `verified_bank` must point to a readable NUL-terminated string for this
+/// call. Verify the bank against the release digest before calling.
+#[no_mangle]
+pub unsafe extern "C" fn ta_soundfont_readable(verified_bank: *const c_char) -> bool {
+    unsafe { open_bank(verified_bank) }.is_some()
+}
+
+unsafe fn open_bank(path: *const c_char) -> Option<SoundBank> {
+    if path.is_null() {
+        return None;
+    }
+    let path = unsafe { CStr::from_ptr(path) }.to_str().ok()?;
+    let file = std::fs::File::open(path).ok()?;
+    SoundBank::read_from(std::io::BufReader::new(file)).ok()
+}
+
+unsafe fn open_player(
+    path: *const c_char,
+    rate: u32,
+    seed: u64,
+    fade_frames: u32,
+    bank: Option<&SoundBank>,
+) -> *mut TAPlayer {
     if path.is_null() || !(8_000..=384_000).contains(&rate) {
         return std::ptr::null_mut();
     }
@@ -176,7 +222,7 @@ pub unsafe extern "C" fn ta_player_open(
     let Ok(piece) = Piece::open(path) else {
         return std::ptr::null_mut();
     };
-    prepare(piece, rate, seed, fade_frames)
+    prepare(piece, rate, seed, fade_frames, bank)
 }
 
 /// # Safety
@@ -242,7 +288,13 @@ pub unsafe extern "C" fn ta_player_from_score(
     if !(8_000..=384_000).contains(&rate) {
         return ptr::null_mut();
     }
-    prepare(unsafe { &*score }.piece.clone(), rate, seed, fade_frames)
+    prepare(
+        unsafe { &*score }.piece.clone(),
+        rate,
+        seed,
+        fade_frames,
+        None,
+    )
 }
 
 /// # Safety
@@ -259,16 +311,29 @@ pub unsafe extern "C" fn ta_score_error_free(error: *mut c_char) {
     drop(unsafe { CString::from_raw(error) });
 }
 
-fn prepare(piece: Piece, rate: u32, seed: u64, fade_frames: u32) -> *mut TAPlayer {
+fn prepare(
+    piece: Piece,
+    rate: u32,
+    seed: u64,
+    fade_frames: u32,
+    bank: Option<&SoundBank>,
+) -> *mut TAPlayer {
     let config = AmbientConfig {
         sample_rate: rate,
         seed,
         ..AmbientConfig::default()
     };
+    let uses_bank =
+        bank.is_some_and(|bank| piece.players(Some(bank), rate) != piece.players(None, rate));
+    let engine = match bank {
+        Some(bank) => AmbientEngine::with_bank(config, Some(piece), bank),
+        None => AmbientEngine::with_piece(config, piece),
+    };
     TAPlayer::new(
-        Source::Score(Box::new(AmbientEngine::with_piece(config, piece))),
+        Source::Score(Box::new(engine)),
         fade_frames,
         None,
+        uses_bank,
     )
 }
 
@@ -346,6 +411,7 @@ pub unsafe extern "C" fn ta_player_open_playlist(
             Source::Playlist(Box::new(sequence)),
             fade_frames,
             Some(worker),
+            false,
         )
     })
 }
@@ -369,6 +435,13 @@ pub unsafe extern "C" fn ta_player_sequence_state(player: *const TAPlayer) -> TA
         status: (state & STATUS_MASK) as u32,
         part_frames: state >> FRAME_SHIFT,
     }
+}
+
+/// # Safety
+/// `player` must be live. This value never changes after preparation.
+#[no_mangle]
+pub unsafe extern "C" fn ta_player_uses_bank(player: *const TAPlayer) -> bool {
+    unsafe { &*player }.uses_bank
 }
 
 /// # Safety

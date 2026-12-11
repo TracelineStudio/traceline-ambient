@@ -26,6 +26,10 @@ targets:
         buildPhase: resources
       - path: Generated/SampleCredits.txt
         buildPhase: resources
+      - path: ../../crates/ambient/bank/soundfont-v0.1.0.json
+        buildPhase: resources
+      - path: ../../crates/ambient/bank/MuseScore_General_License.md
+        buildPhase: resources
     dependencies:
       - framework: Generated/TracelineAmbient.xcframework
         embed: false

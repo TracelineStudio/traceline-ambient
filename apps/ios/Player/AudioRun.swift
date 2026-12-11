@@ -1,15 +1,19 @@
 import AVFAudio
 import TracelineAmbientBridge
 
-final class AudioRun {
-    static let rate: UInt32 = 48_000
-    private let player: OpaquePointer
-    private(set) var graph: Graph?
-    #if DEBUG
-    var probe: TAMixerProbe?
-    #endif
+// Preparation hands the unopened graph a single owning handle. It can move
+// to the control thread, but only that thread can attach it to a render graph.
+final class PreparedAudio: @unchecked Sendable {
+    enum Sounds: Equatable {
+        case builtIn, package(String), packageUnavailable
+    }
 
-    init(work: Work) throws {
+    static let rate: UInt32 = 48_000
+    let player: OpaquePointer
+    let sounds: Sounds
+
+    init(work: Work, verifiedBank: URL? = nil, version: String = "",
+         packageUnavailable: Bool = false) throws {
         let handle: OpaquePointer?
         switch work.source {
         case .score(let score):
@@ -18,7 +22,12 @@ final class AudioRun {
             } else {
                 let url = try score.url()
                 handle = url.withUnsafeFileSystemRepresentation { path in
-                    ta_player_open(path, Self.rate, 1, Self.rate / 200)
+                    if let verifiedBank {
+                        return verifiedBank.withUnsafeFileSystemRepresentation {
+                            ta_player_open_with_bank(path, Self.rate, 1, Self.rate / 200, $0)
+                        }
+                    }
+                    return ta_player_open(path, Self.rate, 1, Self.rate / 200)
                 }
             }
         case .playlist(let playlist):
@@ -26,12 +35,31 @@ final class AudioRun {
         }
         guard let handle else { throw PlayerError.prepare }
         player = handle
+        if ta_player_uses_bank(handle) { sounds = .package(version) }
+        else { sounds = packageUnavailable ? .packageUnavailable : .builtIn }
     }
 
     deinit {
-        graph?.close()
-        ta_player_destroy(player)
+        // AudioRun closes the graph before releasing this handle. Dropping
+        // sample buffers then needs neither the main nor the render thread.
+        let address = UInt(bitPattern: player)
+        DispatchQueue.global(qos: .utility).async { ta_player_destroy(OpaquePointer(bitPattern: address)) }
     }
+}
+
+final class AudioRun {
+    static let rate = PreparedAudio.rate
+    private let prepared: PreparedAudio
+    private var player: OpaquePointer { prepared.player }
+    var sounds: PreparedAudio.Sounds { prepared.sounds }
+    private(set) var graph: Graph?
+    #if DEBUG
+    var probe: TAMixerProbe?
+    #endif
+
+    init(prepared: PreparedAudio) { self.prepared = prepared }
+
+    deinit { graph?.close() }
 
     var elapsed: TimeInterval { Double(ta_player_frames(player)) / Double(Self.rate) }
     enum Result: UInt32 { case active, ended, unavailable }

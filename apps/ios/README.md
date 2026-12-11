@@ -35,11 +35,23 @@ sections, takes or repeats expand it, even below 1 MiB. The error names
 where to simplify it. The player reads the granted file in place and
 keeps the parsed score in memory, not in the bundled list or a library.
 
-Open **Settings** from the toolbar, then tap **Sample credits** to see
-the sources and licences for the built-in sounds. The player does not
-open external playlists or ZIP albums and has no network account or
-external sound bank. Scores asking for sampled instruments use the engine's
-built-in stand-ins, not the sound of the published recordings.
+Open **Settings** from the toolbar. **Sample credits** lists the sources
+and licences for the built-in sounds. **Sound package**, beside it, offers the optional
+[general SoundFont][sound-package]. The size is shown in exact bytes before
+Download. The transfer needs Wi-Fi and the app in the foreground; leaving
+the app stops it. Cancel and Retry do not affect playback. Package credits
+are bundled and work even without the download. There is no account or detailed piano download. The built-in piano works without a
+package.
+
+A verified package stays on the iPhone across launches and works offline.
+The Sound package sheet shows what is installed and what the current run is
+using. Install or remove the package at any time without changing a playing
+or paused run. Stop, then Play to start a new run. Only parts that ask for
+an instrument the package contains use it; the other parts keep their
+built-in sounds. If the file is missing or damaged, playback still works
+with built-in sounds.
+
+[sound-package]: https://github.com/TracelineWriter/traceline-ambient/releases/tag/soundfont-v0.1.0
 
 ## Build on an Apple silicon Mac
 
@@ -161,8 +173,18 @@ request during a manual drain waits, then keeps the session if its route
 can still be used.
 After an interruption, automatic playback needs system permission and an
 output that has not lost its external route. A removed output pauses playback;
-a media-services reset discards the graph and waits for Play. Rust's
-`playback` and `soundfont` features are not enabled.
+a media-services reset discards the graph and waits for Play. The iPhone bridge enables Rust's `soundfont`, not `playback`.
+Fresh runs hash the installed file and stream the SF2 into the parser off
+the main and audio threads. The source node receives a prepared handle;
+Pause and route recovery reuse that handle.
+
+The build bundles the release descriptor and the full upstream licence and
+acknowledgements. The app fetches only the pinned SF2, follows HTTPS release
+asset redirects, and checks the length and SHA-256 before parsing. It stages
+the download on the app's data volume and renames a validated file into
+Application Support. That folder is excluded from backup; abandoned partial
+files are cleared at launch. A failed transfer or check does not replace a
+saved package.
 
 ## Checks and limits
 
@@ -193,9 +215,26 @@ a media-services reset discards the graph and waits for Play. Rust's
     -derivedDataPath target/ios-simulator -parallel-testing-enabled NO test
   ```
 
+- With the pinned release bank on disk, exercise the bridge's sampled
+  Chapel and Foundry and its built-in Attic comparison:
+
+  ```sh
+  AMBIENT_IOS_SOUNDFONT=/absolute/path/to/traceline-ambient.sf2 \
+    cargo test -p traceline-ambient-ios optional_general_bank \
+      -- --ignored --nocapture
+  ```
+
+  On a clean disposable Simulator, prefix the `xcodebuild` test command
+  with `TEST_RUNNER_LIVE_SOUND_PACKAGE=1` and select
+  `-only-testing:PlayerUITests/SoundPackageTests/testPublishedPackageSurvivesRelaunchAndRemovalDoesNotChangePausedRun`
+  to exercise the real 145 MB transfer, persisted install and removal.
+  The normal Simulator suite does not download the package.
 - A Simulator run and unsigned device link do not establish device readiness.
   A signed iPhone run must check offline playback, 30 minutes screen-locked,
   Lock Screen controls, interruption and route recovery, render timing and
-  missed callbacks, and what the pieces sound like. A 256-frame block at
+  missed callbacks, and what the pieces sound like. Compare fresh Play
+  startup and peak and steady memory with and without the real bank, and
+  check that a download stops when Wi-Fi is lost or the app backgrounds.
+  A 256-frame block at
   48 kHz has a 5.3 ms render budget, not 5.3 ms of output latency. Measure
   the thinned download and install sizes only when an export is available.

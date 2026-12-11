@@ -49,6 +49,15 @@ TAPlayer *ta_player_from_score(const TAScore *score, uint32_t rate,
 TAPlayer *ta_player_open(const char *path, uint32_t rate, uint64_t seed,
                          uint32_t fade_frames);
 
+// Parse only bytes already verified against the release digest. Run both
+// calls off the UI and render threads. A score with no matching instruments
+// prepares on built-ins; an unreadable bank returns NULL from prepare.
+bool ta_soundfont_readable(const char *verified_bank);
+TAPlayer *ta_player_open_with_bank(const char *path, uint32_t rate,
+                                   uint64_t seed, uint32_t fade_frames,
+                                   const char *verified_bank);
+bool ta_player_uses_bank(const TAPlayer *player);
+
 // Pass a live handle to every control call. One control thread may publish
 // commands and read snapshots during render.
 void ta_player_set_running(TAPlayer *player, bool running);
