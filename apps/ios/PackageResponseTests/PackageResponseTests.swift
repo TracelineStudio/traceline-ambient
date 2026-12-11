@@ -42,14 +42,10 @@ final class PackageResponseTests: XCTestCase {
             let (peak, result) = await measure.value
             let size = try? stage.resourceValues(forKeys: [.fileSizeKey]).fileSize
             if path == "overlong-body" {
-                let written = try XCTUnwrap(peak, "The exact declared length must convert")
-                XCTAssertLessThanOrEqual(written, asset.bytes)
-                if case .success? = result {
-                    XCTAssertEqual(size.map(Int64.init), asset.bytes)
-                } else {
-                    XCTAssertNotNil(result)
-                    XCTAssertNil(size)
-                }
+                XCTAssertNotNil(peak, "The exact declared length must convert")
+                let writtenFile = try XCTUnwrap(result).get()
+                XCTAssertEqual(writtenFile, stage)
+                XCTAssertEqual(size.map(Int64.init), asset.bytes)
             } else {
                 XCTAssertNil(peak, "An unbounded response must not convert: \(path)")
                 XCTAssertNil(size)
