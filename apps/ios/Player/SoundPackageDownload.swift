@@ -57,6 +57,11 @@ final class SoundPackageDownload: NSObject, URLSessionDataDelegate, URLSessionDo
         }
     }
 
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
+                    didBecome downloadTask: URLSessionDownloadTask) {
+        send(.progress(0))
+    }
+
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
                     didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
                     totalBytesExpectedToWrite: Int64) {
@@ -104,7 +109,7 @@ final class SoundPackageDownload: NSObject, URLSessionDataDelegate, URLSessionDo
 
     private func check(_ response: URLResponse?) throws {
         guard let response = response as? HTTPURLResponse, response.statusCode == 200,
-              let url = response.url,
+              let url = response.url, url.scheme == "https",
               url.isPackageHTTPS(host: "release-assets.githubusercontent.com") || url == gate.url,
               (response.value(forHTTPHeaderField: "Content-Encoding")?.lowercased() ?? "identity") == "identity"
         else { throw SoundPackageError.response }

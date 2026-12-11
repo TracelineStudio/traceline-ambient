@@ -28,6 +28,7 @@ final class SoundPackageTests: XCTestCase {
                           "Run explicitly on a clean Simulator to download the published 145 MB asset.")
         continueAfterFailure = false
         let app = XCUIApplication()
+        app.launchArguments += ["--observe-mixer"]
         app.launch()
         XCTAssertTrue(app.buttons["sound-package"].waitForExistence(timeout: 5))
         keep("Player with Sound package by Sample credits")
@@ -47,8 +48,12 @@ final class SoundPackageTests: XCTestCase {
         app.launch()
         app.buttons["score-chapel"].tap()
         waitUntil("Chapel advances on the saved package") { self.seconds(app) >= 3 }
+        let previousDrain = try XCTUnwrap(mixerDrain(app))
         app.buttons["pause"].tap()
         XCTAssertTrue(app.staticTexts["Paused"].waitForExistence(timeout: 5))
+        waitUntil("The sampled run presents its Pause fade before reading the held clock") {
+            self.mixerDrain(app) == previousDrain + 1
+        }
         let heldAt = seconds(app)
         XCTAssertGreaterThan(heldAt, 0)
         app.buttons["sound-package"].tap()
@@ -73,6 +78,12 @@ final class SoundPackageTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Playing"].waitForExistence(timeout: 10))
         app.buttons["sound-package"].tap()
         assertValue("Built-in sounds", in: "package-active", app: app)
+    }
+
+    private func mixerDrain(_ app: XCUIApplication) -> Int? {
+        let mixer = app.descendants(matching: .any)["mixer-output"].firstMatch
+        guard let report = mixer.value as? String else { return nil }
+        return report.split(separator: ",").last.flatMap { Int($0) }
     }
 
     private func seconds(_ app: XCUIApplication) -> Int {

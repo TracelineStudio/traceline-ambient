@@ -58,6 +58,20 @@ targets:
             UTTypeConformsTo: [public.plain-text]
             UTTypeTagSpecification:
               public.filename-extension: [tlscore]
+  PackageResponseTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: PackageResponseTests
+        includes: ['*.swift']
+    dependencies:
+      - target: TracelineAmbient
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: 'YES'
+        PRODUCT_BUNDLE_IDENTIFIER: org.traceline.ambient.prototype.packagetests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/TracelineAmbient.app/TracelineAmbient
+        BUNDLE_LOADER: $(TEST_HOST)
   PlayerUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -74,4 +88,4 @@ schemes:
       targets:
         TracelineAmbient: all
     test:
-      targets: [PlayerUITests]
+      targets: [PlayerUITests, PackageResponseTests]

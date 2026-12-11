@@ -219,7 +219,7 @@ unsafe fn open_player(
     let Ok(piece) = Piece::open(path) else {
         return std::ptr::null_mut();
     };
-    prepare(piece, rate, seed, fade_frames, bank)
+    prepare(piece, rate, seed, fade_frames, verified_bank)
 }
 
 /// # Safety

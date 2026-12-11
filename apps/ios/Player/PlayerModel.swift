@@ -436,7 +436,7 @@ final class PlayerModel: ObservableObject {
             }
             guard !interruptionInProgress else { return }
             interruptionInProgress = true
-            resumeAfterInterruption = state == .playing || preparing || playAfterDrain
+            resumeAfterInterruption = state == .playing || preparing
             sessionActive = false
             suspendOutput()
         case .ended:

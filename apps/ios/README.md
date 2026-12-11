@@ -174,9 +174,10 @@ can still be used.
 After an interruption, automatic playback needs system permission and an
 output that has not lost its external route. A removed output pauses playback;
 a media-services reset discards the graph and waits for Play. The iPhone bridge enables Rust's `soundfont`, not `playback`.
-Fresh runs hash the installed file and stream the SF2 into the parser off
-the main and audio threads. The source node receives a prepared handle;
-Pause and route recovery reuse that handle.
+Fresh runs hash the installed file off the main and audio threads. If a
+score asks for sampled programs, preparation streams the verified SF2 into
+the parser; built-in-only scores skip the parse. The source node receives
+a prepared handle, and Pause and route recovery reuse it.
 
 The build bundles the release descriptor and the full upstream licence and
 acknowledgements. The app fetches only the pinned SF2, follows HTTPS release
@@ -238,6 +239,15 @@ saved package.
   folder or change the current run. If the transfer finishes too quickly,
   use a slower Wi-Fi link rather than treating a completed install as a
   cancelled transfer.
+- To check the response bound, trust a scratch TLS root on a disposable
+  Simulator only. Serve the pinned SF2 with
+  `python3 apps/ios/PackageResponseTests/serve.py FILE LEAF_CERT LEAF_KEY`
+  using a leaf valid for `127.0.0.1`. Set `TEST_RUNNER_PACKAGE_FIXTURE_URL`
+  to the printed loopback HTTPS URL and select
+  `-only-testing:PackageResponseTests` in the same Simulator test command.
+  The tests check rejection before conversion and watch bytes after a valid
+  header with an overlong body. Stop the fixture and delete the disposable
+  Simulator when done.
 - A Simulator run and unsigned device link do not establish device readiness.
   A signed iPhone run must check offline playback, 30 minutes screen-locked,
   Lock Screen controls, interruption and route recovery, render timing and
