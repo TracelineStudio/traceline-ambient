@@ -2,8 +2,6 @@ import XCTest
 
 final class SoundPackageTests: XCTestCase {
     func testBuiltInPlaybackAndPackageCreditsNeedNoDownload() throws {
-        // TRA-57 keeps built-in playback and full package credits available
-        // without opting in to the download.
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
@@ -28,22 +26,31 @@ final class SoundPackageTests: XCTestCase {
     func testPublishedPackageSurvivesRelaunchAndRemovalDoesNotChangePausedRun() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["LIVE_SOUND_PACKAGE"] == "1",
                           "Run explicitly on a clean Simulator to download the published 145 MB asset.")
-        // TRA-57 requires the published package to survive a relaunch, and
-        // removal to affect only a fresh Play, not Pause then Play.
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
         XCTAssertTrue(app.buttons["sound-package"].waitForExistence(timeout: 5))
         keep("Player with Sound package by Sample credits")
+        app.buttons["score-chapel"].tap()
+        waitUntil("Chapel is already playing before Download") { self.seconds(app) > 0 }
+        let playingAt = seconds(app)
         app.buttons["sound-package"].tap()
+        assertValue("Built-in sounds", in: "package-active", app: app)
         app.buttons["package-download"].tap()
         XCTAssertTrue(app.buttons["package-remove"].waitForExistence(timeout: 120))
-        keep("Package installed with no active run")
+        assertValue("Built-in sounds", in: "package-active", app: app)
+        keep("Package installed while Chapel still uses built-in sounds")
+        app.buttons["Done"].tap()
+        XCTAssertEqual(app.staticTexts["playback-state"].label, "Playing")
+        XCTAssertGreaterThan(seconds(app), playingAt)
         app.terminate()
         app.launch()
         app.buttons["score-chapel"].tap()
-        XCTAssertTrue(app.staticTexts["Playing"].waitForExistence(timeout: 20))
+        waitUntil("Chapel advances on the saved package") { self.seconds(app) >= 3 }
         app.buttons["pause"].tap()
+        XCTAssertTrue(app.staticTexts["Paused"].waitForExistence(timeout: 5))
+        let heldAt = seconds(app)
+        XCTAssertGreaterThan(heldAt, 0)
         app.buttons["sound-package"].tap()
         assertValue("Sound package 0.1.0", in: "package-active", app: app)
         app.buttons["package-remove"].tap()
@@ -52,8 +59,12 @@ final class SoundPackageTests: XCTestCase {
         assertValue("Sound package 0.1.0", in: "package-active", app: app)
         keep("Package removed, same sampled run still paused")
         app.buttons["Done"].tap()
+        XCTAssertEqual(app.staticTexts["playback-state"].label, "Paused")
+        XCTAssertEqual(seconds(app), heldAt)
         app.buttons["play"].tap()
         XCTAssertTrue(app.staticTexts["Playing"].waitForExistence(timeout: 10))
+        XCTAssertGreaterThanOrEqual(seconds(app), heldAt)
+        waitUntil("Resume advances from the held clock") { self.seconds(app) > heldAt }
         app.buttons["sound-package"].tap()
         assertValue("Sound package 0.1.0", in: "package-active", app: app)
         app.buttons["Done"].tap()
@@ -62,6 +73,18 @@ final class SoundPackageTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Playing"].waitForExistence(timeout: 10))
         app.buttons["sound-package"].tap()
         assertValue("Built-in sounds", in: "package-active", app: app)
+    }
+
+    private func seconds(_ app: XCUIApplication) -> Int {
+        let element = app.descendants(matching: .any)["elapsed-time"].firstMatch
+        let fields = (element.value as? String ?? "").split(separator: ":").compactMap { Int($0) }
+        return fields.count == 2 ? fields[0] * 60 + fields[1] : -1
+    }
+
+    private func waitUntil(_ description: String, _ check: @escaping () -> Bool) {
+        let predicate = NSPredicate { _, _ in check() }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)],
+                                     timeout: 15), .completed, description)
     }
 
     private func assertValue(_ value: String, in id: String, app: XCUIApplication,

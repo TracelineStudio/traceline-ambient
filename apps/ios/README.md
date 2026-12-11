@@ -227,8 +227,17 @@ saved package.
   On a clean disposable Simulator, prefix the `xcodebuild` test command
   with `TEST_RUNNER_LIVE_SOUND_PACKAGE=1` and select
   `-only-testing:PlayerUITests/SoundPackageTests/testPublishedPackageSurvivesRelaunchAndRemovalDoesNotChangePausedRun`
-  to exercise the real 145 MB transfer, persisted install and removal.
+  to exercise the real 145 MB transfer while Chapel is playing, the saved
+  install after relaunch, and removal without changing the paused run.
   The normal Simulator suite does not download the package.
+- To check foreground cancellation on a clean Simulator, tap Download,
+  wait for progress and press Home while it is still downloading. Return
+  to the app and check that the sheet reports a stopped download with
+  Retry, and no package installed. Also exercise Cancel during progress;
+  neither action should leave a `.partial` file in the SoundPackage
+  folder or change the current run. If the transfer finishes too quickly,
+  use a slower Wi-Fi link rather than treating a completed install as a
+  cancelled transfer.
 - A Simulator run and unsigned device link do not establish device readiness.
   A signed iPhone run must check offline playback, 30 minutes screen-locked,
   Lock Screen controls, interruption and route recovery, render timing and

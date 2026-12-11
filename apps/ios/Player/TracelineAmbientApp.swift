@@ -147,7 +147,7 @@ struct PlayerView: View {
             .accessibilityIdentifier("pause")
         Button("Stop", systemImage: "stop.fill", action: player.stop)
             .buttonStyle(.bordered)
-            .disabled(player.state == .stopped && !player.preparing)
+            .disabled(!player.canStop)
             .accessibilityIdentifier("stop")
     }
 

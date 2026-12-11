@@ -16,6 +16,8 @@ final class PlayerModel: ObservableObject {
     @Published private(set) var openingDocument = false
     @Published private(set) var preparing = false
     @Published private(set) var activeSounds: PreparedAudio.Sounds?
+    @Published private var resumeAfterInterruption = false
+    var canStop: Bool { state != .stopped || preparing || resumeAfterInterruption }
     let soundPackage = SoundPackage()
     #if DEBUG
     let probe = ProcessInfo.processInfo.arguments.contains("--observe-mixer") ? TAMixerProbe() : nil
@@ -43,7 +45,6 @@ final class PlayerModel: ObservableObject {
     private var preparationID: UUID?
     private var sessionActive = false
     private var interruptionInProgress = false
-    private var resumeAfterInterruption = false
     private enum Drain {
         case rendering(until: ContinuousClock.Instant)
         case presenting(until: ContinuousClock.Instant, observeUntil: ContinuousClock.Instant)
@@ -208,6 +209,7 @@ final class PlayerModel: ObservableObject {
         guard !automatic || canRecoverOnCurrentOutput else { suspendOutput(); return }
         error = nil
         if run == nil {
+            if !automatic && !sessionActive && !session.currentRoute.outputs.isEmpty { rememberOutput() }
             prepareRun(automatic: automatic)
             return
         }
@@ -434,14 +436,14 @@ final class PlayerModel: ObservableObject {
             }
             guard !interruptionInProgress else { return }
             interruptionInProgress = true
-            resumeAfterInterruption = state == .playing
+            resumeAfterInterruption = state == .playing || preparing || playAfterDrain
             sessionActive = false
             suspendOutput()
         case .ended:
             guard interruptionInProgress else { return }
             interruptionInProgress = false
             let options = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
-            let shouldResume = resumeAfterInterruption && state == .paused &&
+            let shouldResume = resumeAfterInterruption && state != .playing &&
                 AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume)
             resumeAfterInterruption = false
             if shouldResume { startPlayback(automatic: true) }

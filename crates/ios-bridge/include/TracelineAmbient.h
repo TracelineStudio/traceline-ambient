@@ -50,8 +50,9 @@ TAPlayer *ta_player_open(const char *path, uint32_t rate, uint64_t seed,
                          uint32_t fade_frames);
 
 // Parse only bytes already verified against the release digest. Run both
-// calls off the UI and render threads. A score with no matching instruments
-// prepares on built-ins; an unreadable bank returns NULL from prepare.
+// calls off the UI and render threads. Scores that do not request sampled
+// programs skip the bank. If a score needs the file and it cannot be read,
+// prepare returns NULL; the caller can retry on built-in sounds.
 bool ta_soundfont_readable(const char *verified_bank);
 TAPlayer *ta_player_open_with_bank(const char *path, uint32_t rate,
                                    uint64_t seed, uint32_t fade_frames,

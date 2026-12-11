@@ -290,8 +290,7 @@ fn rejects_invalid_rate_and_short_planes() {
 #[test]
 #[ignore = "requires the verified, published general SoundFont"]
 fn optional_general_bank_changes_only_scores_using_its_programs() {
-    // The iPhone Sound package plan calls for Chapel, Foundry, and a
-    // built-in-only score to play through the actual bridge.
+    // A package must not change scores that do not ask for its programs.
     let bank = std::env::var_os("AMBIENT_IOS_SOUNDFONT").expect("set AMBIENT_IOS_SOUNDFONT");
     let bank = c_path(Path::new(&bank));
     assert!(unsafe { ta_soundfont_readable(bank.as_ptr()) });
@@ -317,15 +316,7 @@ fn optional_general_bank_changes_only_scores_using_its_programs() {
         let count = RATE as usize * 6;
         let sampled = with_bank.render(count);
         let built_in_pcm = built_in.render(count);
-        let differs = sampled
-            .iter()
-            .zip(&built_in_pcm)
-            .any(|(sampled, built_in)| {
-                sampled
-                    .iter()
-                    .zip(built_in)
-                    .any(|(a, b)| a.to_bits() != b.to_bits())
-            });
+        let differs = different_pcm(&sampled, &built_in_pcm);
         assert_eq!(differs, uses_bank, "{name} PCM at {RATE} Hz");
         println!(
             "{name}: {count} stereo frames {}, bank active: {uses_bank}",
@@ -336,4 +327,69 @@ fn optional_general_bank_changes_only_scores_using_its_programs() {
             }
         );
     }
+}
+
+fn different_pcm(a: &[Vec<f32>; 2], b: &[Vec<f32>; 2]) -> bool {
+    a.iter()
+        .zip(b)
+        .any(|(a, b)| a.iter().zip(b).any(|(a, b)| a.to_bits() != b.to_bits()))
+}
+
+#[test]
+#[ignore = "requires the verified, published general SoundFont"]
+fn optional_general_bank_plays_foundry_room_kit_without_other_sampled_parts() {
+    let foundry = std::fs::read_to_string(scores_dir().join("foundry.txt")).unwrap();
+    let line = |text: &'static str| foundry.lines().find(|line| line.starts_with(text)).unwrap();
+    let drums = foundry
+        .split_once("[sound drums]\n")
+        .unwrap()
+        .1
+        .split_once("\n\n")
+        .unwrap()
+        .0;
+    struct ScratchScore(PathBuf);
+    impl Drop for ScratchScore {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+    let score =
+        ScratchScore(std::env::temp_dir().join(format!("foundry-room-{}.txt", std::process::id())));
+    std::fs::write(
+        &score.0,
+        format!(
+            "{}\n{}\nplay alone\n\n[sound drums]\n{drums}\n\n[alone]\nbars 1\n{}\n",
+            line("format "),
+            line("tempo "),
+            line("kick:")
+        ),
+    )
+    .unwrap();
+    let bank = std::env::var_os("AMBIENT_IOS_SOUNDFONT").expect("set AMBIENT_IOS_SOUNDFONT");
+    let bank = c_path(Path::new(&bank));
+    let path = c_path(&score.0);
+    let sampled = unsafe { ta_player_open_with_bank(path.as_ptr(), RATE, SEED, 0, bank.as_ptr()) };
+    assert!(!sampled.is_null());
+    let mut sampled = Player(sampled);
+    let mut built_in = Player::open(&score.0, 0);
+    sampled.running(true);
+    built_in.running(true);
+    let count = RATE as usize;
+    assert!(
+        different_pcm(&sampled.render(count), &built_in.render(count)),
+        "Foundry's isolated room kick must not sound like its stand-in"
+    );
+    assert!(unsafe { ta_player_uses_bank(sampled.0) });
+    println!("Foundry room kick: {count} isolated stereo frames differ from the stand-in");
+}
+
+#[test]
+fn built_in_only_score_does_not_open_the_soundfont_file() {
+    let attic = scores_dir().join("attic.txt");
+    let path = c_path(&attic);
+    // A shipped score is readable but not an SF2; parsing it would fail.
+    let prepared = unsafe { ta_player_open_with_bank(path.as_ptr(), RATE, SEED, 0, path.as_ptr()) };
+    assert!(!prepared.is_null());
+    let player = Player(prepared);
+    assert!(!unsafe { ta_player_uses_bank(player.0) });
 }

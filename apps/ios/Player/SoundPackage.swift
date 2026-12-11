@@ -31,7 +31,7 @@ final class SoundPackage: ObservableObject {
     private let network = NWPathMonitor()
     private var attempt: UUID?
     private var work: Task<Void, Never>?
-    private var transfer: URLSessionDownloadTask?
+    private var transfer: URLSession?
     private var cancelMessage: String?
     private var installRevision = 0
 
@@ -53,7 +53,7 @@ final class SoundPackage: ObservableObject {
 
     deinit {
         network.cancel()
-        transfer?.cancel()
+        transfer?.invalidateAndCancel()
         work?.cancel()
     }
 
@@ -61,7 +61,7 @@ final class SoundPackage: ObservableObject {
         guard phase.canChangeInstall else { return }
         let revision = installRevision
         let status = await disk.status()
-        if phase.canChangeInstall, revision == installRevision { installed = status }
+        if !Task.isCancelled, phase.canChangeInstall, revision == installRevision { installed = status }
     }
 
     func download() {
@@ -95,7 +95,8 @@ final class SoundPackage: ObservableObject {
         guard phase.canCancel else { return }
         cancelMessage = message
         phase = .cancelling
-        transfer?.cancel()
+        // The data task becomes a new download task after response admission.
+        transfer?.invalidateAndCancel()
         work?.cancel()
     }
 
@@ -122,8 +123,8 @@ final class SoundPackage: ObservableObject {
         request.allowsCellularAccess = false
         request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         let session = SoundPackageDownload.session(delegate: delegate)
-        let task = session.downloadTask(with: request)
-        transfer = task
+        let task = session.dataTask(with: request)
+        transfer = session
         work = nil
         phase = .downloading(0)
         task.resume()

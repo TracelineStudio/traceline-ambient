@@ -1,6 +1,6 @@
 import Foundation
 
-final class SoundPackageDownload: NSObject, URLSessionDownloadDelegate {
+final class SoundPackageDownload: NSObject, URLSessionDataDelegate, URLSessionDownloadDelegate {
     enum Event {
         case progress(Int64)
         case complete(Result<URL, Error>)
@@ -41,6 +41,20 @@ final class SoundPackageDownload: NSObject, URLSessionDownloadDelegate {
         var redirect = request
         redirect.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         completionHandler(redirect)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
+                    didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        do {
+            // A download delegate first sees progress after a write. Admit
+            // only a bounded response before URLSession opens its temp file.
+            try check(response)
+            completionHandler(.becomeDownload)
+        } catch {
+            outcome = .failure(error)
+            completionHandler(.cancel)
+        }
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,

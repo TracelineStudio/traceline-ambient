@@ -183,10 +183,7 @@ pub unsafe extern "C" fn ta_player_open_with_bank(
     fade_frames: u32,
     verified_bank: *const c_char,
 ) -> *mut TAPlayer {
-    let Some(bank) = (unsafe { open_bank(verified_bank) }) else {
-        return std::ptr::null_mut();
-    };
-    unsafe { open_player(path, rate, seed, fade_frames, Some(&bank)) }
+    unsafe { open_player(path, rate, seed, fade_frames, Some(verified_bank)) }
 }
 
 /// # Safety
@@ -211,7 +208,7 @@ unsafe fn open_player(
     rate: u32,
     seed: u64,
     fade_frames: u32,
-    bank: Option<&SoundBank>,
+    verified_bank: Option<*const c_char>,
 ) -> *mut TAPlayer {
     if path.is_null() || !(8_000..=384_000).contains(&rate) {
         return std::ptr::null_mut();
@@ -323,9 +320,18 @@ fn prepare(
         seed,
         ..AmbientConfig::default()
     };
-    let uses_bank =
-        bank.is_some_and(|bank| piece.players(Some(bank), rate) != piece.players(None, rate));
-    let engine = match bank {
+    let bank = if let Some(path) = verified_bank.filter(|_| piece.requests_soundfont()) {
+        let Some(bank) = (unsafe { open_bank(path) }) else {
+            return std::ptr::null_mut();
+        };
+        Some(bank)
+    } else {
+        None
+    };
+    let uses_bank = bank
+        .as_ref()
+        .is_some_and(|bank| piece.players(Some(bank), rate) != piece.players(None, rate));
+    let engine = match bank.as_ref() {
         Some(bank) => AmbientEngine::with_bank(config, Some(piece), bank),
         None => AmbientEngine::with_piece(config, piece),
     };
