@@ -120,6 +120,7 @@ mod reverb;
 mod rng;
 mod sample;
 mod score;
+mod sound;
 mod soundfont;
 mod spatial;
 mod tuning;
@@ -140,4 +141,5 @@ pub use piece::{
 #[cfg(feature = "playback")]
 pub use playback::{Load, PlaybackError, PlaybackPosition, Player, PositionReader, VolumeControl};
 pub use playlist::{Deck, Playlist, PlaylistEnd, PlaylistRun};
+pub use sound::{SoundControl, SoundEngine, SoundError, SoundState};
 pub use soundfont::SoundBank;
