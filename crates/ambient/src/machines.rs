@@ -2490,7 +2490,7 @@ impl Mono {
 }
 
 /// One drum of the rhythm box, synthesised.
-struct Box1 {
+pub(crate) struct Box1 {
     sample_rate: f32,
     noise: Noise,
     band: Filter,
@@ -2627,7 +2627,7 @@ fn shape(kit: DrumKit, drum: Drum) -> Shape {
 }
 
 impl Box1 {
-    fn new(drum: Drum, rng: &mut Rng, sample_rate: f32) -> Self {
+    pub(crate) fn new(drum: Drum, rng: &mut Rng, sample_rate: f32) -> Self {
         // Where its noise is taken from, and how sharply: the body of a
         // snare, the narrower one of a clap, the top of a hat, and a
         // cymbal's, which starts lower than a hat's.
@@ -2660,7 +2660,7 @@ impl Box1 {
         self.closing = Some((late.max(0.0) * f64::from(self.sample_rate)) as u32);
     }
 
-    fn play(&mut self, velocity: f32, late: f64, kit: DrumKit) {
+    pub(crate) fn play(&mut self, velocity: f32, late: f64, kit: DrumKit) {
         self.kit = kit;
         self.wait = Some((
             (late.max(0.0) * f64::from(self.sample_rate)) as u32,
@@ -2668,7 +2668,7 @@ impl Box1 {
         ));
     }
 
-    fn tick(&mut self) -> f32 {
+    pub(crate) fn tick(&mut self) -> f32 {
         if let Some((wait, velocity)) = self.wait {
             if wait == 0 {
                 self.age = 0;

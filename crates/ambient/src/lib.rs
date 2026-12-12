@@ -114,6 +114,7 @@ mod place;
 #[cfg(feature = "playback")]
 mod playback;
 mod playlist;
+mod reading;
 mod reverb;
 mod rng;
 mod sample;
@@ -127,7 +128,7 @@ mod voice;
 mod wavetable;
 mod wear;
 
-pub use atmosphere::{Atmosphere, Place};
+pub use atmosphere::{Atmosphere, Place, Scene};
 pub use engine::{AmbientConfig, AmbientEngine, PartLevel, Spatial, Style, Tracks};
 pub use heard::Heard;
 pub use notation::PieceError;

@@ -49,8 +49,10 @@ own.
 - **Headphones or loudspeakers**: a binaural placement around the head, or
   plain stereo.
 - **Atmospheres**: neutral, noir, thriller, scifi, forest, cave, fireside,
+  tavern and action,
   each with its modes, its shading and a place made of rain, air, fire,
-  drips or birdsong.
+  drips or birdsong. Tavern uses moving filtered air for a distant murmur
+  and a low fire. Action adds a tense drum pattern to free ambient loops.
 
 ## Score filenames
 
@@ -204,6 +206,11 @@ let mut engine = AmbientEngine::new(config);
 let mut buffer = vec![0.0f32; 2 * 48_000];
 engine.render(&mut buffer);
 ```
+
+For a reading app, use `Scene::named(name)` and pass the scene's
+`atmosphere()` to `AmbientConfig`. The exact names are `polar`, `thriller`,
+`scifi`, `grotte`, `taverne`, `feucamp`, `foret` and `action`. They are
+separate from the names a score writes (for example `noir` and `tavern`).
 
 `Piece::open` reads a piece file and `AmbientEngine::with_piece` plays it.
 The `playback` feature adds `Player`, which sends a piece to the default

@@ -32,6 +32,9 @@ Last gone through on 2026-11-28, against the commits of that day.
   `breeze` over the lion with its wind at four tenths, `classic` in the
   finale. The author kept that on 2026-11-29, from excerpts rendered in
   each colour.
+- **Reading scenes** keep the score names separate from the app names.
+  Tavern adds moving filtered air and a low fire; Action adds a drum
+  pattern under free ambient. These are proposals, not choices by ear.
 - **About two hundred tests**, run by hand: see the last entry.
 
 What a day of listening settled, and should not be undone without an ear:

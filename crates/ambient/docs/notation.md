@@ -338,7 +338,7 @@ start with the word `sound`, `motif`, `part` or `lofi`, nor be `drone`. Its sett
 | `echo 3` | Time of the tape echo, in steps | 0.25 to 16 | 3 |
 | `higher 2` | The section sounds that many semitones above where it is written, and with `lower 7` that many below: see [Another key for a passage](#another-key-for-a-passage) | 1 to 24 | where it is written |
 | `key a minor` | The key what the engine makes up is in here, the loops, the drone and the band: see [A long piece](#a-long-piece). The note alone, `key a`, holds the tonic and lets the mode drift. It comes before the section's tracks | a note and a scale, or a note | the key of the piece |
-| `atmosphere cave` | The mood the section is entered in: `neutral`, `noir`, `thriller`, `scifi`, `forest`, `cave` or `fireside` | | as it was |
+| `atmosphere cave` | The mood the section is entered in: `neutral`, `noir`, `thriller`, `scifi`, `forest`, `cave`, `fireside`, `tavern` or `action` | | as it was |
 | `intensity 0.7` | How dark it leans, set as the section is entered. `intensity: 0.3 > 0.8` makes it move | 0 to 1 | as it was |
 | `density 0.4` | How full it is, set as the section is entered. `density: 0.2 > 0.7` makes it move | 0 to 1 | as it was |
 

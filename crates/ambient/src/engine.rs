@@ -13,14 +13,19 @@ use crate::conductor::{nearest_to_hold, rubbing, Conductor, Notes};
 use crate::dsp::{flatten, Filter, Pink, Squeeze};
 use crate::events::Events;
 use crate::groove::Drum;
-use crate::groove::{self, Groove, Keyboard, Rules};
+use crate::groove::{self, Groove, Keyboard, Rules, StepClock};
 use crate::heard::{self, Heard};
 use crate::instrument::Instrument;
-use crate::machines::{equalised, Echo, Machines, ECHO_RINGS_SECONDS, EQ_WIDTH, MIX_GLIDE_SECONDS};
+use crate::machines::{
+    equalised, Box1, Echo, Machines, ECHO_RINGS_SECONDS, EQ_WIDTH, MIX_GLIDE_SECONDS,
+};
 use crate::outboard::PartPlayer;
-use crate::piece::{Aim, Event, Home, Layer, Like, Patch, Piece, Played, Playhead, Sounds, CHORD};
+use crate::piece::{
+    Aim, DrumKit, Event, Home, Layer, Like, Patch, Piece, Played, Playhead, Sounds, CHORD,
+};
 use crate::piece::{DULLS, THINS};
 use crate::place::PlaceSound;
+use crate::reading;
 use crate::reverb::{Early, Reverb, Shimmer};
 use crate::rng::Rng;
 use crate::score::{self, Score};
@@ -192,10 +197,50 @@ struct Lofi {
     band: Band,
     events: Events<crate::groove::Event>,
     /// The frame at which the next step falls.
-    next_step: f64,
+    clock: StepClock,
     /// Whether a written piece keeps the time: the band then plays on the
     /// piece's steps, and each section says who plays.
     driven: bool,
+}
+
+/// An independent grid under the free ambient loops; a scene change
+/// admits new strikes but never cuts off a drum already ringing.
+struct Reading {
+    clock: StepClock,
+    step: usize,
+    action: bool,
+    drums: [Box1; 2],
+}
+
+impl Reading {
+    fn new(action: bool, rng: &mut Rng, rate: f64) -> Self {
+        Self {
+            clock: StepClock::default(),
+            step: 0,
+            action,
+            drums: [Drum::Kick, Drum::Hat].map(|drum| Box1::new(drum, rng, rate as f32)),
+        }
+    }
+
+    fn tick(&mut self, frame: u64, rate: f64, skimming: bool) -> f32 {
+        if self.clock.due(frame) {
+            if self.action && !skimming {
+                for (drum, gain) in self.drums.iter_mut().zip(reading::action_hits(self.step)) {
+                    if gain > 0.0 {
+                        drum.play(gain, 0.0, DrumKit::Dry);
+                    }
+                }
+            }
+            self.step = (self.step + 1) % (4 * groove::STEPS);
+            self.clock
+                .advance(groove::step_seconds(reading::AMBIENT_TEMPO) * rate);
+        }
+        if skimming {
+            0.0
+        } else {
+            self.drums.iter_mut().map(Box1::tick).sum()
+        }
+    }
 }
 
 /// The note a loop plays now. On a written chord, the consonant voices
@@ -753,6 +798,7 @@ pub struct AmbientEngine {
     shading_target: [f32; 2],
     place: PlaceSound,
     lofi: Option<Lofi>,
+    reading: Option<Reading>,
     written: Option<Written>,
     #[cfg(test)]
     probe: [f64; 5],
@@ -1095,7 +1141,7 @@ impl AmbientEngine {
             },
             groove: Groove::new(Rng::new(groove_seed), rules.unwrap_or_else(Rules::lofi)),
             events: Events::new(),
-            next_step: 0.0,
+            clock: StepClock::default(),
             driven: banded,
         });
         let machines_seed = rng.next_u64();
@@ -1357,6 +1403,13 @@ impl AmbientEngine {
             shading_target: [brightness, space],
             place,
             lofi,
+            reading: (generated == Some(Style::Ambient)).then(|| {
+                Reading::new(
+                    config.atmosphere == Atmosphere::ACTION,
+                    &mut Rng::new(groove_seed),
+                    sample_rate,
+                )
+            }),
             written,
             #[cfg(test)]
             probe: [0.0; 5],
@@ -1549,6 +1602,9 @@ impl AmbientEngine {
     /// nothing is heard to switch.
     pub fn set_atmosphere(&mut self, atmosphere: Atmosphere) {
         self.conductor.set_atmosphere(atmosphere);
+        if let Some(reading) = &mut self.reading {
+            reading.action = atmosphere == Atmosphere::ACTION;
+        }
         let (brightness, _, space) = atmosphere.shading();
         self.shading_target = [brightness, space];
         self.place_asked = atmosphere.place;
@@ -1673,7 +1729,10 @@ impl AmbientEngine {
             idle = idle.min(voice.frames_to_loop_point());
         }
         if let Some(lofi) = self.lofi.as_ref().filter(|lofi| !lofi.driven) {
-            idle = idle.min(before(lofi.next_step));
+            idle = idle.min(before(lofi.clock.next));
+        }
+        if let Some(reading) = &self.reading {
+            idle = idle.min(before(reading.clock.next));
         }
         if let Some(written) = &self.written {
             idle = idle.min(before(written.next_step));
@@ -2331,7 +2390,7 @@ impl AmbientEngine {
         let mut band = (0.0f32, 0.0f32);
         let mut band_send = (0.0f32, 0.0f32);
         if let Some(lofi) = &mut self.lofi {
-            if !lofi.driven && self.frame as f64 >= lofi.next_step {
+            if !lofi.driven && lofi.clock.due(self.frame) {
                 let harmony = self.conductor.harmony();
                 let fullness = self.conductor.fullness();
                 lofi.groove.advance(&harmony, fullness, &mut lofi.events);
@@ -2340,7 +2399,8 @@ impl AmbientEngine {
                         lofi.band.play(event);
                     }
                 }
-                lofi.next_step += lofi.groove.step_seconds() * self.sample_rate;
+                lofi.clock
+                    .advance(lofi.groove.step_seconds() * self.sample_rate);
             }
             if !self.skimming {
                 // Each player is turned down inside the band, before its
@@ -2559,6 +2619,12 @@ impl AmbientEngine {
                 }
                 written.step_frames = seconds * self.sample_rate;
                 written.next_step += written.step_frames;
+            }
+        }
+        if let Some(reading) = &mut self.reading {
+            let drums = heard_band[2] * reading.tick(self.frame, self.sample_rate, self.skimming);
+            if drums != 0.0 {
+                band = (band.0 + drums, band.1 + drums);
             }
         }
         if self.skimming {

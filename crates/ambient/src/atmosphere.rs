@@ -219,8 +219,35 @@ impl Atmosphere {
         },
     };
 
+    /// Warm air and a low fire, with an indistinct murmur behind the music.
+    pub const TAVERN: Self = Self {
+        modes: [1.0, 4.0, 3.0, 1.0, 0.0, 0.0],
+        brightness: 0.87,
+        density: 0.85,
+        space: 0.85,
+        place: Place {
+            air: 0.23,
+            air_pitch: 280.0,
+            fire: 0.18,
+            ..Place::NONE
+        },
+    };
+
+    /// Dense, close and tense, with a low room tone.
+    pub const ACTION: Self = Self {
+        modes: [0.0, 0.0, 0.0, 0.0, 2.0, 4.0],
+        brightness: 0.83,
+        density: 1.35,
+        space: 0.85,
+        place: Place {
+            air: 0.30,
+            air_pitch: 110.0,
+            ..Place::NONE
+        },
+    };
+
     /// Every atmosphere this crate ships, with the name it answers to.
-    pub const NAMED: [(&'static str, Self); 7] = [
+    pub const NAMED: [(&'static str, Self); 9] = [
         ("neutral", Self::NEUTRAL),
         ("noir", Self::NOIR),
         ("thriller", Self::THRILLER),
@@ -228,6 +255,8 @@ impl Atmosphere {
         ("forest", Self::FOREST),
         ("cave", Self::CAVE),
         ("fireside", Self::FIRESIDE),
+        ("tavern", Self::TAVERN),
+        ("action", Self::ACTION),
     ];
 
     /// The shipped atmosphere of that name.
@@ -298,6 +327,55 @@ impl Default for Atmosphere {
     }
 }
 
+/// A scene in the reading application's vocabulary, not a score keyword.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Scene {
+    Polar,
+    Thriller,
+    SciFi,
+    Grotte,
+    Taverne,
+    Feucamp,
+    Foret,
+    Action,
+}
+
+impl Scene {
+    /// All accepted application names. Matching is exact and case-sensitive.
+    pub const NAMED: [(&'static str, Self); 8] = [
+        ("polar", Self::Polar),
+        ("thriller", Self::Thriller),
+        ("scifi", Self::SciFi),
+        ("grotte", Self::Grotte),
+        ("taverne", Self::Taverne),
+        ("feucamp", Self::Feucamp),
+        ("foret", Self::Foret),
+        ("action", Self::Action),
+    ];
+
+    /// The scene for an application name, or `None` for an unknown name.
+    pub fn named(name: &str) -> Option<Self> {
+        Self::NAMED
+            .iter()
+            .find(|(known, _)| *known == name)
+            .map(|(_, scene)| *scene)
+    }
+
+    /// What to give the engine when this scene plays.
+    pub const fn atmosphere(self) -> Atmosphere {
+        match self {
+            Self::Polar => Atmosphere::NOIR,
+            Self::Thriller => Atmosphere::THRILLER,
+            Self::SciFi => Atmosphere::SCI_FI,
+            Self::Grotte => Atmosphere::CAVE,
+            Self::Taverne => Atmosphere::TAVERN,
+            Self::Feucamp => Atmosphere::FIRESIDE,
+            Self::Foret => Atmosphere::FOREST,
+            Self::Action => Atmosphere::ACTION,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -310,6 +388,31 @@ mod tests {
             assert_eq!(Atmosphere::named(name), Some(atmosphere));
         }
         assert_eq!(Atmosphere::named("nowhere"), None);
+    }
+
+    #[test]
+    fn reading_scene_names_resolve_without_renaming_scores() {
+        // The reading app and format 1 use separate vocabularies.
+        for (name, want) in [
+            ("polar", Atmosphere::NOIR),
+            ("thriller", Atmosphere::THRILLER),
+            ("scifi", Atmosphere::SCI_FI),
+            ("grotte", Atmosphere::CAVE),
+            ("taverne", Atmosphere::TAVERN),
+            ("feucamp", Atmosphere::FIRESIDE),
+            ("foret", Atmosphere::FOREST),
+            ("action", Atmosphere::ACTION),
+        ] {
+            assert_eq!(Scene::named(name).map(Scene::atmosphere), Some(want));
+        }
+        for name in [
+            "noir", "cave", "fireside", "forest", "tavern", "Action", "unknown",
+        ] {
+            assert_eq!(Scene::named(name), None);
+        }
+        assert_eq!(Atmosphere::named("taverne"), None);
+        assert_eq!(Atmosphere::named("tavern"), Some(Atmosphere::TAVERN));
+        assert_eq!(Atmosphere::named("action"), Some(Atmosphere::ACTION));
     }
 
     #[test]

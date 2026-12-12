@@ -358,7 +358,7 @@ commencer par le mot `sound`, `motif`, `part` ou `lofi`, ni être `drone`. Ses r
 | `echo 3` | Durée de l'écho à bande, en pas | 0,25 à 16 | 3 |
 | `higher 2` | La section sonne autant de demi-tons au-dessus de là où elle est écrite, et avec `lower 7` autant en dessous : voir [Une autre tonalité pour un passage](#une-autre-tonalité-pour-un-passage) | 1 à 24 | là où elle est écrite |
 | `key a minor` | La tonalité de ce que le moteur invente ici, les boucles, le bourdon et le groupe : voir [Un long morceau](#un-long-morceau). La note seule, `key a`, tient la tonique et laisse le mode dériver. La ligne vient avant les pistes de la section | une note et une gamme, ou une note | la tonalité du morceau |
-| `atmosphere cave` | L'humeur dans laquelle on entre dans la section : `neutral`, `noir`, `thriller`, `scifi`, `forest`, `cave` ou `fireside` | | comme elle était |
+| `atmosphere cave` | L'humeur dans laquelle on entre dans la section : `neutral`, `noir`, `thriller`, `scifi`, `forest`, `cave`, `fireside`, `tavern` ou `action` | | comme elle était |
 | `intensity 0.7` | À quel point elle penche vers le sombre, réglé à l'entrée dans la section. `intensity: 0.3 > 0.8` la fait bouger | 0 à 1 | comme elle était |
 | `density 0.4` | À quel point elle est pleine, réglé à l'entrée dans la section. `density: 0.2 > 0.7` la fait bouger | 0 à 1 | comme elle était |
 

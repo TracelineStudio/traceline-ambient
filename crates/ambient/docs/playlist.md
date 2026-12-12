@@ -81,7 +81,7 @@ and may set:
 | `minutes 5` | how long this entry plays | the playlist's |
 | `passes 2` | instead of `minutes`, for a written piece: how many times it is played through, 1 to 64. The entry is then left at the piece's own end: see below | by the clock |
 | `fade 30` | seconds of the fade that brings *this* entry in | the playlist's |
-| `atmosphere forest` | the mood it is played in: `neutral`, `noir`, `thriller`, `scifi`, `forest`, `cave` or `fireside` | the player's |
+| `atmosphere forest` | the mood it is played in: `neutral`, `noir`, `thriller`, `scifi`, `forest`, `cave`, `fireside`, `tavern` or `action` | the player's |
 | `intensity 0.7` | from 0 to 1 | the player's |
 | `density 0.6` | how full it is, from 0 to 1 | the player's |
 | `seed 7` | the chance it is cast from, the same every time the entry comes round | the player's seed, the entry's place and how many times it has come round: no two entries, and no two passes, are the same music |

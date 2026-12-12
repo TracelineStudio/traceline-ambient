@@ -7,7 +7,7 @@
 //! ```
 //!
 //! Add `--lofi` for the lofi style, `--piece FILE` for a written piece, `--binaural` for the headphone placement, `--atmosphere noir` (or
-//! thriller, scifi, forest, cave, fireside) and `--intensity 0.8` for the mood, and
+//! thriller, scifi, forest, cave, fireside, tavern, action) and `--intensity 0.8` for the mood, and
 //! `--density 0.2` (sparse) to `--density 0.9` (full).
 //!
 //! `--from 1:35` starts the render at that time in the piece, which is

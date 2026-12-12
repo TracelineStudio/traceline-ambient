@@ -9,7 +9,7 @@
 //! While it plays, type a line and press Enter:
 //!
 //! - an atmosphere's name (`neutral`, `noir`, `thriller`, `scifi`,
-//!   `forest`, `cave`, `fireside`) changes the mood and its place;
+//!   `forest`, `cave`, `fireside`, `tavern`, `action`) changes the mood and its place;
 //! - a texture and a level (`rain 0.5`, `air 0.3`, `fire 0`, `drips 1`,
 //!   `birds 0.6`) sets one texture of the place, and `pitch 200` moves
 //!   the band of air, in hertz;
