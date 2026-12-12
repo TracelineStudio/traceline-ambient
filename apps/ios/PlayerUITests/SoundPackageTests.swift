@@ -7,7 +7,7 @@ final class SoundPackageTests: XCTestCase {
         app.launch()
         app.buttons["play"].tap()
         XCTAssertTrue(app.staticTexts["Playing"].waitForExistence(timeout: 10))
-        app.buttons["sound-package"].tap()
+        openPackage(app, captureSettings: true)
         assertValue("Built-in sounds", in: "package-active", app: app)
         assertValue(in: "package-size", app: app) { value in
             value.hasSuffix(" bytes") && value.filter(\.isNumber) == "144473860"
@@ -30,18 +30,16 @@ final class SoundPackageTests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments += ["--observe-mixer"]
         app.launch()
-        XCTAssertTrue(app.buttons["sound-package"].waitForExistence(timeout: 5))
-        keep("Player with Sound package by Sample credits")
         app.buttons["score-chapel"].tap()
         waitUntil("Chapel is already playing before Download") { self.seconds(app) > 0 }
         let playingAt = seconds(app)
-        app.buttons["sound-package"].tap()
+        openPackage(app)
         assertValue("Built-in sounds", in: "package-active", app: app)
         app.buttons["package-download"].tap()
         XCTAssertTrue(app.buttons["package-remove"].waitForExistence(timeout: 120))
         assertValue("Built-in sounds", in: "package-active", app: app)
         keep("Package installed while Chapel still uses built-in sounds")
-        app.buttons["Done"].tap()
+        closePackage(app)
         XCTAssertEqual(app.staticTexts["playback-state"].label, "Playing")
         XCTAssertGreaterThan(seconds(app), playingAt)
         app.terminate()
@@ -56,28 +54,40 @@ final class SoundPackageTests: XCTestCase {
         }
         let heldAt = seconds(app)
         XCTAssertGreaterThan(heldAt, 0)
-        app.buttons["sound-package"].tap()
+        openPackage(app)
         assertValue("Sound package 0.1.0", in: "package-active", app: app)
         app.buttons["package-remove"].tap()
         app.buttons["Remove"].tap()
         XCTAssertTrue(app.buttons["package-download"].waitForExistence(timeout: 10))
         assertValue("Sound package 0.1.0", in: "package-active", app: app)
         keep("Package removed, same sampled run still paused")
-        app.buttons["Done"].tap()
+        closePackage(app)
         XCTAssertEqual(app.staticTexts["playback-state"].label, "Paused")
         XCTAssertEqual(seconds(app), heldAt)
         app.buttons["play"].tap()
         XCTAssertTrue(app.staticTexts["Playing"].waitForExistence(timeout: 10))
         XCTAssertGreaterThanOrEqual(seconds(app), heldAt)
         waitUntil("Resume advances from the held clock") { self.seconds(app) > heldAt }
-        app.buttons["sound-package"].tap()
+        openPackage(app)
         assertValue("Sound package 0.1.0", in: "package-active", app: app)
-        app.buttons["Done"].tap()
+        closePackage(app)
         app.buttons["stop"].tap()
         app.buttons["play"].tap()
         XCTAssertTrue(app.staticTexts["Playing"].waitForExistence(timeout: 10))
-        app.buttons["sound-package"].tap()
+        openPackage(app)
         assertValue("Built-in sounds", in: "package-active", app: app)
+    }
+
+    private func openPackage(_ app: XCUIApplication, captureSettings: Bool = false) {
+        app.buttons["settings"].tap()
+        XCTAssertTrue(app.buttons["credits"].waitForExistence(timeout: 5))
+        if captureSettings { keep("Settings with Sound package by Sample credits") }
+        app.buttons["sound-package"].tap()
+    }
+
+    private func closePackage(_ app: XCUIApplication) {
+        app.buttons["Done"].tap()
+        app.navigationBars["Settings"].buttons.firstMatch.tap()
     }
 
     private func mixerDrain(_ app: XCUIApplication) -> Int? {

@@ -429,6 +429,22 @@ impl Playlist {
         }
     }
 
+    /// Whether a loaded entry requests any sampled instrument or kit.
+    pub fn requests_soundfont(&self) -> bool {
+        self.entries
+            .iter()
+            .filter_map(|entry| entry.piece.as_ref())
+            .any(Piece::requests_soundfont)
+    }
+
+    /// Whether a bank changes the routing of any loaded entry.
+    pub fn uses_soundfont(&self, bank: &SoundBank, rate: u32) -> bool {
+        self.entries
+            .iter()
+            .filter_map(|entry| entry.piece.as_ref())
+            .any(|piece| piece.players(Some(bank), rate) != piece.players(None, rate))
+    }
+
     /// The entry of that name, or of that number counted from 1.
     pub fn find(&self, wanted: &str) -> Option<usize> {
         self.entries

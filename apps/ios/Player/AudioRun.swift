@@ -18,7 +18,13 @@ final class PreparedAudio: @unchecked Sendable {
         switch work.source {
         case .score(let score):
             if let local = score.local {
-                handle = ta_player_from_score(local.handle, Self.rate, 1, Self.rate / 200)
+                if let verifiedBank {
+                    handle = verifiedBank.withUnsafeFileSystemRepresentation {
+                        ta_player_from_score_with_bank(local.handle, Self.rate, 1, Self.rate / 200, $0)
+                    }
+                } else {
+                    handle = ta_player_from_score(local.handle, Self.rate, 1, Self.rate / 200)
+                }
             } else {
                 let url = try score.url()
                 handle = url.withUnsafeFileSystemRepresentation { path in
@@ -31,7 +37,13 @@ final class PreparedAudio: @unchecked Sendable {
                 }
             }
         case .playlist(let playlist):
-            handle = ta_player_open_playlist(playlist.handle, Self.rate, 1, Self.rate / 200)
+            if let verifiedBank {
+                handle = verifiedBank.withUnsafeFileSystemRepresentation {
+                    ta_player_open_playlist_with_bank(playlist.handle, Self.rate, 1, Self.rate / 200, $0)
+                }
+            } else {
+                handle = ta_player_open_playlist(playlist.handle, Self.rate, 1, Self.rate / 200)
+            }
         }
         guard let handle else { throw PlayerError.prepare }
         player = handle

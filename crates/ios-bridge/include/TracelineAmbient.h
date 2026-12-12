@@ -19,6 +19,9 @@ void ta_playlist_destroy(TAPlaylist *playlist);
 // reference, so the playlist metadata handle can be released independently.
 TAPlayer *ta_player_open_playlist(const TAPlaylist *playlist, uint32_t rate,
                                   uint64_t seed, uint32_t fade_frames);
+TAPlayer *ta_player_open_playlist_with_bank(const TAPlaylist *playlist, uint32_t rate,
+                                            uint64_t seed, uint32_t fade_frames,
+                                            const char *verified_bank);
 
 typedef struct {
     uint32_t part;  // Zero-based current part.
@@ -42,6 +45,9 @@ void ta_score_error_free(char *error);
 // Prepare a paused player that does not borrow the parsed score.
 TAPlayer *ta_player_from_score(const TAScore *score, uint32_t rate,
                                uint64_t seed, uint32_t fade_frames);
+TAPlayer *ta_player_from_score_with_bank(const TAScore *score, uint32_t rate,
+                                         uint64_t seed, uint32_t fade_frames,
+                                         const char *verified_bank);
 
 // Prepare from a UTF-8 file path, resolving shared notation beside the score.
 // Returns NULL on invalid input. The path only needs to outlive this call.

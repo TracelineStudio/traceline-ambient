@@ -36,20 +36,22 @@ where to simplify it. The player reads the granted file in place and
 keeps the parsed score in memory, not in the bundled list or a library.
 
 Open **Settings** from the toolbar. **Sample credits** lists the sources
-and licences for the built-in sounds. **Sound package**, beside it, offers the optional
-[general SoundFont][sound-package]. The size is shown in exact bytes before
-Download. The transfer needs Wi-Fi and the app in the foreground; leaving
-the app stops it. Cancel and Retry do not affect playback. Package credits
-are bundled and work even without the download. There is no account or detailed piano download. The built-in piano works without a
-package.
+and licences for the built-in sounds. Beside it, **Sound package** offers
+the optional [general SoundFont][sound-package]. The size is shown in
+exact bytes before Download. The transfer needs Wi-Fi and the app in the
+foreground; leaving the app stops it. Cancel and Retry do not affect
+playback. Package credits are bundled and work even without the download.
+There is no account or detailed piano download. The built-in piano works
+without a package.
 
 A verified package stays on the iPhone across launches and works offline.
 The Sound package sheet shows what is installed and what the current run is
 using. Install or remove the package at any time without changing a playing
 or paused run. Stop, then Play to start a new run. Only parts that ask for
 an instrument the package contains use it; the other parts keep their
-built-in sounds. If the file is missing or damaged, playback still works
-with built-in sounds.
+built-in sounds. The same rule applies to imported scores and to all
+parts of a whole work. If the file is missing or damaged, playback still
+works with built-in sounds.
 
 [sound-package]: https://github.com/TracelineWriter/traceline-ambient/releases/tag/soundfont-v0.1.0
 

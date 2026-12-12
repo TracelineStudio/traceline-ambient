@@ -282,7 +282,30 @@ pub unsafe extern "C" fn ta_player_from_score(
     seed: u64,
     fade_frames: u32,
 ) -> *mut TAPlayer {
-    if !(8_000..=384_000).contains(&rate) {
+    unsafe { from_score(score, rate, seed, fade_frames, None) }
+}
+
+/// # Safety
+/// `score` must be live and `bank` must name a readable verified bank.
+#[no_mangle]
+pub unsafe extern "C" fn ta_player_from_score_with_bank(
+    score: *const TAScore,
+    rate: u32,
+    seed: u64,
+    fade_frames: u32,
+    bank: *const c_char,
+) -> *mut TAPlayer {
+    unsafe { from_score(score, rate, seed, fade_frames, Some(bank)) }
+}
+
+unsafe fn from_score(
+    score: *const TAScore,
+    rate: u32,
+    seed: u64,
+    fade_frames: u32,
+    bank: Option<*const c_char>,
+) -> *mut TAPlayer {
+    if score.is_null() || !(8_000..=384_000).contains(&rate) {
         return ptr::null_mut();
     }
     prepare(
@@ -290,7 +313,7 @@ pub unsafe extern "C" fn ta_player_from_score(
         rate,
         seed,
         fade_frames,
-        None,
+        bank,
     )
 }
 
@@ -313,7 +336,7 @@ fn prepare(
     rate: u32,
     seed: u64,
     fade_frames: u32,
-    bank: Option<&SoundBank>,
+    verified_bank: Option<*const c_char>,
 ) -> *mut TAPlayer {
     let config = AmbientConfig {
         sample_rate: rate,
@@ -403,6 +426,29 @@ pub unsafe extern "C" fn ta_player_open_playlist(
     seed: u64,
     fade_frames: u32,
 ) -> *mut TAPlayer {
+    unsafe { open_playlist(playlist, rate, seed, fade_frames, None) }
+}
+
+/// # Safety
+/// `playlist` must be live and `bank` must name a readable verified bank.
+#[no_mangle]
+pub unsafe extern "C" fn ta_player_open_playlist_with_bank(
+    playlist: *const TAPlaylist,
+    rate: u32,
+    seed: u64,
+    fade_frames: u32,
+    bank: *const c_char,
+) -> *mut TAPlayer {
+    unsafe { open_playlist(playlist, rate, seed, fade_frames, Some(bank)) }
+}
+
+unsafe fn open_playlist(
+    playlist: *const TAPlaylist,
+    rate: u32,
+    seed: u64,
+    fade_frames: u32,
+    verified_bank: Option<*const c_char>,
+) -> *mut TAPlayer {
     if playlist.is_null() || !(8_000..=384_000).contains(&rate) {
         return std::ptr::null_mut();
     }
@@ -412,12 +458,23 @@ pub unsafe extern "C" fn ta_player_open_playlist(
         ..AmbientConfig::default()
     };
     let playlist = Arc::clone(&unsafe { &*playlist }.playlist);
-    Sequence::open(playlist, base).map_or(std::ptr::null_mut(), |(sequence, worker)| {
+    let bank = if let Some(path) = verified_bank.filter(|_| playlist.requests_soundfont()) {
+        let Some(bank) = (unsafe { open_bank(path) }) else {
+            return ptr::null_mut();
+        };
+        Some(bank)
+    } else {
+        None
+    };
+    let uses_bank = bank
+        .as_ref()
+        .is_some_and(|bank| playlist.uses_soundfont(bank, rate));
+    Sequence::open(playlist, base, bank).map_or(ptr::null_mut(), |(sequence, worker)| {
         TAPlayer::new(
             Source::Playlist(Box::new(sequence)),
             fade_frames,
             Some(worker),
-            false,
+            uses_bank,
         )
     })
 }

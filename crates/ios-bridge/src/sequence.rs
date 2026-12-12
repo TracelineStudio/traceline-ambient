@@ -8,7 +8,7 @@ use std::{
     thread::{self, Thread},
     time::Duration,
 };
-use traceline_ambient::{AmbientConfig, AmbientEngine, Deck, Playlist};
+use traceline_ambient::{AmbientConfig, AmbientEngine, Deck, Playlist, SoundBank};
 
 // Only owning pointers cross the real-time stack when the deck changes parts.
 type Engine = Box<AmbientEngine>;
@@ -96,7 +96,11 @@ pub(super) struct Sequence {
 }
 
 impl Sequence {
-    pub(super) fn prepare(playlist: &Playlist, base: AmbientConfig) -> Option<Self> {
+    pub(super) fn prepare(
+        playlist: &Playlist,
+        base: AmbientConfig,
+        bank: Option<&SoundBank>,
+    ) -> Option<Self> {
         let rate = base.sample_rate;
         if playlist.len() > PART_LIMIT {
             return None;
@@ -119,7 +123,7 @@ impl Sequence {
                 return None;
             }
         }
-        let deck = LiveDeck::new(Box::new(playlist.engine(0, base, None)));
+        let deck = LiveDeck::new(Box::new(playlist.engine(0, base, bank)));
         let exchange = Arc::new(Exchange::default());
         Some(Self {
             deck,
@@ -135,8 +139,12 @@ impl Sequence {
         })
     }
 
-    pub(super) fn open(playlist: Arc<Playlist>, base: AmbientConfig) -> Option<(Self, Worker)> {
-        let sequence = Self::prepare(&playlist, base)?;
+    pub(super) fn open(
+        playlist: Arc<Playlist>,
+        base: AmbientConfig,
+        bank: Option<SoundBank>,
+    ) -> Option<(Self, Worker)> {
+        let sequence = Self::prepare(&playlist, base, bank.as_ref())?;
         let exchange = Arc::clone(&sequence.exchange);
         let worker_exchange = Arc::clone(&exchange);
         let task = thread::Builder::new()
@@ -146,7 +154,7 @@ impl Sequence {
                 while !worker_exchange.stop.load(Ordering::Acquire) {
                     drop(worker_exchange.retired.take());
                     if next < playlist.len() && !worker_exchange.ready.full() {
-                        let engine = Box::new(playlist.entering(next, base, None));
+                        let engine = Box::new(playlist.entering(next, base, bank.as_ref()));
                         if worker_exchange.stop.load(Ordering::Acquire) {
                             break;
                         }

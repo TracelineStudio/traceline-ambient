@@ -329,6 +329,57 @@ fn optional_general_bank_changes_only_scores_using_its_programs() {
     }
 }
 
+#[test]
+#[ignore = "requires the verified, published general SoundFont"]
+fn optional_general_bank_applies_to_an_imported_chapel_score() {
+    let score = std::fs::read(scores_dir().join("chapel.txt")).unwrap();
+    let bank = std::env::var_os("AMBIENT_IOS_SOUNDFONT").expect("set AMBIENT_IOS_SOUNDFONT");
+    let bank = c_path(Path::new(&bank));
+    let parsed = unsafe { ta_score_parse(score.as_ptr(), score.len(), ptr::null_mut()) };
+    assert!(!parsed.is_null());
+    let built_in = unsafe { ta_player_from_score(parsed, RATE, SEED, 0) };
+    let sampled = unsafe { ta_player_from_score_with_bank(parsed, RATE, SEED, 0, bank.as_ptr()) };
+    unsafe { ta_score_destroy(parsed) };
+    assert!(!built_in.is_null() && !sampled.is_null());
+    let mut built_in = Player(built_in);
+    let mut sampled = Player(sampled);
+    assert!(unsafe { ta_player_uses_bank(sampled.0) });
+    built_in.running(true);
+    sampled.running(true);
+    let count = RATE as usize * 6;
+    assert!(different_pcm(
+        &sampled.render(count),
+        &built_in.render(count)
+    ));
+}
+
+#[test]
+#[ignore = "requires the verified, published general SoundFont"]
+fn optional_general_bank_applies_to_authored_solstice_playback() {
+    let playlist_path = scores_dir().join("../playlists/solstice.txt");
+    let path = c_path(&playlist_path);
+    let bank = std::env::var_os("AMBIENT_IOS_SOUNDFONT").expect("set AMBIENT_IOS_SOUNDFONT");
+    let bank = c_path(Path::new(&bank));
+    let playlist = unsafe { ta_playlist_open(path.as_ptr()) };
+    assert!(!playlist.is_null());
+    let built_in = unsafe { ta_player_open_playlist(playlist, RATE, SEED, 0) };
+    let sampled =
+        unsafe { ta_player_open_playlist_with_bank(playlist, RATE, SEED, 0, bank.as_ptr()) };
+    unsafe { ta_playlist_destroy(playlist) };
+    assert!(!built_in.is_null() && !sampled.is_null());
+    let mut built_in = Player(built_in);
+    let mut sampled = Player(sampled);
+    assert!(unsafe { ta_player_uses_bank(sampled.0) });
+    built_in.running(true);
+    sampled.running(true);
+    // The opening loops can wait tens of seconds before their first sampled note.
+    let count = RATE as usize * 64;
+    assert!(different_pcm(
+        &sampled.render(count),
+        &built_in.render(count)
+    ));
+}
+
 fn different_pcm(a: &[Vec<f32>; 2], b: &[Vec<f32>; 2]) -> bool {
     a.iter()
         .zip(b)
