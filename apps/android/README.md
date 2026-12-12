@@ -47,8 +47,9 @@ at the track's rate, and alternates between rendering a reusable direct
 buffer and writing its pending bytes. Nonblocking writes allow the
 worker to handle commands even when the track's queue is full. Pause
 retains both the track's queued frames and any unwritten part of the
-current block. Close ends the loop before releasing the track and the
-opaque Rust handle. No JNI call or write runs on the UI thread.
+current block. Close discards pending commands and ends the loop before
+releasing the track and the opaque Rust handle. A replacement waits for
+that cleanup on the same executor, not on the UI thread.
 
 ## Emulator check
 
@@ -58,33 +59,53 @@ mode and turn off Wi-Fi. Build with the same debug key used for the app:
 ```sh
 apps/android/gradlew -p apps/android --no-daemon :app:assembleDebugAndroidTest
 adb install -r apps/android/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb shell am instrument -w org.traceline.player.test/org.traceline.player.PlayerProbe
 ```
 
-Expect `Player probe passed`. The probe opens the credits, checks actual
-`AudioTrack` state and playback-head position across Pause and Stop,
-then closes six activities that have played frames. It checks bad JNI
-buffer metadata and writes two seconds of pre-output PCM. The probe
-only requires app and test APKs; it does not depend on a sound bank.
+The probe opens the credits, checks actual `AudioTrack` state and position,
+compares the PCM accepted by the track across Pause and Stop, and closes
+six playing activities, including a relaunch requested during cleanup.
+It also tests bad JNI buffers and writes two seconds of pre-output PCM.
 
-For bit-for-bit comparison, build the separate engine-only renderer for
-the same target and release profile. `NDK_BIN` is the Android NDK LLVM
-prebuilt `bin` directory on the build host:
+For bit-for-bit comparison with a separate engine-only renderer, run the
+following from the repository root in Bash. `NDK_BIN` is the Android NDK
+LLVM prebuilt `bin` directory on the build host:
 
-```sh
-export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android23-clang"
-cargo build --locked --release --target aarch64-linux-android \
-  -p traceline-ambient-android --example attic_pcm
-out=target/ambient/android-proof
-mkdir -p "$out"
-probe=$(adb shell mktemp -d /data/local/tmp/attic.XXXXXX | tr -d '\r')
-adb push target/aarch64-linux-android/release/examples/attic_pcm \
-  crates/ambient/pieces/attic.txt "$probe/"
-adb shell chmod 700 "$probe/attic_pcm"
-adb exec-out "$probe/attic_pcm" "$probe/attic.txt" 48000 1 2 > "$out/rust.f32le"
-adb exec-out run-as org.traceline.player cat files/attic-jni.f32le > "$out/jni.f32le"
-cmp "$out/rust.f32le" "$out/jni.f32le"
-adb shell rm -rf "$probe"
+```bash
+(
+  set -euo pipefail
+  export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android23-clang"
+  cargo build --locked --release --target aarch64-linux-android \
+    -p traceline-ambient-android --example attic_pcm
+  mkdir -p target/ambient
+  out=$(mktemp -d target/ambient/android-proof.XXXXXX)
+  adb shell run-as org.traceline.player rm -f files/attic-jni.f32le
+  adb shell am instrument -w org.traceline.player.test/org.traceline.player.PlayerProbe \
+    | tee "$out/instrumentation.txt"
+  grep -Fq 'Player probe passed' "$out/instrumentation.txt"
+  grep -Fq 'INSTRUMENTATION_CODE: -1' "$out/instrumentation.txt"
+  probe=$(adb shell mktemp -d /data/local/tmp/attic.XXXXXX | tr -d '\r')
+  trap 'adb shell rm -rf "$probe"' EXIT
+  adb push target/aarch64-linux-android/release/examples/attic_pcm \
+    crates/ambient/pieces/attic.txt "$probe/"
+  adb shell chmod 700 "$probe/attic_pcm"
+  adb shell -T "$probe/attic_pcm" "$probe/attic.txt" 48000 1 2 > "$out/rust.f32le"
+  adb shell -T run-as org.traceline.player cat files/attic-jni.f32le > "$out/jni.f32le"
+  cmp "$out/rust.f32le" "$out/jni.f32le"
+  python3 - "$out/jni.f32le" <<'PYPCM'
+import math
+from pathlib import Path
+import struct
+import sys
+
+pcm = Path(sys.argv[1]).read_bytes()
+assert len(pcm) == 768_000, "Expected two seconds of stereo Float32 at 48 kHz"
+samples = [sample for (sample,) in struct.iter_unpack("<f", pcm)]
+assert all(math.isfinite(sample) for sample in samples), "Non-finite PCM"
+peak = max(map(abs, samples))
+assert peak > 0, "Silent PCM"
+print(f"Identical stereo PCM: {len(samples) // 2} frames, peak {peak:.6f}")
+PYPCM
+)
 ```
 
 The comparison is before Android's mixer or speakers. The playback head

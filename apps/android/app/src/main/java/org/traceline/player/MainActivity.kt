@@ -25,6 +25,7 @@ class MainActivity : Activity() {
         private set
     internal lateinit var credits: Button
         private set
+    internal var playbackObserver: ScorePlayer.Observer? = null
     private var generation = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,7 +69,7 @@ class MainActivity : Activity() {
     private fun startPlayback() {
         val current = player ?: run {
             val launch = ++generation
-            ScorePlayer({ assets.open("attic.txt").use { it.readBytes() } }) { state ->
+            ScorePlayer({ assets.open("attic.txt").use { it.readBytes() } }, playbackObserver) { state ->
                 runOnUiThread {
                     if (generation == launch) {
                         if (state == Transport.ERROR) player = null

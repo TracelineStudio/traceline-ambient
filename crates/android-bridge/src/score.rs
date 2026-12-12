@@ -1,7 +1,7 @@
 use jni::{
     errors::{Result, ThrowRuntimeExAndDefault},
     objects::{JByteArray, JByteBuffer, JClass},
-    sys::{jint, jlong},
+    sys::{jboolean, jint, jlong},
     EnvUnowned,
 };
 use traceline_ambient::{AmbientConfig, AmbientEngine, Piece};
@@ -81,10 +81,12 @@ extern "system" fn Java_org_traceline_player_ScoreNative_destroy(
     _env: EnvUnowned<'_>,
     _class: JClass<'_>,
     session: jlong,
-) {
+) -> jboolean {
     let engine = score_handle(session);
-    if !engine.is_null() {
-        // Only the owning worker may call this, outside all render calls.
-        drop(unsafe { Box::from_raw(engine) });
+    if engine.is_null() {
+        return false;
     }
+    // Only the owning worker may call this, outside all render calls.
+    drop(unsafe { Box::from_raw(engine) });
+    true
 }

@@ -9,5 +9,5 @@ internal object ScoreNative {
 
     @JvmStatic external fun create(score: ByteArray, rate: Int, seed: Long): Long
     @JvmStatic external fun render(handle: Long, buffer: ByteBuffer, frames: Int): Int
-    @JvmStatic external fun destroy(handle: Long)
+    @JvmStatic external fun destroy(handle: Long): Boolean
 }

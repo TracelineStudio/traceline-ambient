@@ -7,6 +7,7 @@ import android.util.Log
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 internal enum class Transport { STOPPED, PLAYING, PAUSED, ERROR }
@@ -17,11 +18,20 @@ private class ReadTrack(val received: (TrackReading) -> Unit) : Request
 
 internal class ScorePlayer(
     private val loadScore: () -> ByteArray,
+    private val observer: Observer?,
     private val changed: (Transport) -> Unit,
 ) {
     private val commands = LinkedBlockingQueue<Request>()
     @Volatile private var closing = false
-    val worker = Thread(::run, "Attic audio").apply { start() }
+    internal interface Observer {
+        fun submitted(pcm: ByteBuffer, rate: Int)
+        fun beforeRelease()
+        fun released(trackReleased: Boolean, scoreDestroyed: Boolean)
+    }
+
+    init {
+        workers.execute(::run)
+    }
 
     fun send(command: Command) {
         if (!closing) commands.add(command)
@@ -33,6 +43,7 @@ internal class ScorePlayer(
 
     fun close() {
         closing = true
+        commands.clear()
         commands.add(Command.CLOSE)
     }
 
@@ -41,7 +52,9 @@ internal class ScorePlayer(
         var handle = 0L
         var failed = false
         try {
+            if (closing) return
             val score = loadScore()
+            if (closing) return
             val output = openTrack().also { track = it }
             val buffer = ByteBuffer.allocateDirect(BLOCK_FRAMES * FRAME_BYTES)
                 .order(ByteOrder.nativeOrder())
@@ -61,6 +74,7 @@ internal class ScorePlayer(
                             handle = ScoreNative.create(score, output.sampleRate, SEED)
                             check(handle != 0L) { "Could not open Attic" }
                         }
+                        if (closing) break
                         output.play()
                         state = Transport.PLAYING
                         changed(state)
@@ -76,7 +90,7 @@ internal class ScorePlayer(
                         output.flush()
                         buffer.limit(0)
                         state = Transport.STOPPED
-                        ScoreNative.destroy(handle)
+                        check(ScoreNative.destroy(handle))
                         handle = 0L
                         changed(state)
                     }
@@ -87,10 +101,16 @@ internal class ScorePlayer(
                             buffer.clear()
                             check(ScoreNative.render(handle, buffer, BLOCK_FRAMES) == BLOCK_FRAMES)
                         }
+                        if (closing) break
+                        val start = buffer.position()
                         // A blocking write could keep the worker from processing Close.
                         val written = output.write(buffer, buffer.remaining(), AudioTrack.WRITE_NON_BLOCKING)
                         check(written >= 0 && written % FRAME_BYTES == 0) { "Audio write failed: $written" }
                         waitForRoom = written == 0
+                        if (written > 0) observer?.submitted(buffer.asReadOnlyBuffer().apply {
+                            limit(start + written)
+                            position(start)
+                        }, output.sampleRate)
                     }
                 }
             }
@@ -101,26 +121,29 @@ internal class ScorePlayer(
             failed = true
             Log.e(TAG, "The score library could not load", error)
         } finally {
+            var trackReleased = false
             try {
-                track?.let {
-                    if (it.state == AudioTrack.STATE_INITIALIZED) {
-                        if (it.playState == AudioTrack.PLAYSTATE_PLAYING) it.pause()
-                        it.flush()
+                try {
+                    track?.let {
+                        if (it.state == AudioTrack.STATE_INITIALIZED) {
+                            if (it.playState == AudioTrack.PLAYSTATE_PLAYING) it.pause()
+                            it.flush()
+                        }
+                    }
+                    observer?.beforeRelease()
+                } finally {
+                    track?.let {
+                        it.release()
+                        trackReleased = it.state == AudioTrack.STATE_UNINITIALIZED
                     }
                 }
             } catch (error: RuntimeException) {
                 failed = true
-                Log.e(TAG, "Could not drain the track", error)
+                Log.e(TAG, "Could not release the track", error)
             } finally {
-                try {
-                    track?.release()
-                } catch (error: RuntimeException) {
-                    failed = true
-                    Log.e(TAG, "Could not release the track", error)
-                } finally {
-                    // No JNI call or write can reenter after the loop exits.
-                    if (handle != 0L) ScoreNative.destroy(handle)
-                }
+                // Returning to the executor is the handoff: no replacement can use audio before this cleanup.
+                val scoreDestroyed = handle != 0L && ScoreNative.destroy(handle)
+                observer?.released(trackReleased, scoreDestroyed)
             }
         }
         if (failed && !closing) changed(Transport.ERROR)
@@ -154,6 +177,9 @@ internal class ScorePlayer(
     }
 
     companion object {
+        private val workers = ThreadPoolExecutor(0, 1, 1L, TimeUnit.SECONDS, LinkedBlockingQueue()) {
+            Thread(it, "Attic audio")
+        }
         private const val TAG = "TracelinePlayer"
         const val SEED = 1L
         private const val BLOCK_FRAMES = 512
