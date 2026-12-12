@@ -1,3 +1,6 @@
 /crates/ambient/bank/fetch.sh text eol=lf
 /crates/ambient/bank/recipe.txt text eol=lf
 /crates/ambient/bank/MuseScore_General_License.md text eol=lf
+/apps/android/gradlew text eol=lf
+/apps/android/gradlew.bat text eol=crlf
+/apps/android/build-native.sh text eol=lf

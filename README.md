@@ -69,6 +69,11 @@ Use your text editor's **Open** or **Open With** to edit a score. See
 plain-text editor mapping. Playlists, companion albums, styles, bank
 recipes and listening-note recovery files remain `.txt`.
 
+## Android player
+
+The [Kotlin debug APK](apps/android/README.md) plays the bundled Attic
+score offline on ARM64 Android, with Play, Pause, Stop and sample credits.
+
 ## Desktop player
 
 A standalone [GPUI player](crates/player/README.md) opens local scores,

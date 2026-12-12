@@ -2,8 +2,9 @@
 
 The app owns the stream. Kotlin calls `org.traceline.ambient.ReadingSound`
 from a serialized control thread; the app's native callback calls
-`ta_sound_render` directly on the same session. There is no JNI render
-method and no audio output or Oboe/AAudio dependency in the Rust library.
+`ta_sound_render` directly on the same session. The reading API has no
+JNI render method. The library has no audio output or Oboe/AAudio
+dependency.
 The [reading transport guide][reading] is the canonical list of eight
 scenes, four styles and eight events. The bridge adds no aliases.
 
@@ -167,7 +168,34 @@ adb shell "rm -rf $probe"
 
 For ARMv7, use `armv7a-linux-androideabi21-clang`, `armeabi-v7a` and a
 runtime that supports 32-bit ARM processes. Compilation and export
-inspection are not execution. A successful Android probe uses no audio
+inspection are not execution. This reading bridge probe uses no audio
 stream and establishes neither a physical-device callback deadline nor
-acoustic continuity. App integration, listening judgement and physical
-latency measurements remain outside this bridge.
+acoustic continuity. The score player has its own output check below.
+
+## Score playback in the Android player
+
+The same shared library also exports three separate JNI methods for
+`org.traceline.player.ScoreNative`, used by the [Kotlin player][player].
+These do not open a reading session or change the reading ABI above.
+
+- `create(utf8, rate, seed)` parses a self-contained score at 8000–384000
+  Hz and returns an opaque handle, or `0` for invalid input. `Long` is
+  the seed's full 64-bit bit pattern. Construction may allocate.
+- `render(handle, buffer, frames)` renders from the start of the buffer,
+  irrespective of Java position and limit. Success returns `frames` and
+  writes exactly two interleaved Float32 samples per frame, in native
+  byte order. Invalid handles (`0`), negative counts, non-direct buffers,
+  misalignment and insufficient capacity return `-1` without rendering.
+- `destroy(handle)` frees the handle and returns `true`; `0` returns
+  `false` without doing anything.
+
+Only the owning worker may call these methods on a session. Supply a
+live handle and a writable, aligned `ByteBuffer.allocateDirect` buffer,
+not an alias of the engine or a read-only view. JNI cannot establish the
+lifetime of a nonzero handle or require Java buffer ownership. The
+worker must finish using both before freeing either; the native bridge
+keeps neither a JVM reference nor a pointer to the buffer after return.
+The player's Stop discards this session; Play from stopped creates a
+fresh engine with the same score and seed.
+
+[player]: ../../apps/android/README.md
