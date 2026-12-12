@@ -32,6 +32,28 @@ use crate::rng::Rng;
 /// Steps in a bar: sixteenth notes in four-four.
 pub(crate) const STEPS: usize = 16;
 
+/// Seconds in a straight sixteenth note, before any player leans on it.
+pub(crate) fn step_seconds(tempo: f64) -> f64 {
+    60.0 / tempo / 4.0
+}
+
+/// The next step of a generated grid, in fractional frames. Keep the
+/// fraction when advancing so a tempo never drifts by rounding each step.
+#[derive(Default)]
+pub(crate) struct StepClock {
+    pub(crate) next: f64,
+}
+
+impl StepClock {
+    pub(crate) fn due(&self, frame: u64) -> bool {
+        frame as f64 >= self.next
+    }
+
+    pub(crate) fn advance(&mut self, frames: f64) {
+        self.next += frames;
+    }
+}
+
 /// Bars in the longest phrase of chords a style may ask for.
 pub(crate) const MOST_PHRASE_BARS: usize = 64;
 
@@ -474,7 +496,7 @@ impl Groove {
 
     /// How long one step lasts.
     pub(crate) fn step_seconds(&self) -> f64 {
-        60.0 / self.tempo / 4.0
+        step_seconds(self.tempo)
     }
 
     /// A small irregularity of up to `milliseconds` either way, more often

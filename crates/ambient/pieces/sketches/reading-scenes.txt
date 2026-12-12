@@ -1,0 +1,21 @@
+format 1
+title Reading scenes: neutral, tavern and action
+minutes 0.3
+fade 1
+repeat no
+
+# Compare the place and the pulse without changing the seed or style.
+[neutral]
+style ambient
+atmosphere neutral
+seed 7
+
+[tavern]
+style ambient
+atmosphere tavern
+seed 7
+
+[action]
+style ambient
+atmosphere action
+seed 7

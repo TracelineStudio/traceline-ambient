@@ -31,6 +31,7 @@
 //! | --- | --- | --- |
 //! | who plays, in which register, for how long | `score`, `styles/ambient.txt` | a generated piece's parts and drone; the ambient style is that file |
 //! | chords, drum patterns, melody, tempo | `groove`, `styles/lofi.txt` | how a groove is played; the lofi style's tables are that file |
+//! | the reading patterns and Folk's modal preference | `reading` | the timing and notes for Folk, Pulse and ambient Action |
 //! | what each instrument of a part is made of | `instrument` | the palette, as a table |
 //! | who plays a part that is not played by a voice, a written line given an instrument, or a line a piece declares for itself | `outboard` | the recorded piano, the measured one, the string machine, a synthesiser, a struck or a sampled instrument, a recording from outside |
 //! | sampled instruments and recorded drum kits, read from a SoundFont | `soundfont` | the bank, the names, the stand-in for each when there is no bank, a kit's drums, and the table of a measured piano and the recordings from outside a bank may hold |
@@ -76,9 +77,9 @@
 //! What the piece is about is data: an [`Atmosphere`] names the modes it
 //! likes, how it is shaded, and a [`Place`]; an intensity from 0 to 1
 //! leans it darker and fuller. All of it can change while the piece plays.
-//! A piece has a [`Style`]: ambient, with no pulse, or lofi, with a tempo
-//! and a band. The mood, the intensity and the density mean the same in
-//! both.
+//! A generated piece has a [`Style`]: ambient's free loops, lofi's band,
+//! Folk's spaced plucks or Pulse's straight bass rhythm. A [`Scene`] maps
+//! a reading app's names to atmospheres without renaming score keywords.
 //!
 //! A piece can also be *written*: [`Piece::parse`] reads a score from
 //! text, note by note and section by section, and
@@ -114,6 +115,7 @@ mod place;
 #[cfg(feature = "playback")]
 mod playback;
 mod playlist;
+mod reading;
 mod reverb;
 mod rng;
 mod sample;
@@ -127,7 +129,7 @@ mod voice;
 mod wavetable;
 mod wear;
 
-pub use atmosphere::{Atmosphere, Place};
+pub use atmosphere::{Atmosphere, Place, Scene};
 pub use engine::{AmbientConfig, AmbientEngine, PartLevel, Spatial, Style, Tracks};
 pub use heard::Heard;
 pub use notation::PieceError;

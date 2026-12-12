@@ -75,7 +75,7 @@ qu'elle joue par une seule de ces lignes :
 | Ligne | Sens |
 | --- | --- |
 | `piece ../pieces/shore.txt` | un fichier de morceau, par son chemin depuis le dossier de la playlist |
-| `style ambient` | un des styles du moteur, `ambient` ou `lofi`, sans fichier |
+| `style ambient` | un des styles du moteur, `ambient`, `lofi`, `folk` ou `pulse`, sans fichier |
 
 et peut régler :
 
@@ -84,7 +84,7 @@ et peut régler :
 | `minutes 5` | la durée de cette entrée | celle de la playlist |
 | `passes 2` | à la place de `minutes`, pour un morceau écrit : combien de fois il est joué en entier, de 1 à 64. L'entrée est alors quittée à la fin du morceau lui-même : voir plus bas | à l'horloge |
 | `fade 30` | les secondes du fondu qui fait entrer *cette* entrée | celui de la playlist |
-| `atmosphere forest` | l'ambiance dans laquelle elle est jouée : `neutral`, `noir`, `thriller`, `scifi`, `forest`, `cave` ou `fireside` | celle du lecteur |
+| `atmosphere forest` | l'ambiance dans laquelle elle est jouée : `neutral`, `noir`, `thriller`, `scifi`, `forest`, `cave`, `fireside`, `tavern` ou `action` | celle du lecteur |
 | `intensity 0.7` | de 0 à 1 | celle du lecteur |
 | `density 0.6` | son remplissage, de 0 à 1 | celui du lecteur |
 | `seed 7` | la graine dont elle est tirée, la même à chaque passage de l'entrée | la graine du lecteur, la place de l'entrée et le nombre de ses passages : ni deux entrées, ni deux passages ne sont la même musique |

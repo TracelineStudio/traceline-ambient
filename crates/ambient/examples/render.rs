@@ -6,8 +6,9 @@
 //!     --seed 7 --minutes 5 --out target/ambient/ambient-7.wav
 //! ```
 //!
-//! Add `--lofi` for the lofi style, `--piece FILE` for a written piece, `--binaural` for the headphone placement, `--atmosphere noir` (or
-//! thriller, scifi, forest, cave, fireside) and `--intensity 0.8` for the mood, and
+//! Add `--style ambient|lofi|folk|pulse` for the generated style (`--lofi` still
+//! selects lofi), `--piece FILE` for a written piece, `--binaural` for the headphone placement, `--atmosphere noir` (or
+//! thriller, scifi, forest, cave, fireside, tavern, action) and `--intensity 0.8` for the mood, and
 //! `--density 0.2` (sparse) to `--density 0.9` (full).
 //!
 //! `--from 1:35` starts the render at that time in the piece, which is
@@ -273,6 +274,7 @@ fn main() -> std::io::Result<()> {
                 .is_ok()
         };
         let ok = match flag.as_str() {
+            "--style" => Style::named(&value).map(|v| style = v).is_some(),
             "--seed" => value.parse().map(|v| seed = v).is_ok(),
             "--playlist" => match Playlist::open(&value) {
                 Ok(read) => {
@@ -389,7 +391,7 @@ fn main() -> std::io::Result<()> {
         if !ok {
             let names: Vec<&str> = Atmosphere::NAMED.iter().map(|(name, _)| *name).collect();
             eprintln!(
-                "usage: render [--seed N] [--minutes M] [--rate HZ] [--binaural] [--lofi] [--piece FILE] [--soundfont FILE.sf2]... [--piano FILE] [--recording NAME=FILE.wav]... [--playlist FILE] \
+                "usage: render [--seed N] [--minutes M] [--rate HZ] [--binaural] [--style ambient|lofi|folk|pulse] [--lofi] [--piece FILE] [--soundfont FILE.sf2]... [--piano FILE] [--recording NAME=FILE.wav]... [--playlist FILE] \
                  [--atmosphere {}] [--intensity 0..1] [--density 0..1] \
                  [--from TIME] [--near TIME] [--solo NAMES] [--mute NAMES] [--stems FOLDER] \
                  [--finish] [--loudness LUFS] [--ceiling DB] [--glue 0..1] [--clip DB] [--bits 16|32] [--out FILE]",

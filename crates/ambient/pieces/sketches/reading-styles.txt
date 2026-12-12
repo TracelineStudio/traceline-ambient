@@ -1,0 +1,21 @@
+format 1
+title Reading styles: ambient, folk and pulse
+minutes 0.3
+fade 1
+repeat no
+
+# Keep the seed and place matched for all three sketches.
+[ambient]
+style ambient
+atmosphere tavern
+seed 7
+
+[folk]
+style folk
+atmosphere tavern
+seed 7
+
+[pulse]
+style pulse
+atmosphere tavern
+seed 7
