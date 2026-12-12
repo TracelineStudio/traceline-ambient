@@ -3,6 +3,14 @@
 //! A piece is its seed. Nothing here reads a clock or the operating system,
 //! so the same seed always yields the same music.
 
+/// FNV-1a 64 over the exact UTF-8 bytes, with no case folding,
+/// normalisation or interpretation as a number.
+pub fn seed_from_text(text: &str) -> u64 {
+    text.bytes().fold(0xcbf2_9ce4_8422_2325, |seed, byte| {
+        (seed ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
+    })
+}
+
 pub(crate) struct Rng(u64);
 
 impl Rng {
