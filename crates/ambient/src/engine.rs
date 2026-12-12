@@ -1751,6 +1751,12 @@ impl AmbientEngine {
         self.place_fade = Some(PlaceFade::new(old, frames));
     }
 
+    pub(crate) fn finish_reading_scene_fade(&mut self) {
+        self.shading = self.shading_target;
+        self.shading_frames = 0;
+        self.place_fade = None;
+    }
+
     pub(crate) fn start_under_transport_fade(&mut self) {
         self.fade_in_frames = 1.0;
     }

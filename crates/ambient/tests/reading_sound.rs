@@ -592,19 +592,40 @@ fn concurrent_publication_replays_the_accepted_frames_without_callback_heap() {
         while control.next_frame() == 0 {
             thread::yield_now();
         }
-        let state_at = control.apply_state(&next, Transition::Immediate).unwrap();
-        let cue_at = control
-            .trigger_at(state_at + 70_000, SoundEvent::Cloche)
-            .unwrap();
-        let mute_at = state_at + 90_000;
+        let publish =
+            |control: &mut SoundControl,
+             after: u64,
+             send: &mut dyn FnMut(&mut SoundControl, u64) -> Result<u64, SoundError>| {
+                for _ in 0..32 {
+                    let frame = (control.next_frame() + 16_384).max(after);
+                    assert!(
+                        frame < limit as u64,
+                        "publication missed the running callback"
+                    );
+                    match send(control, frame) {
+                        Ok(accepted) => {
+                            assert_eq!(accepted, frame);
+                            return frame;
+                        }
+                        Err(SoundError::Busy | SoundError::Late) => thread::yield_now(),
+                        Err(other) => panic!("unexpected publication error: {other:?}"),
+                    }
+                }
+                panic!("publication did not succeed within the test's contention bound");
+            };
+        let state_at = publish(&mut control, 0, &mut |c, at| {
+            c.apply_state_at(at, &next, Transition::Immediate)
+        });
+        let cue_at = publish(&mut control, state_at + 70_000, &mut |c, at| {
+            c.trigger_at(at, SoundEvent::Cloche)
+        });
         let quiet = SoundState {
             silence: true,
             ..next
         };
-        assert_eq!(
-            control.apply_state_at(mute_at, &quiet, Transition::Immediate),
-            Ok(mute_at)
-        );
+        let mute_at = publish(&mut control, cue_at + 20_000, &mut |c, at| {
+            c.apply_state_at(at, &quiet, Transition::Immediate)
+        });
         assert!(
             control.next_frame() < limit as u64,
             "producer did not publish during render"
@@ -635,4 +656,72 @@ fn concurrent_publication_replays_the_accepted_frames_without_callback_heap() {
     }
     assert!(bits(&pcm, &reference));
     println!("Published during one callback at state {state_at}, cue {cue_at}, silence {mute_at}; {limit} exact replay frames; heap {heap:?}");
+}
+
+#[test]
+fn a_muted_scene_overlap_cannot_cut_the_next_audible_scene_change() {
+    let r = 48_000u32;
+    let at = 5 * u64::from(r);
+    let polar = SoundState {
+        scene: Scene::Polar,
+        ..state()
+    };
+    let thriller = SoundState {
+        scene: Scene::Thriller,
+        ..polar
+    };
+    let quiet = SoundState {
+        silence: true,
+        ..thriller
+    };
+    let latest = SoundState {
+        intensity: Intensity::new(4).unwrap(),
+        ..quiet
+    };
+    let resumed = SoundState {
+        silence: false,
+        ..latest
+    };
+    let exercise = |change_scene| {
+        let (mut control, mut audio) = SoundEngine::prepare(r, polar).unwrap();
+        control
+            .apply_state_at(at, &thriller, Transition::Lente)
+            .unwrap();
+        control
+            .apply_state_at(at + 1296, &quiet, Transition::Immediate)
+            .unwrap();
+        render(&mut audio, (at + 5000) as usize);
+        assert_eq!(
+            control.apply_state(&latest, Transition::Immediate),
+            Ok(at + 5000)
+        );
+        assert!(render(&mut audio, 1400).iter().all(|sample| *sample == 0.0));
+        control
+            .apply_state(&resumed, Transition::Immediate)
+            .unwrap();
+        render(&mut audio, 2200);
+        if change_scene {
+            let fire = SoundState {
+                scene: Scene::Feucamp,
+                ..resumed
+            };
+            assert_eq!(
+                control.apply_state(&fire, Transition::Immediate),
+                Ok(at + 8600)
+            );
+        }
+        render(&mut audio, 1)
+    };
+    let no_change = exercise(false);
+    let next_scene = exercise(true);
+    let jump = no_change
+        .iter()
+        .zip(next_scene)
+        .map(|(before, after)| (before - after).abs())
+        .fold(0.0, f32::max);
+    println!("First sample of scene change after superseding a muted overlap: deviation {jump:.8}");
+    assert!(
+        jump < 0.0001,
+        "first frame cut the previous place by {jump}"
+    );
 }

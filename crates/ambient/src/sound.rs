@@ -577,6 +577,7 @@ impl SoundEngine {
             && self.fade != 0
         {
             // A new target can replace a frozen overlap only at zero gain.
+            self.current.finish_reading_scene_fade();
             self.finish_fade();
         }
         if !self.volume.silent
