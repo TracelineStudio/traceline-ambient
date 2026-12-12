@@ -13,7 +13,9 @@ use std::{
 use traceline_ambient::{AmbientConfig, AmbientEngine, Piece, Playlist};
 
 mod sequence;
+mod sound;
 use sequence::{Sequence, Worker};
+pub use sound::*;
 
 const CHUNK: usize = 256;
 

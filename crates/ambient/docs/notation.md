@@ -12,6 +12,10 @@ music, and [A groove](#a-groove-the-lofi-style) for a lofi band.
 
 Version française : [`notation.fr.md`](notation.fr.md).
 
+The [reading transport](reading.md) takes scene, style, intensity, seed,
+silence and cue commands outside the format. They add no notation keywords
+and do not alter how existing pieces are played.
+
 - [Playing a piece](#playing-a-piece)
 - [A first piece](#a-first-piece)
 - [The file](#the-file)

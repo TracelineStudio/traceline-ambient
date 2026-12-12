@@ -35,7 +35,8 @@ pub fn intensity_from_level(level: i32) -> Option<f32> {
     Intensity::new(level).map(Intensity::as_unit)
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+/// The generated reading music and its output gate. Does not read scores.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SoundState {
     pub scene: Scene,
     pub style: Style,
@@ -57,6 +58,17 @@ pub enum Transition {
     Phrase,
     Lente,
     Immediate,
+}
+
+impl Transition {
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "phrase" => Some(Self::Phrase),
+            "lente" => Some(Self::Lente),
+            "immediate" => Some(Self::Immediate),
+            _ => None,
+        }
+    }
 }
 
 const INDEX_BITS: u32 = 5;
@@ -114,7 +126,7 @@ impl<T, const SHIFT: u32> Lane<T, SHIFT> {
         }
         let slot = self.slots[index].get();
         let mut value = Some(value);
-        loop {
+        for _ in 0..8 {
             let first = seen >> FRAME_SHIFT;
             let frame = at.unwrap_or(first);
             let error = if frame < first || frame > LAST_FRAME {
@@ -144,6 +156,14 @@ impl<T, const SHIFT: u32> Lane<T, SHIFT> {
                 Err(actual) => seen = actual,
             }
         }
+        // Bounded publication also lets a control-side cue be sent without
+        // waiting for an audio callback that is already running.
+        unsafe { (*slot).assume_init_drop() };
+        Err(if at.is_some_and(|frame| frame < seen >> FRAME_SHIFT) {
+            SoundError::Late
+        } else {
+            SoundError::Busy
+        })
     }
 
     fn front(&self, gate: u64) -> Option<&Timed<T>> {
@@ -221,6 +241,7 @@ impl Drop for Shared {
     }
 }
 
+/// The serialized producer for a reading stream. Hold on the control side.
 pub struct SoundControl {
     shared: Arc<Shared>,
     rate: u32,
@@ -231,10 +252,12 @@ pub struct SoundControl {
 }
 
 impl SoundControl {
+    /// First output frame not yet claimed by the renderer.
     pub fn next_frame(&self) -> u64 {
         self.shared.gate.load(Acquire) >> FRAME_SHIFT
     }
 
+    /// Prepares and publishes a target at the first unclaimed frame.
     pub fn apply_state(
         &mut self,
         state: &SoundState,
@@ -243,6 +266,7 @@ impl SoundControl {
         self.submit(state, transition, None)
     }
 
+    /// Publishes for an exact output frame. Prepare with enough lead time.
     pub fn apply_state_at(
         &mut self,
         frame: u64,
@@ -252,10 +276,12 @@ impl SoundControl {
         self.submit(state, transition, Some(frame))
     }
 
+    /// Publishes a cue at the first unclaimed frame, without preparing a deck.
     pub fn trigger(&mut self, event: SoundEvent) -> Result<u64, SoundError> {
         self.submit_cue(None, event)
     }
 
+    /// Publishes a cue at an exact frame on the same output clock.
     pub fn trigger_at(&mut self, frame: u64, event: SoundEvent) -> Result<u64, SoundError> {
         self.submit_cue(Some(frame), event)
     }
@@ -269,6 +295,7 @@ impl SoundControl {
         Ok(frame)
     }
 
+    /// Number of accepted cues suppressed by silence or the four-voice limit.
     pub fn missed_cues(&self) -> u64 {
         self.shared.missed.load(Relaxed)
     }
@@ -326,18 +353,16 @@ impl SoundControl {
             }
             result
         };
-        match result {
-            Ok(frame) => {
-                self.last_frame = frame;
-                self.last = *state;
-                self.order += 1;
-            }
-            Err(_) => {}
+        if let Ok(frame) = result {
+            self.last_frame = frame;
+            self.last = *state;
+            self.order += 1;
         }
         result
     }
 }
 
+/// The single audio consumer. Drop it on the control side after stopping audio.
 pub struct SoundEngine {
     shared: Arc<Shared>,
     current: Box<AmbientEngine>,
@@ -402,9 +427,14 @@ fn build(state: SoundState, rate: u32) -> Box<AmbientEngine> {
 }
 
 impl SoundEngine {
-    pub fn new(rate: u32, state: SoundState) -> (SoundControl, Self) {
+    /// Prepares the initial state and returns a control producer and a
+    /// renderer. Rates outside 8,000–384,000 Hz are rejected. Move the
+    /// renderer to the audio thread and keep control off that thread.
+    pub fn prepare(rate: u32, state: SoundState) -> Option<(SoundControl, Self)> {
+        if !(8_000..=384_000).contains(&rate) {
+            return None;
+        }
         let current = build(state, rate);
-        let rate = current.sample_rate();
         let shared = Arc::new(Shared {
             gate: AtomicU64::new(0),
             busy: AtomicBool::new(false),
@@ -415,7 +445,7 @@ impl SoundEngine {
             music: Lane::new(),
             retired: std::array::from_fn(|_| AtomicPtr::new(ptr::null_mut())),
         });
-        (
+        Some((
             SoundControl {
                 shared: shared.clone(),
                 rate,
@@ -437,7 +467,7 @@ impl SoundEngine {
                 fade: 0,
                 elapsed: 0,
             },
-        )
+        ))
     }
 
     fn release_credit(&mut self) {
@@ -568,6 +598,8 @@ impl SoundEngine {
         [out[0] * gain, out[1] * gain]
     }
 
+    /// Fills interleaved Float32 stereo. A trailing odd sample is zeroed.
+    /// Never allocates, frees, locks, waits or changes its clock for the odd sample.
     pub fn render(&mut self, out: &mut [f32]) {
         let mut stereo = out.chunks_exact_mut(2);
         for frame in &mut stereo {

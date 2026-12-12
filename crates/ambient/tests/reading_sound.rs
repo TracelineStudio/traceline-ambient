@@ -1,0 +1,511 @@
+//! The Contes de Silicium contract is exercised through the public transport.
+
+use std::{
+    alloc::{GlobalAlloc, Layout, System},
+    cell::Cell,
+};
+use traceline_ambient::{
+    intensity_from_level, seed_from_text, Intensity, Scene, SoundControl, SoundEngine, SoundError,
+    SoundEvent, SoundState, Style, Transition,
+};
+
+struct Counted;
+thread_local! { static COUNTS: Cell<Option<[u64; 3]>> = const { Cell::new(None) }; }
+#[global_allocator]
+static ALLOC: Counted = Counted;
+
+fn charged(index: usize) {
+    let _ = COUNTS.try_with(|counts| {
+        if let Some(mut n) = counts.get() {
+            n[index] += 1;
+            counts.set(Some(n));
+        }
+    });
+}
+
+unsafe impl GlobalAlloc for Counted {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        charged(0);
+        System.alloc(layout)
+    }
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+        charged(1);
+        System.realloc(ptr, layout, size)
+    }
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        charged(2);
+        System.dealloc(ptr, layout)
+    }
+}
+
+fn state() -> SoundState {
+    SoundState {
+        scene: Scene::SciFi,
+        style: Style::Ambient,
+        intensity: Intensity::new(3).unwrap(),
+        seed: seed_from_text("4f2a91"),
+        silence: false,
+    }
+}
+
+fn session(rate: u32) -> (SoundControl, SoundEngine) {
+    SoundEngine::prepare(rate, state()).unwrap()
+}
+
+fn bits(a: &[f32], b: &[f32]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits())
+}
+
+struct Track {
+    audio: SoundEngine,
+    pcm: Vec<f32>,
+    blocks: &'static [usize],
+    block: usize,
+    heap: [u64; 3],
+}
+
+impl Track {
+    fn to(&mut self, frame: u64) {
+        let end = frame as usize * 2;
+        let mut start = self.pcm.len();
+        self.pcm.resize(end, 0.0);
+        while start < end {
+            let stop = (start + 2 * self.blocks[self.block % self.blocks.len()]).min(end);
+            self.block += 1;
+            COUNTS.set(Some([0; 3]));
+            self.audio.render(&mut self.pcm[start..stop]);
+            let n = COUNTS.replace(None).unwrap();
+            for (total, got) in self.heap.iter_mut().zip(n) {
+                *total += got;
+            }
+            start = stop;
+        }
+    }
+}
+
+fn timeline(rate: u32, blocks: &'static [usize]) -> (Vec<f32>, [u64; 3], u64) {
+    use SoundEvent::*;
+    use Transition::*;
+    let (mut control, audio) = session(rate);
+    let mut track = Track {
+        audio,
+        pcm: Vec::new(),
+        blocks,
+        block: 0,
+        heap: [0; 3],
+    };
+    let r = u64::from(rate);
+    let pulse = SoundState {
+        style: Style::Pulse,
+        seed: seed_from_text("chapitre deux"),
+        ..state()
+    };
+    let folk = SoundState {
+        style: Style::Folk,
+        scene: Scene::Foret,
+        ..pulse
+    };
+    let fire = SoundState {
+        scene: Scene::Feucamp,
+        intensity: Intensity::new(5).unwrap(),
+        ..folk
+    };
+    let mute = SoundState {
+        silence: true,
+        ..fire
+    };
+    assert_eq!(control.apply_state_at(2 * r, &pulse, Phrase), Ok(2 * r));
+    assert_eq!(
+        control.apply_state_at(3 * r, &folk, Immediate),
+        Err(SoundError::Busy)
+    );
+    for (i, event) in [
+        Battement, PluieDebut, PluieFin, Cloche, Craquement, Porte, Pas, Alarme,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(
+            control.trigger_at(r * (i as u64 + 1), event),
+            Ok(r * (i as u64 + 1))
+        );
+    }
+    track.to(13 * r);
+    assert_eq!(control.trigger_at(1, Pas), Err(SoundError::Late));
+    assert_eq!(
+        control.apply_state_at(13 * r + 21, &folk, Lente),
+        Ok(13 * r + 21)
+    );
+    track.to(24 * r);
+    assert_eq!(
+        control.apply_state_at(24 * r + 7, &fire, Immediate),
+        Ok(24 * r + 7)
+    );
+    assert_eq!(
+        control.apply_state_at(24 * r + 9, &mute, Immediate),
+        Ok(24 * r + 9)
+    );
+    assert_eq!(control.trigger_at(24 * r + 24, Alarme), Ok(24 * r + 24));
+    assert_eq!(control.apply_state_at(25 * r, &fire, Phrase), Ok(25 * r));
+    assert_eq!(
+        control.apply_state_at(25 * r + 7, &fire, Immediate),
+        Ok(25 * r + 7)
+    );
+    track.to(26 * r);
+    (track.pcm, track.heap, control.missed_cues())
+}
+
+#[test]
+fn reading_timeline_is_bit_exact_without_callback_heap_activity() {
+    for rate in [44_100, 48_000] {
+        let (fixed, heap, missed) = timeline(rate, &[256]);
+        let (mixed, heap_mixed, missed_mixed) = timeline(rate, &[7, 509, 64, 1024, 17]);
+        assert!(bits(&fixed, &mixed), "{rate} Hz");
+        assert_eq!(heap, [0; 3]);
+        assert_eq!(heap_mixed, [0; 3]);
+        assert_eq!((missed, missed_mixed), (1, 1));
+        assert!(mixed.chunks_exact(2).any(|s| s[0] != s[1]));
+        assert!(mixed
+            .iter()
+            .all(|sample| sample.is_finite() && sample.abs() <= 1.0));
+        println!("{rate} Hz: {} stereo frames equal bitwise, alloc/realloc/free {heap:?}/{heap_mixed:?}, {missed} suppressed cue", mixed.len() / 2);
+    }
+}
+
+fn render(engine: &mut SoundEngine, frames: usize) -> Vec<f32> {
+    let mut out = vec![0.0; frames * 2];
+    engine.render(&mut out);
+    out
+}
+
+#[test]
+fn immediate_continuity_rejects_an_abrupt_cut_in_the_same_music() {
+    let r = 48_000;
+    let switch = 52_157;
+    let fade = 2_400;
+    let tail = 1_024;
+    let (mut c, mut live) = session(r);
+    let (_, mut old) = session(r);
+    let next = SoundState {
+        style: Style::Lofi,
+        seed: seed_from_text("Le quai de nuit"),
+        ..state()
+    };
+    let (_, mut incoming) = SoundEngine::prepare(r, next).unwrap();
+    c.apply_state_at(switch as u64, &next, Transition::Immediate)
+        .unwrap();
+    let actual = render(&mut live, switch + fade + tail);
+    let before = render(&mut old, switch + fade + tail);
+    let after = render(&mut incoming, fade + tail);
+    assert!(bits(
+        &actual[..2 * (switch + 1)],
+        &before[..2 * (switch + 1)]
+    ));
+    assert!(bits(&actual[2 * (switch + fade)..], &after[2 * fade..]));
+    let jump = |pcm: &[f32], at: usize| {
+        (0..2)
+            .map(|side| (pcm[2 * at + side] - pcm[2 * (at - 1) + side]).abs())
+            .fold(0.0, f32::max)
+    };
+    let worst =
+        |pcm: &[f32], lo: usize, hi: usize| (lo..hi).map(|at| jump(pcm, at)).fold(0.0, f32::max);
+    let reference =
+        worst(&before, switch - 64, switch + fade + 64).max(worst(&after, 1, fade + 64));
+    let limit = reference * 1.15 + 0.0001;
+    let mut cut = before[..switch * 2].to_vec();
+    cut.extend_from_slice(&after);
+    let smooth = worst(&actual, switch - 64, switch + fade + 64);
+    let broken = worst(&cut, switch - 64, switch + fade + 64);
+    println!("50 ms: witness max {reference:.6}, actual {smooth:.6}, injected cut {broken:.6}, limit {limit:.6}");
+    assert!(smooth <= limit && broken > limit);
+}
+
+#[test]
+fn silence_freezes_dsp_and_reverses_from_current_gain() {
+    let r = 48_000;
+    let n = 1_440;
+    let at = 16_013;
+    let unmute = 37_423;
+    let mute = SoundState {
+        silence: true,
+        ..state()
+    };
+    let (mut c, mut live) = session(r);
+    let (_, mut ref_audio) = session(r);
+    c.apply_state_at(at as u64, &mute, Transition::Lente)
+        .unwrap();
+    c.apply_state_at(unmute as u64, &state(), Transition::Phrase)
+        .unwrap();
+    let actual = render(&mut live, unmute + n + 64);
+    let reference = render(&mut ref_audio, at + n + n + 64);
+    assert!(bits(&actual[..2 * (at + 1)], &reference[..2 * (at + 1)]));
+    assert!(actual[2 * (at + n)..2 * unmute]
+        .iter()
+        .all(|sample| *sample == 0.0));
+    assert!(bits(
+        &actual[2 * (unmute + n)..],
+        &reference[2 * (at + 2 * n)..]
+    ));
+    let (mut c, mut live) = session(r);
+    let flip = at + n / 2;
+    c.apply_state_at(at as u64, &mute, Transition::Immediate)
+        .unwrap();
+    c.apply_state_at(flip as u64, &state(), Transition::Immediate)
+        .unwrap();
+    let pcm = render(&mut live, flip + n + 1);
+    assert!(bits(
+        &pcm[2 * flip..2 * flip + 2],
+        &[0.5 * reference[2 * flip], 0.5 * reference[2 * flip + 1]]
+    ));
+    assert!(bits(
+        &pcm[2 * (flip + n)..],
+        &reference[2 * (flip + n)..2 * (flip + n + 1)]
+    ));
+    println!("30 ms @ 48 kHz: {n} rendered frames to zero; exact resumed PCM; reversal starts at gain 0.5");
+}
+
+#[test]
+fn cue_saturation_preserves_silence_capacity_and_weather() {
+    let (mut c, mut audio) = session(48_000);
+    let (_, mut witness) = session(48_000);
+    for _ in 0..31 {
+        assert_eq!(c.trigger_at(100, SoundEvent::PluieDebut), Ok(100));
+    }
+    assert_eq!(
+        c.trigger_at(100, SoundEvent::PluieFin),
+        Err(SoundError::Full)
+    );
+    assert_eq!(
+        c.apply_state_at(
+            48_000,
+            &SoundState {
+                silence: true,
+                ..state()
+            },
+            Transition::Immediate
+        ),
+        Ok(48_000)
+    );
+    let pcm = render(&mut audio, 48_000);
+    let no_cue = render(&mut witness, 48_000);
+    assert_eq!(c.missed_cues(), 27);
+    assert!(!bits(&pcm[202..60_000], &no_cue[202..60_000]));
+    assert!(bits(&pcm[80_000..], &no_cue[80_000..]));
+    assert!(render(&mut audio, 1500)[2880..].iter().all(|x| *x == 0.0));
+    println!("31 queued cues, 4 sounding, 27 suppressed, silence accepted with a full cue lane; weather PCM unchanged after cues");
+}
+
+#[test]
+fn exact_contract_values_and_names() {
+    for (level, expected) in [(1, 0.0), (2, 0.25), (3, 0.5), (4, 0.75), (5, 1.0)] {
+        assert_eq!(intensity_from_level(level), Some(expected));
+    }
+    for level in [i32::MIN, 0, 6, i32::MAX] {
+        assert_eq!(intensity_from_level(level), None);
+    }
+    for (text, seed) in [
+        ("", 0xcbf2_9ce4_8422_2325),
+        ("4f2a91", 0x97e1_2fc4_17cf_2010),
+        ("été", 0x009a_8f0e_88b5_1857),
+        ("e\u{301}te\u{301}", 0x1223_82be_3643_dbc3),
+        ("A\0🔔", 0xf028_0e50_9d24_c019),
+    ] {
+        assert_eq!(seed_from_text(text), seed);
+    }
+    use SoundEvent::*;
+    for (name, expected) in [
+        ("battement", Battement),
+        ("pluie_debut", PluieDebut),
+        ("pluie_fin", PluieFin),
+        ("cloche", Cloche),
+        ("craquement", Craquement),
+        ("porte", Porte),
+        ("pas", Pas),
+        ("alarme", Alarme),
+    ] {
+        assert_eq!(SoundEvent::named(name), Some(expected));
+    }
+    assert_eq!(SoundEvent::named("pluie_début"), None);
+    assert_eq!(Transition::named("Phrase"), None);
+}
+
+#[test]
+fn ambient_phrase_and_four_bar_fades_end_at_the_declared_frames() {
+    let r = 48_000usize;
+    let change = 52_157usize;
+    let next = SoundState {
+        style: Style::Pulse,
+        seed: seed_from_text("Le quai de nuit"),
+        ..state()
+    };
+    for (transition, start, duration) in [
+        (Transition::Phrase, 12 * r, r / 4),
+        (Transition::Lente, change, 12 * r),
+    ] {
+        let (mut c, mut live) = session(r as u32);
+        let (_, mut old) = session(r as u32);
+        let (_, mut new) = SoundEngine::prepare(r as u32, next).unwrap();
+        assert_eq!(
+            c.apply_state_at(change as u64, &next, transition),
+            Ok(change as u64)
+        );
+        let end = start + duration;
+        let keep = 513;
+        let actual = render(&mut live, end + keep);
+        let outgoing = render(&mut old, end + keep);
+        let incoming = render(&mut new, duration + keep);
+        assert!(bits(
+            &actual[..2 * (start + 1)],
+            &outgoing[..2 * (start + 1)]
+        ));
+        assert!(!bits(
+            &actual[2 * (start + 1)..2 * (start + keep)],
+            &outgoing[2 * (start + 1)..2 * (start + keep)]
+        ));
+        assert!(!bits(
+            &actual[2 * (end - keep)..2 * end],
+            &incoming[2 * (duration - keep)..2 * duration]
+        ));
+        assert!(bits(&actual[2 * end..], &incoming[2 * duration..]));
+        println!(
+            "{transition:?}: first crossfade frame {start}, incoming-only frame {end} at {r} Hz"
+        );
+    }
+}
+
+#[test]
+fn latest_muted_state_takes_over_only_when_resuming() {
+    let r = 48_000;
+    let (mut c, mut audio) = session(r);
+    let next = SoundState {
+        style: Style::Pulse,
+        ..state()
+    };
+    let quiet = SoundState {
+        silence: true,
+        ..next
+    };
+    let discarded = SoundState {
+        silence: true,
+        style: Style::Lofi,
+        ..next
+    };
+    let newest = SoundState {
+        silence: true,
+        style: Style::Folk,
+        scene: Scene::Foret,
+        seed: seed_from_text("suite"),
+        ..next
+    };
+    c.apply_state_at(13, &next, Transition::Lente).unwrap();
+    c.apply_state_at(37, &quiet, Transition::Immediate).unwrap();
+    render(&mut audio, 1500);
+    c.apply_state(&discarded, Transition::Immediate).unwrap();
+    assert!(render(&mut audio, 64).iter().all(|sample| *sample == 0.0));
+    c.apply_state(&newest, Transition::Immediate).unwrap();
+    assert!(render(&mut audio, 64).iter().all(|sample| *sample == 0.0));
+    c.apply_state(
+        &SoundState {
+            silence: false,
+            ..newest
+        },
+        Transition::Immediate,
+    )
+    .unwrap();
+    let pcm = render(&mut audio, 4096);
+    let (_, mut reference) = SoundEngine::prepare(
+        r,
+        SoundState {
+            silence: false,
+            ..newest
+        },
+    )
+    .unwrap();
+    let expected = render(&mut reference, 4096);
+    assert!(bits(&pcm[4800..], &expected[4800..]));
+    println!("frozen overlap superseded at zero gain; latest target exact after 50 ms");
+}
+
+#[test]
+fn lofi_waits_for_a_band_phrase_and_uses_a_250_ms_mix() {
+    let r = 44_100usize;
+    let lofi = SoundState {
+        style: Style::Lofi,
+        ..state()
+    };
+    let next = SoundState {
+        style: Style::Pulse,
+        ..state()
+    };
+    let (mut c, mut live) = SoundEngine::prepare(r as u32, lofi).unwrap();
+    let (_, mut old) = SoundEngine::prepare(r as u32, lofi).unwrap();
+    let (_, mut new) = SoundEngine::prepare(r as u32, next).unwrap();
+    c.apply_state_at(13, &next, Transition::Phrase).unwrap();
+    let limit = 72 * r;
+    let actual = render(&mut live, limit);
+    let witness = render(&mut old, limit);
+    let first_different = actual
+        .chunks_exact(2)
+        .zip(witness.chunks_exact(2))
+        .position(|(a, b)| !bits(a, b))
+        .unwrap();
+    let start = first_different - 1;
+    let fits_band = (64..=84).any(|bpm| {
+        (16..=19).any(|bars| {
+            let at = (bars as f64 * 240.0 * r as f64 / bpm as f64).ceil() as usize;
+            at.abs_diff(start) <= 1
+        })
+    });
+    assert!(fits_band, "unexpected phrase at frame {start}");
+    let duration = r / 4;
+    let incoming = render(&mut new, duration + 256);
+    assert!(bits(
+        &actual[2 * (start + duration)..2 * (start + duration + 256)],
+        &incoming[2 * duration..]
+    ));
+    println!(
+        "Lofi at 44.1 kHz: phrase at frame {start}, incoming-only frame {}",
+        start + duration
+    );
+}
+
+#[test]
+fn all_eight_cues_start_at_zero_and_return_to_the_same_music() {
+    let r = 48_000usize;
+    let (mut c, mut audio) = session(r as u32);
+    let (_, mut ref_audio) = session(r as u32);
+    use SoundEvent::*;
+    let cues = [
+        Battement, PluieDebut, PluieFin, Cloche, Craquement, Porte, Pas, Alarme,
+    ];
+    for (i, event) in cues.into_iter().enumerate() {
+        c.trigger_at(((i + 1) * r) as u64, event).unwrap();
+    }
+    let pcm = render(&mut audio, 10 * r);
+    let witness = render(&mut ref_audio, 10 * r);
+    for (i, event) in cues.into_iter().enumerate() {
+        let at = (i + 1) * r;
+        let end = at + r;
+        assert!(bits(
+            &pcm[2 * (at - 1)..2 * (at + 1)],
+            &witness[2 * (at - 1)..2 * (at + 1)]
+        ));
+        let extra = (at..end)
+            .map(|f| {
+                (0..2)
+                    .map(|c| {
+                        ((pcm[2 * f + c] - witness[2 * f + c])
+                            - (pcm[2 * (f - 1) + c] - witness[2 * (f - 1) + c]))
+                            .abs()
+                    })
+                    .fold(0.0, f32::max)
+            })
+            .fold(0.0, f32::max);
+        assert!(extra > 0.00001 && extra < 0.025, "{event:?}: {extra}");
+        assert!(bits(
+            &pcm[2 * end - 32..2 * end + 2],
+            &witness[2 * end - 32..2 * end + 2]
+        ));
+        println!("{event:?}: maximum cue-only step {extra:.6}; zero at onset and back to the same PCM within 1 s");
+    }
+}

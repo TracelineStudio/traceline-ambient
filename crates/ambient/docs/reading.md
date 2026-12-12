@@ -1,0 +1,107 @@
+# Sound for a reading app
+
+`SoundEngine` generates music without reading or changing a piece file.
+Names are exact and case-sensitive. They are separate from notation.
+
+| Field | Names |
+| --- | --- |
+| Scene | `polar`, `thriller`, `scifi`, `grotte`, `taverne`, `feucamp`, `foret`, `action` |
+| Style | `lofi`, `ambient`, `folk`, `pulse` |
+| Event | `battement`, `pluie_debut`, `pluie_fin`, `cloche`, `craquement`, `porte`, `pas`, `alarme` |
+| Transition | `phrase`, `lente`, `immediate` |
+
+Prepare the two halves on the control side. Give the app's one audio
+callback the renderer and keep a serialized control producer in the app.
+The app chooses the device and supplies its negotiated rate and a buffer
+of interleaved Float32 stereo samples. Stop and drain the callback before
+moving the renderer back to the control thread to drop it.
+
+```rust
+use traceline_ambient::{
+    seed_from_text, Intensity, Scene, SoundEngine, SoundEvent, SoundState,
+    Style, Transition,
+};
+
+let state = SoundState {
+    scene: Scene::named("scifi").unwrap(),
+    style: Style::named("ambient").unwrap(),
+    intensity: Intensity::new(3).unwrap(),
+    seed: seed_from_text("4f2a91"),
+    silence: false,
+};
+let (mut control, mut audio) = SoundEngine::prepare(48_000, state).unwrap();
+let next = SoundState { style: Style::Folk, ..state };
+control.apply_state_at(24_000, &next, Transition::Immediate).unwrap();
+control.trigger_at(27_000, SoundEvent::Cloche).unwrap();
+let mut buffer = [0.0_f32; 256 * 2];
+audio.render(&mut buffer);
+```
+
+`Intensity::new` and `intensity_from_level` reject everything outside
+1–5. The levels map to 0, 0.25, 0.5, 0.75 and 1. Intensity is taken up
+at the next loop start, band decision or harmonic turn, not on held notes.
+A gain ramp can react faster, but cannot change notes already chosen.
+`seed_from_text` is FNV-1a 64 over exact UTF-8 bytes: `4f2a91` becomes
+`0x97e12fc417cf2010`. There is no normalization, trimming, or hex parsing.
+
+## When a change takes effect
+
+- `phrase` waits for the next unrendered musical phrase boundary after
+  the initial downbeat, then fades over 250 ms. Lofi uses the band's
+  real chord phrase (16 to 19 bars). Folk and Pulse use their four-bar
+  pattern. Free ambient uses four virtual 4/4 bars at 80 BPM (12 s)
+  without moving its loops onto the grid.
+- `lente` starts at the accepted output frame and fades over four 4/4
+  bars at the outgoing tempo (80 BPM for ambient).
+- `immediate` starts at the accepted output frame and fades over 50 ms.
+  This is a mix duration, not a limit on preparation or device latency.
+
+A new style or seed prepares a fresh deck on the producer, never in the
+callback. At most two decks render at a time. Scene and intensity changes
+do not replace the deck or restart a loop. A repeated target does not
+restart anything. For a scene change, the shade and place level glide;
+held notes are not rewritten. Existing scores may keep using
+`AmbientEngine::with_piece` and the separate `ta_player_*` ABI.
+
+`silence` uses a separate 30 ms gain ramp whose reversal starts at its
+current gain. The ramp plays the music until zero, then freezes the deck
+positions, the room and any ongoing fade. At resume, the latest musical
+target is taken up with its requested transition. If a target supersedes
+a frozen overlap, the old overlap ends at zero gain. Without a new
+target, that overlap resumes unchanged. Output frames keep counting.
+
+## Scheduling and overload
+
+Frame 0 is the first output sample pair. The timestamped calls do not
+round to a buffer boundary. Timestamp order is nondecreasing within the
+state stream and within the cue stream, independently. Same-frame states
+stay in submission order and are read before cues. `apply_state` and
+`trigger` address the first unclaimed frame at publication; the returned
+frame is the command time, not necessarily the start of its audible fade.
+Save accepted frame numbers for reproducible playback. Give a timestamped
+state enough preparation lead, and retry with a new frame if it is late.
+
+| Result | Meaning |
+| --- | --- |
+| `Busy` | A musical target is queued, waiting for a phrase or fading, or publication lost bounded retries to render. Keep the latest desired state and retry from control. After silence reaches zero, the renderer can accept a new target while keeping the music frozen. |
+| `Full` | The cue lane or separately reserved silence lane has 31 queued commands. Nothing is overwritten. |
+| `Late` | The target frame has already been claimed, or exceeds the supported clock range. |
+| `OutOfOrder` | The target precedes a command already submitted to that stream. |
+
+A silence-only request uses its own lane, including while a fade is busy.
+To mute without waiting for a busy musical transition, submit the last
+accepted musical fields with only `silence` changed. A combined change
+is accepted or rejected as one command. Cues take the scene at their
+start, including the incoming scene from the start of a fade. `trigger`
+never waits for an available voice: four may sound together, and further
+cues are suppressed without cutting those already playing. Cues while
+silence is requested are suppressed and not replayed. The cumulative
+`missed_cues` snapshot counts accepted cues suppressed for those reasons;
+queue rejections are separate. The two rain cues do not change the place.
+
+The same seed, rate and accepted command frames produce the same PCM on a
+given target for any block partition. Rust, C and other consumers share
+the exact same text hash; PCM need not be bit-identical across targets.
+
+See the [iOS bridge checks](../../ios-bridge/README.md) and the
+[matched cue sketches](../pieces/sketches/reading-cues.md) for reproduction.
