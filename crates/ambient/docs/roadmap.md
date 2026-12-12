@@ -434,6 +434,20 @@ What is left:
   down, and a piece for piano alone that pedals throughout takes nearly
   twice the processor it took, measured on a machine busy with other
   work.
+- **A lighter touch on the same grand.** Three [pedal song sketches]
+  keep the notes and placement: the grand as it was, both hands struck
+  at about 89% of their original strength, and the lighter touch with a
+  6 dB cut at 1.4 kHz. Nothing changes for an existing score.
+  Measured: at seed 7 and 48 kHz, the original score and the pinned
+  grand render to the same PCM. With each hand measured alone, the gap
+  between them stayed within 0.05 dB of the original. The darker clip
+  took a further 0.87 dB of gain. All three decoded clips measured
+  −22.46 LUFS, with peaks at or below −5.66 dBTP. Both output modes gave
+  the same samples for these scores. The piece check passed; both hands
+  had held-note returns to listen for, as on the original.
+  Heard: the author kept the pedal version over the one without a pedal.
+  These three touches have not been judged by ear; note clarity and the
+  sound under the pedal are still for listening.
 - **The drone stays on the tonic.** A section sets how loud it is, not
   its note. Where the bass of Solstice leaves A for C the drone can only
   be silenced, not carried there. Measured on 2026-11-30 in the three
@@ -705,6 +719,8 @@ What is left:
   little late. A line of notes says what is played and stays readable
   because it carries three signs only; how it is played is said beside
   it, as « laid back » is at the top of a score.
+
+[pedal song sketches]: ../pieces/sketches/piano-song-pedal-listening.md
 
 ## Music that marches and rises
 
