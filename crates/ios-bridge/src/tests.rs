@@ -243,6 +243,37 @@ fn transport_ramps_freeze_and_resume_the_score() {
 }
 
 #[test]
+fn render_fills_uninitialized_planes() {
+    // The C header allows output planes that have no initial sample values.
+    const COUNT: usize = 2 * CHUNK + 1;
+    let score = scores_dir().join("attic.txt");
+    let player = Player::open(&score, 0);
+    let render = || {
+        let mut planes = [[MaybeUninit::<f32>::uninit(); COUNT]; 2];
+        let [left, right] = &mut planes;
+        let count = COUNT as u32;
+        assert!(unsafe {
+            ta_player_render(
+                player.0,
+                left.as_mut_ptr().cast(),
+                right.as_mut_ptr().cast(),
+                count,
+                count,
+            )
+        });
+        // A successful call has written every requested sample in both planes.
+        unsafe { planes.map(|plane| Vec::from(plane.map(|sample| sample.assume_init()))) }
+    };
+
+    let silence = render();
+    assert!(silence.iter().flatten().all(|sample| sample.to_bits() == 0));
+    player.running(true);
+    let expected = direct(&score, COUNT);
+    assert!(expected.iter().any(|sample| *sample != 0.0));
+    same_samples(&render(), &expected);
+}
+
+#[test]
 fn rejects_invalid_rate_and_short_planes() {
     let foundry = scores_dir().join("foundry.txt");
     let score = c_path(&foundry);

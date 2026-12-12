@@ -4,6 +4,7 @@
 use std::{
     cell::UnsafeCell,
     ffi::{c_char, CStr, CString},
+    mem::MaybeUninit,
     ptr, slice,
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -84,7 +85,12 @@ struct Render {
 }
 
 impl Render {
-    fn fill(&mut self, command: u64, left: &mut [f32], right: &mut [f32]) {
+    fn fill(
+        &mut self,
+        command: u64,
+        left: &mut [MaybeUninit<f32>],
+        right: &mut [MaybeUninit<f32>],
+    ) {
         if command != self.command {
             self.remaining = self.fade;
             self.command = command;
@@ -98,8 +104,8 @@ impl Render {
                 } else {
                     0.0
                 };
-                *l = self.last[0] * gain;
-                *r = self.last[1] * gain;
+                l.write(self.last[0] * gain);
+                r.write(self.last[1] * gain);
                 self.remaining = self.remaining.saturating_sub(1);
             }
             if self.remaining == 0 {
@@ -118,8 +124,8 @@ impl Render {
                     (self.fade - self.remaining) as f32 / self.fade as f32
                 };
                 self.last = [pair[0] * gain, pair[1] * gain];
-                *l = self.last[0];
-                *r = self.last[1];
+                l.write(self.last[0]);
+                r.write(self.last[1]);
             }
         }
         if self.source.snapshot() & STATUS_MASK != 0 {
@@ -391,8 +397,11 @@ pub unsafe extern "C" fn ta_player_is_quiet(player: *const TAPlayer) -> bool {
 }
 
 /// # Safety
-/// `player` must be live and exclusively rendered by this call. Both planes
-/// must be disjoint, aligned and writable for `capacity` samples.
+/// `player` must be null or live, with only one render call at a time.
+/// Each non-null plane must be aligned and exclusively writable for `capacity`
+/// samples in one allocation. The planes must not overlap each other or the
+/// player. Each `frames`-sample prefix must fit in `isize::MAX` bytes; its
+/// samples need not be initialized.
 #[no_mangle]
 pub unsafe extern "C" fn ta_player_render(
     player: *mut TAPlayer,
@@ -406,8 +415,8 @@ pub unsafe extern "C" fn ta_player_render(
     }
     let player = unsafe { &*player };
     let render = unsafe { &mut *player.render.get() };
-    let left = unsafe { slice::from_raw_parts_mut(left, frames as usize) };
-    let right = unsafe { slice::from_raw_parts_mut(right, frames as usize) };
+    let left = unsafe { slice::from_raw_parts_mut(left.cast(), frames as usize) };
+    let right = unsafe { slice::from_raw_parts_mut(right.cast(), frames as usize) };
     let command = player.command.load(Ordering::Acquire);
     render.fill(command, left, right);
     if command & 1 != 0 {

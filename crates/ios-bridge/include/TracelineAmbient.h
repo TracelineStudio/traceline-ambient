@@ -56,8 +56,10 @@ uint64_t ta_player_frames(const TAPlayer *player);
 bool ta_player_is_quiet(const TAPlayer *player);
 
 // Pass a live handle to one callback at a time. Both planes must be aligned,
-// writable and disjoint, with space for capacity floats. A null handle, null
-// plane, or frame count above capacity returns false without writing.
+// writable and disjoint, with space for capacity floats. They need no initial
+// values; success writes exactly the requested number of samples per plane.
+// A null handle, null plane, or frame count above capacity returns false
+// without writing.
 bool ta_player_render(TAPlayer *player, float *left, float *right,
                       uint32_t frames, uint32_t capacity);
 
