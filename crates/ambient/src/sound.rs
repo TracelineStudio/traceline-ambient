@@ -17,6 +17,7 @@ pub struct SoundState {
     pub style: Style,
     pub intensity: f32,
     pub seed: u64,
+    pub silence: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -146,6 +147,7 @@ impl<T, const SHIFT: u32> Lane<T, SHIFT> {
 }
 
 struct Change {
+    order: u64,
     state: SoundState,
     transition: Transition,
     prepared: Option<Box<AmbientEngine>>,
@@ -154,7 +156,9 @@ struct Change {
 struct Shared {
     gate: AtomicU64,
     music: Lane<Change, 0>,
+    mute: Lane<(u64, bool), INDEX_BITS>,
     busy: AtomicBool,
+    transitioning: AtomicBool,
     retired: [AtomicPtr<AmbientEngine>; 4],
 }
 
@@ -196,6 +200,7 @@ pub struct SoundControl {
     rate: u32,
     last: SoundState,
     last_frame: u64,
+    order: u64,
 }
 
 impl SoundControl {
@@ -230,31 +235,56 @@ impl SoundControl {
         if at.is_some_and(|frame| frame < self.next_frame() || frame > LAST_FRAME) {
             return Err(SoundError::Late);
         }
+        if at.unwrap_or_else(|| self.next_frame()) < self.last_frame {
+            return Err(SoundError::OutOfOrder);
+        }
         if *state == self.last {
             return Ok(at.unwrap_or_else(|| self.next_frame()));
         }
-        self.shared
-            .busy
-            .compare_exchange(false, true, AcqRel, Acquire)
-            .map_err(|_| SoundError::Busy)?;
-        let prepared = (state.style != self.last.style || state.seed != self.last.seed)
-            .then(|| build(*state, self.rate));
-        let result = self.shared.music.submit(
-            &self.shared.gate,
-            at,
-            self.last_frame,
-            Change {
-                state: *state,
-                transition,
-                prepared,
-            },
-        );
+        let same_music = SoundState {
+            silence: state.silence,
+            ..self.last
+        } == *state;
+        let result = if same_music {
+            self.shared.mute.submit(
+                &self.shared.gate,
+                at,
+                self.last_frame,
+                (self.order, state.silence),
+            )
+        } else {
+            if !self.last.silence && self.shared.transitioning.load(Acquire) {
+                return Err(SoundError::Busy);
+            }
+            self.shared
+                .busy
+                .compare_exchange(false, true, AcqRel, Acquire)
+                .map_err(|_| SoundError::Busy)?;
+            let prepared = (state.style != self.last.style || state.seed != self.last.seed)
+                .then(|| build(*state, self.rate));
+            let result = self.shared.music.submit(
+                &self.shared.gate,
+                at,
+                self.last_frame,
+                Change {
+                    order: self.order,
+                    state: *state,
+                    transition,
+                    prepared,
+                },
+            );
+            if result.is_err() {
+                self.shared.busy.store(false, Release);
+            }
+            result
+        };
         match result {
             Ok(frame) => {
                 self.last_frame = frame;
                 self.last = *state;
+                self.order += 1;
             }
-            Err(_) => self.shared.busy.store(false, Release),
+            Err(_) => {}
         }
         result
     }
@@ -265,10 +295,50 @@ pub struct SoundEngine {
     current: Box<AmbientEngine>,
     active: SoundState,
     pending: Option<Change>,
+    owns_credit: bool,
+    volume: Volume,
     outgoing: Option<Box<AmbientEngine>>,
     rate: u32,
     fade: u32,
     elapsed: u32,
+}
+
+struct Volume {
+    gain: f32,
+    from: f32,
+    silent: bool,
+    elapsed: u32,
+    frames: u32,
+}
+
+impl Volume {
+    fn new(rate: u32, silent: bool) -> Self {
+        let frames = (rate * 3 + 50) / 100;
+        let gain = f32::from(!silent);
+        Self {
+            gain,
+            from: gain,
+            silent,
+            elapsed: frames,
+            frames,
+        }
+    }
+
+    fn target(&mut self, silent: bool) {
+        if silent != self.silent {
+            self.from = self.gain;
+            self.silent = silent;
+            self.elapsed = 0;
+        }
+    }
+
+    fn advance(&mut self) {
+        if self.elapsed < self.frames {
+            self.elapsed += 1;
+            let into = self.elapsed as f32 / self.frames as f32;
+            self.gain = self.from + (f32::from(!self.silent) - self.from) * into;
+        }
+    }
 }
 
 fn build(state: SoundState, rate: u32) -> Box<AmbientEngine> {
@@ -289,6 +359,8 @@ impl SoundEngine {
         let shared = Arc::new(Shared {
             gate: AtomicU64::new(0),
             busy: AtomicBool::new(false),
+            transitioning: AtomicBool::new(false),
+            mute: Lane::new(),
             music: Lane::new(),
             retired: std::array::from_fn(|_| AtomicPtr::new(ptr::null_mut())),
         });
@@ -298,12 +370,15 @@ impl SoundEngine {
                 rate,
                 last: state,
                 last_frame: 0,
+                order: 0,
             },
             Self {
                 shared,
                 current,
                 active: state,
                 pending: None,
+                owns_credit: false,
+                volume: Volume::new(rate, state.silence),
                 outgoing: None,
                 rate,
                 fade: 0,
@@ -312,16 +387,55 @@ impl SoundEngine {
         )
     }
 
+    fn release_credit(&mut self) {
+        if self.owns_credit {
+            self.owns_credit = false;
+            self.shared.busy.store(false, Release);
+        }
+    }
+
+    fn finish_fade(&mut self) {
+        if let Some(old) = self.outgoing.take() {
+            self.shared.retire(old);
+        }
+        self.fade = 0;
+        if self.pending.is_none() {
+            self.shared.transitioning.store(false, Release);
+            self.release_credit();
+        }
+    }
+
+    fn accept(&mut self, mut change: Change) {
+        self.owns_credit = true;
+        self.shared.transitioning.store(true, Release);
+        self.volume.target(change.state.silence);
+        if let Some(mut pending) = self.pending.take() {
+            if change.prepared.is_none() {
+                change.prepared = pending.prepared.take();
+            }
+            if let Some(unused) = pending.prepared {
+                self.shared.retire(unused);
+            }
+        }
+        self.pending = Some(change);
+    }
+
     fn start(&mut self, change: Change) {
         let frames = match change.transition {
             Transition::Phrase => (self.rate + 2) / 4,
             Transition::Lente => self.current.reading_four_bars(),
             Transition::Immediate => (self.rate + 10) / 20,
         };
-        if let Some(incoming) = change.prepared {
-            self.outgoing = Some(std::mem::replace(&mut self.current, incoming));
-            self.fade = frames;
-        } else if change.state.scene != self.active.scene {
+        if let Some(mut incoming) = change.prepared {
+            if change.state.seed == self.active.seed && change.state.style == self.active.style {
+                self.shared.retire(incoming);
+            } else {
+                incoming.set_atmosphere(change.state.scene.atmosphere());
+                self.outgoing = Some(std::mem::replace(&mut self.current, incoming));
+                self.fade = frames;
+            }
+        }
+        if change.state.scene != self.active.scene {
             self.current
                 .glide_atmosphere(change.state.scene.atmosphere(), frames);
             self.fade = frames;
@@ -330,18 +444,38 @@ impl SoundEngine {
         self.active = change.state;
         self.elapsed = 0;
         if self.fade == 0 {
-            self.shared.busy.store(false, Release);
+            self.finish_fade();
         }
     }
 
     fn frame(&mut self) -> [f32; 2] {
         let gate = self.shared.gate.fetch_add(FRAME_TICK, AcqRel);
-        if let Some(change) = self.shared.music.take_due(gate) {
-            self.pending = Some(change);
+        let mut music = self.shared.music.take_due(gate);
+        while let Some((order, silent)) = self.shared.mute.take_due(gate) {
+            if music.as_ref().is_some_and(|change| change.order < order) {
+                self.accept(music.take().unwrap());
+            }
+            self.volume.target(silent);
         }
-        if self.pending.as_ref().is_some_and(|change| {
-            change.transition != Transition::Phrase || self.current.at_reading_phrase_start()
-        }) {
+        if let Some(change) = music {
+            self.accept(change);
+        }
+        if self.volume.gain == 0.0 {
+            if self.volume.silent {
+                self.release_credit();
+                return [0.0; 2];
+            }
+            if self.pending.is_some() && self.fade != 0 {
+                // A new target can replace a frozen overlap only at zero gain.
+                self.finish_fade();
+            }
+        }
+        if !self.volume.silent
+            && self.fade == 0
+            && self.pending.as_ref().is_some_and(|change| {
+                change.transition != Transition::Phrase || self.current.at_reading_phrase_start()
+            })
+        {
             let change = self.pending.take().unwrap();
             self.start(change);
         }
@@ -358,14 +492,12 @@ impl SoundEngine {
         if self.fade != 0 {
             self.elapsed += 1;
             if self.elapsed == self.fade {
-                if let Some(old) = self.outgoing.take() {
-                    self.shared.retire(old);
-                }
-                self.fade = 0;
-                self.shared.busy.store(false, Release);
+                self.finish_fade();
             }
         }
-        out
+        let gain = self.volume.gain;
+        self.volume.advance();
+        [out[0] * gain, out[1] * gain]
     }
 
     pub fn render(&mut self, out: &mut [f32]) {
