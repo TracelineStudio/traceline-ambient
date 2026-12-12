@@ -494,6 +494,10 @@ impl Groove {
         self.band[player as usize]
     }
 
+    pub(crate) fn at_phrase_start(&self) -> bool {
+        self.step == 0 && self.bars_left == 0 && self.chord_index + 1 >= self.phrase_len
+    }
+
     /// How long one step lasts.
     pub(crate) fn step_seconds(&self) -> f64 {
         step_seconds(self.tempo)

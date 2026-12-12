@@ -14,6 +14,10 @@ Les mots-clés de la notation sont en anglais et ne se traduisent pas.
 
 English version: [`notation.md`](notation.md).
 
+Le [moteur de lecture](reading.md) reçoit la scène, le style, l’intensité,
+la graine, le silence et les événements hors de la notation. Ces commandes
+n’ajoutent aucun mot-clé et ne changent pas la lecture des partitions.
+
 - [Jouer un morceau](#jouer-un-morceau)
 - [Un premier morceau](#un-premier-morceau)
 - [Le fichier](#le-fichier)

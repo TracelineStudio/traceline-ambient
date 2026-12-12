@@ -58,6 +58,7 @@
 //! | `reverb` | the space |
 //! | `spatial` | placement around the head, for headphones |
 //! | `engine` | the clock and the mixing desk |
+//! | `sound`, `cue` | reading transport, frames, overlaps and short scene-tinted cues |
 //! | `heard` | which of a piece's sounds are heard: one alone, or all but one |
 //! | `finish` | what a render is given before it is published: loudness, glue, flattened peaks, a limiter |
 //! | `dsp`, `rng` | shared parts: noise, a filter, the seeded chance |
@@ -97,6 +98,7 @@ mod band;
 pub mod bank;
 mod cloud;
 mod conductor;
+mod cue;
 mod dsp;
 mod engine;
 mod events;
@@ -120,6 +122,7 @@ mod reverb;
 mod rng;
 mod sample;
 mod score;
+mod sound;
 mod soundfont;
 mod spatial;
 mod tuning;
@@ -130,6 +133,7 @@ mod wavetable;
 mod wear;
 
 pub use atmosphere::{Atmosphere, Place, Scene};
+pub use cue::SoundEvent;
 pub use engine::{AmbientConfig, AmbientEngine, PartLevel, Spatial, Style, Tracks};
 pub use heard::Heard;
 pub use notation::PieceError;
@@ -140,4 +144,8 @@ pub use piece::{
 #[cfg(feature = "playback")]
 pub use playback::{Load, PlaybackError, PlaybackPosition, Player, PositionReader, VolumeControl};
 pub use playlist::{Deck, Playlist, PlaylistEnd, PlaylistRun};
+pub use rng::seed_from_text;
+pub use sound::{
+    intensity_from_level, Intensity, SoundControl, SoundEngine, SoundError, SoundState, Transition,
+};
 pub use soundfont::SoundBank;

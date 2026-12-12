@@ -209,13 +209,13 @@ let mut buffer = vec![0.0f32; 2 * 48_000];
 engine.render(&mut buffer);
 ```
 
-For a reading app, use `Scene::named(name)` and pass the scene's
-`atmosphere()` to `AmbientConfig`. The exact names are `polar`, `thriller`,
-`scifi`, `grotte`, `taverne`, `feucamp`, `foret` and `action`. They are
-separate from the names a score writes (for example `noir` and `tavern`).
-Use `Style::named(name)` for `ambient`, `lofi`, `folk` or `pulse`.
-The style selects the music generated without a score; it does not
-reinterpret the notes or grooves in an existing score.
+For a reading app, use `SoundEngine::prepare` to pair a control producer
+with a real-time renderer. The [reading transport guide][reading] lists
+exact scene, style and event names and shows how to schedule transitions
+and silence. It generates music without touching a score. On iOS, the
+[additive C bridge](crates/ios-bridge/README.md) provides the same transport.
+
+[reading]: crates/ambient/docs/reading.md
 
 `Piece::open` reads a piece file and `AmbientEngine::with_piece` plays it.
 The `playback` feature adds `Player`, which sends a piece to the default

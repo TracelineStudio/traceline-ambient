@@ -39,7 +39,12 @@ Last gone through on 2026-11-28, against the commits of that day.
   bass and a quiet rhythm box. Matched renders measure timing and levels;
   the [sketches](../pieces/sketches/reading-palette.md) are not yet choices
   by ear.
+- **The reading transport** schedules generated music and cues by output
+  frame, with an additive C bridge for iOS. The [cue sketches] offer
+  matched takes; no new sound or transition has been judged by ear.
 - **About two hundred tests**, run by hand: see the last entry.
+
+[cue sketches]: ../pieces/sketches/reading-cues.md
 
 What a day of listening settled, and should not be undone without an ear:
 
