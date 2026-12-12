@@ -918,6 +918,7 @@ pub struct AmbientEngine {
     /// them, and where they are heading.
     shading: [f32; 2],
     shading_target: [f32; 2],
+    shading_frames: u32,
     place: PlaceSound,
     lofi: Option<Lofi>,
     reading: Option<Reading>,
@@ -1528,6 +1529,7 @@ impl AmbientEngine {
             brightness: 0.5,
             shading: [brightness, space],
             shading_target: [brightness, space],
+            shading_frames: 0,
             place,
             lofi,
             reading: generated.and_then(|style| {
@@ -1733,6 +1735,33 @@ impl AmbientEngine {
         self.shading_target = [brightness, space];
         self.place_asked = atmosphere.place;
         self.place.set(atmosphere.place);
+    }
+
+    pub(crate) fn glide_atmosphere(&mut self, atmosphere: Atmosphere, frames: u32) {
+        self.set_atmosphere(atmosphere);
+        self.shading_frames = frames;
+        self.place.glide(frames);
+    }
+
+    pub(crate) fn at_reading_phrase_start(&self) -> bool {
+        self.frame != 0
+            && if let Some(lofi) = &self.lofi {
+                lofi.clock.due(self.frame) && lofi.groove.at_phrase_start()
+            } else {
+                self.reading
+                    .as_ref()
+                    .is_some_and(|grid| grid.step == 0 && grid.clock.due(self.frame))
+            }
+    }
+
+    pub(crate) fn reading_four_bars(&self) -> u32 {
+        let step = self
+            .lofi
+            .as_ref()
+            .map(|lofi| lofi.groove.step_seconds())
+            .or_else(|| self.reading.as_ref().map(|grid| grid.step_seconds))
+            .unwrap_or_else(|| groove::step_seconds(reading::AMBIENT_TEMPO));
+        (step * reading::PHRASE_STEPS as f64 * self.sample_rate).round() as u32
     }
 
     /// Changes the intensity while the piece plays; see
@@ -2375,9 +2404,15 @@ impl AmbientEngine {
         let [heard_drone, heard_place, heard_band @ ..] = self.heard_rest;
         let line_glide = self.line_glide;
 
+        let follow = if self.shading_frames == 0 {
+            SHADING_GLIDE
+        } else {
+            1.0 / self.shading_frames as f32
+        };
         for (now, target) in self.shading.iter_mut().zip(self.shading_target) {
-            *now += (target - *now) * SHADING_GLIDE;
+            *now += (target - *now) * follow;
         }
+        self.shading_frames = self.shading_frames.saturating_sub(1);
         let space = self.shading[1];
 
         let (mut left, mut right) = (0.0f32, 0.0f32);

@@ -120,6 +120,7 @@ pub(crate) struct PlaceSound {
     sample_rate: f32,
     /// Where each level is heading, and where it is now.
     target: Place,
+    glide_frames: u32,
     /// Set by `hush`: no drip nor bird starts while the place goes.
     hushed: bool,
     now: Place,
@@ -159,6 +160,7 @@ impl PlaceSound {
         Self {
             sample_rate: rate,
             target: place,
+            glide_frames: 0,
             hushed: false,
             now: place,
             rain: pair(&mut rng),
@@ -191,6 +193,25 @@ impl PlaceSound {
     pub(crate) fn set(&mut self, place: Place) {
         self.target = place.held();
         self.hushed = false;
+    }
+
+    pub(crate) fn glide(&mut self, frames: u32) {
+        self.glide_frames = frames;
+    }
+
+    fn levels(&mut self, follow: f32, snap_quiet: bool) {
+        let slide = |now: &mut f32, target: f32| {
+            *now += (target - *now) * follow;
+            if snap_quiet && *now < 1e-4 && target == 0.0 {
+                *now = 0.0;
+            }
+        };
+        slide(&mut self.now.rain, self.target.rain);
+        slide(&mut self.now.air, self.target.air);
+        slide(&mut self.now.fire, self.target.fire);
+        slide(&mut self.now.drips, self.target.drips);
+        slide(&mut self.now.birds, self.target.birds);
+        self.now.air_pitch += (self.target.air_pitch - self.now.air_pitch) * follow;
     }
 
     /// Sends the place away for good, as when a piece is over: its
@@ -272,19 +293,9 @@ impl PlaceSound {
     /// happens during them. Called at control rate.
     pub(crate) fn control(&mut self, dt: f64) {
         let dt = dt as f32;
-        let glide = (dt / LEVEL_GLIDE_SECONDS).min(1.0);
-        let slide = |now: &mut f32, target: f32| {
-            *now += (target - *now) * glide;
-            if *now < 1e-4 && target == 0.0 {
-                *now = 0.0;
-            }
-        };
-        slide(&mut self.now.rain, self.target.rain);
-        slide(&mut self.now.air, self.target.air);
-        slide(&mut self.now.fire, self.target.fire);
-        slide(&mut self.now.drips, self.target.drips);
-        slide(&mut self.now.birds, self.target.birds);
-        self.now.air_pitch += (self.target.air_pitch - self.now.air_pitch) * glide;
+        if self.glide_frames == 0 {
+            self.levels((dt / LEVEL_GLIDE_SECONDS).min(1.0), true);
+        }
 
         let now = self.now;
         if now.rain > 0.0 {
@@ -333,6 +344,10 @@ impl PlaceSound {
     // more plainly than a five-way zip.
     #[allow(clippy::needless_range_loop)]
     pub(crate) fn tick(&mut self) -> PlaceFrame {
+        if self.glide_frames != 0 {
+            self.levels(1.0 / self.glide_frames as f32, false);
+            self.glide_frames -= 1;
+        }
         let mut direct = [0.0f32; 2];
         let mut send = [0.0f32; 2];
 

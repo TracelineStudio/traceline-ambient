@@ -27,6 +27,13 @@ pub enum SoundError {
     OutOfOrder,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Transition {
+    Phrase,
+    Lente,
+    Immediate,
+}
+
 const INDEX_BITS: u32 = 5;
 const SLOTS: usize = 1 << INDEX_BITS;
 const MASK: u64 = SLOTS as u64 - 1;
@@ -140,6 +147,7 @@ impl<T, const SHIFT: u32> Lane<T, SHIFT> {
 
 struct Change {
     state: SoundState,
+    transition: Transition,
     prepared: Option<Box<AmbientEngine>>,
 }
 
@@ -195,15 +203,29 @@ impl SoundControl {
         self.shared.gate.load(Acquire) >> FRAME_SHIFT
     }
 
-    pub fn apply_state(&mut self, state: &SoundState) -> Result<u64, SoundError> {
-        self.submit(state, None)
+    pub fn apply_state(
+        &mut self,
+        state: &SoundState,
+        transition: Transition,
+    ) -> Result<u64, SoundError> {
+        self.submit(state, transition, None)
     }
 
-    pub fn apply_state_at(&mut self, frame: u64, state: &SoundState) -> Result<u64, SoundError> {
-        self.submit(state, Some(frame))
+    pub fn apply_state_at(
+        &mut self,
+        frame: u64,
+        state: &SoundState,
+        transition: Transition,
+    ) -> Result<u64, SoundError> {
+        self.submit(state, transition, Some(frame))
     }
 
-    fn submit(&mut self, state: &SoundState, at: Option<u64>) -> Result<u64, SoundError> {
+    fn submit(
+        &mut self,
+        state: &SoundState,
+        transition: Transition,
+        at: Option<u64>,
+    ) -> Result<u64, SoundError> {
         self.shared.recycle();
         if at.is_some_and(|frame| frame < self.next_frame() || frame > LAST_FRAME) {
             return Err(SoundError::Late);
@@ -223,6 +245,7 @@ impl SoundControl {
             self.last_frame,
             Change {
                 state: *state,
+                transition,
                 prepared,
             },
         );
@@ -240,6 +263,8 @@ impl SoundControl {
 pub struct SoundEngine {
     shared: Arc<Shared>,
     current: Box<AmbientEngine>,
+    active: SoundState,
+    pending: Option<Change>,
     outgoing: Option<Box<AmbientEngine>>,
     rate: u32,
     fade: u32,
@@ -277,6 +302,8 @@ impl SoundEngine {
             Self {
                 shared,
                 current,
+                active: state,
+                pending: None,
                 outgoing: None,
                 rate,
                 fade: 0,
@@ -286,13 +313,23 @@ impl SoundEngine {
     }
 
     fn start(&mut self, change: Change) {
+        let frames = match change.transition {
+            Transition::Phrase => (self.rate + 2) / 4,
+            Transition::Lente => self.current.reading_four_bars(),
+            Transition::Immediate => (self.rate + 10) / 20,
+        };
         if let Some(incoming) = change.prepared {
             self.outgoing = Some(std::mem::replace(&mut self.current, incoming));
-            self.elapsed = 0;
-            self.fade = self.rate / 20;
-        } else {
-            self.current.set_atmosphere(change.state.scene.atmosphere());
-            self.current.set_intensity(change.state.intensity);
+            self.fade = frames;
+        } else if change.state.scene != self.active.scene {
+            self.current
+                .glide_atmosphere(change.state.scene.atmosphere(), frames);
+            self.fade = frames;
+        }
+        self.current.set_intensity(change.state.intensity);
+        self.active = change.state;
+        self.elapsed = 0;
+        if self.fade == 0 {
             self.shared.busy.store(false, Release);
         }
     }
@@ -300,6 +337,12 @@ impl SoundEngine {
     fn frame(&mut self) -> [f32; 2] {
         let gate = self.shared.gate.fetch_add(FRAME_TICK, AcqRel);
         if let Some(change) = self.shared.music.take_due(gate) {
+            self.pending = Some(change);
+        }
+        if self.pending.as_ref().is_some_and(|change| {
+            change.transition != Transition::Phrase || self.current.at_reading_phrase_start()
+        }) {
+            let change = self.pending.take().unwrap();
             self.start(change);
         }
         let mut out = [0.0; 2];
@@ -311,11 +354,14 @@ impl SoundEngine {
             for i in 0..2 {
                 out[i] = old[i] * (1.0 - enter) + out[i] * enter;
             }
+        }
+        if self.fade != 0 {
             self.elapsed += 1;
             if self.elapsed == self.fade {
                 if let Some(old) = self.outgoing.take() {
                     self.shared.retire(old);
                 }
+                self.fade = 0;
                 self.shared.busy.store(false, Release);
             }
         }
