@@ -7,9 +7,11 @@ import android.graphics.Bitmap
 import android.media.AudioTrack
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.Choreographer
 import android.widget.Button
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -134,8 +136,14 @@ class PlayerProbe : Instrumentation() {
 
     private fun capture(name: String) {
         waitForIdleSync()
+        val drawn = CountDownLatch(1)
+        runOnMainSync {
+            val choreographer = Choreographer.getInstance()
+            // Choreographer callbacks precede traversal; allow a traversal before capturing.
+            choreographer.postFrameCallback { choreographer.postFrameCallback { drawn.countDown() } }
+        }
+        check(drawn.await(5, TimeUnit.SECONDS)) { "Screen did not draw" }
         val directory = targetContext.filesDir
-        uiAutomation.syncInputTransactions()
         val snapshot = checkNotNull(uiAutomation.takeScreenshot())
         try {
             directory.resolve(name).outputStream().use { check(snapshot.compress(Bitmap.CompressFormat.PNG, 100, it)) }
