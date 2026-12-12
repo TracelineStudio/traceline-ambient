@@ -393,6 +393,7 @@ final class PlayerModel: ObservableObject {
     }
 
     private func settleResult(_ result: AudioRun.Result) {
+        resumeAfterInterruption = false
         if result == .unavailable { error = PlayerError.nextPart.localizedDescription }
         resetPosition()
     }

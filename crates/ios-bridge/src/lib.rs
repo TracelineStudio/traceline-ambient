@@ -286,7 +286,8 @@ pub unsafe extern "C" fn ta_player_from_score(
 }
 
 /// # Safety
-/// `score` must be live and `bank` must name a readable verified bank.
+/// `score` must be live and `bank` must point to a readable NUL-terminated
+/// path for this call. Verify the bank against the release digest first.
 #[no_mangle]
 pub unsafe extern "C" fn ta_player_from_score_with_bank(
     score: *const TAScore,
@@ -430,7 +431,8 @@ pub unsafe extern "C" fn ta_player_open_playlist(
 }
 
 /// # Safety
-/// `playlist` must be live and `bank` must name a readable verified bank.
+/// `playlist` must be live and `bank` must point to a readable NUL-terminated
+/// path for this call. Verify the bank against the release digest first.
 #[no_mangle]
 pub unsafe extern "C" fn ta_player_open_playlist_with_bank(
     playlist: *const TAPlaylist,
@@ -500,6 +502,9 @@ pub unsafe extern "C" fn ta_player_sequence_state(player: *const TAPlayer) -> TA
     }
 }
 
+/// Reports whether any part of the prepared run uses the bank, regardless
+/// of which part a playlist is currently playing.
+///
 /// # Safety
 /// `player` must be live. This value never changes after preparation.
 #[no_mangle]

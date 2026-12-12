@@ -355,7 +355,7 @@ fn optional_general_bank_applies_to_an_imported_chapel_score() {
 
 #[test]
 #[ignore = "requires the verified, published general SoundFont"]
-fn optional_general_bank_applies_to_authored_solstice_playback() {
+fn optional_general_bank_survives_the_authored_solstice_handoff() {
     let playlist_path = scores_dir().join("../playlists/solstice.txt");
     let path = c_path(&playlist_path);
     let bank = std::env::var_os("AMBIENT_IOS_SOUNDFONT").expect("set AMBIENT_IOS_SOUNDFONT");
@@ -372,12 +372,35 @@ fn optional_general_bank_applies_to_authored_solstice_playback() {
     assert!(unsafe { ta_player_uses_bank(sampled.0) });
     built_in.running(true);
     sampled.running(true);
-    // The opening loops can wait tens of seconds before their first sampled note.
-    let count = RATE as usize * 64;
-    assert!(different_pcm(
-        &sampled.render(count),
-        &built_in.render(count)
-    ));
+    let opening = Piece::open(scores_dir().join("solstice-1.txt")).unwrap();
+    // Playback leaves the first pass three seconds early to omit its warm-in.
+    // Once that pass and the overlap are behind us, only part two contributes PCM.
+    let past_fade =
+        ((opening.pass_seconds(1).unwrap() - 3.0) * f64::from(RATE)).ceil() as usize + 1;
+    for count in (0..past_fade)
+        .step_by(4096)
+        .map(|pos| (past_fade - pos).min(4096))
+    {
+        sampled.render(count);
+        built_in.render(count);
+    }
+    for player in [&sampled, &built_in] {
+        let state = unsafe { ta_player_sequence_state(player.0) };
+        assert_eq!(
+            (state.part, state.status),
+            (1, 0),
+            "part two must be active"
+        );
+        assert!(
+            state.part_frames >= u64::from(RATE) * 12,
+            "the authored fade must be over"
+        );
+    }
+    let mut differs = false;
+    for _ in 0..(RATE as usize * 64).div_ceil(4096) {
+        differs |= different_pcm(&sampled.render(4096), &built_in.render(4096));
+    }
+    assert!(differs, "the worker-prepared second part must use the bank");
 }
 
 fn different_pcm(a: &[Vec<f32>; 2], b: &[Vec<f32>; 2]) -> bool {

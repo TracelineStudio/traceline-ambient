@@ -8,6 +8,12 @@
 typedef struct TAPlayer TAPlayer;
 typedef struct TAPlaylist TAPlaylist;
 
+// All bank entry points take a readable NUL-terminated UTF-8 path that
+// only needs to outlive the call. Verify the file against the release
+// digest first, and call off the UI and render threads. Bank openers skip
+// parsing when no part requests sampled instruments or kits. If needed
+// bank preparation fails, retry with the built-in opener.
+
 // Parse a bundled playlist and its scores. These are control-thread calls.
 // A part path is borrowed from the handle, in authored order from index zero.
 TAPlaylist *ta_playlist_open(const char *path);
@@ -55,14 +61,13 @@ TAPlayer *ta_player_from_score_with_bank(const TAScore *score, uint32_t rate,
 TAPlayer *ta_player_open(const char *path, uint32_t rate, uint64_t seed,
                          uint32_t fade_frames);
 
-// Parse only bytes already verified against the release digest. Run both
-// calls off the UI and render threads. Scores that do not request sampled
-// programs skip the bank. If a score needs the file and it cannot be read,
-// prepare returns NULL; the caller can retry on built-in sounds.
+// Check that the verified file can be parsed as SF2.
 bool ta_soundfont_readable(const char *verified_bank);
 TAPlayer *ta_player_open_with_bank(const char *path, uint32_t rate,
                                    uint64_t seed, uint32_t fade_frames,
                                    const char *verified_bank);
+// True if any part uses the bank during this run. For a playlist this
+// describes the whole run, not the current part.
 bool ta_player_uses_bank(const TAPlayer *player);
 
 // Pass a live handle to every control call. One control thread may publish
