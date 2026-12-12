@@ -28,6 +28,7 @@ struct Score: Equatable, Identifiable {
         Self(id: "distance", title: "Distance"),
         Self(id: "drift", title: "Drift"),
         Self(id: "foundry", title: "Foundry"),
+        Self(id: "four-hours", title: "Four hours"),
         Self(id: "halo", title: "Halo"),
         Self(id: "lantern", title: "Lantern"),
         Self(id: "mirage", title: "Mirage"),

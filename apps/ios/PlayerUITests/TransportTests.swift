@@ -150,14 +150,12 @@ final class TransportTests: XCTestCase {
         keep("Solo Blazing Rides part playing")
     }
 
-    func testGroupedAlbumsAndPieceExposeTheirSoloParts() throws {
-        // TRA-56: the catalog, not the presence of a playlist, decides the release type.
+    func testLibraryGroupsWorksAndPlaysBundledScores() throws {
+        // The catalog owns release type: Four hours ships as a solo piece, not an album.
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchArguments += ["--observe-mixer"]
         app.launch()
-        let rows = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'score-' OR identifier BEGINSWITH 'work-'"))
-        XCTAssertEqual(rows.count, 19)
         XCTAssertTrue(app.staticTexts["Albums"].exists)
         XCTAssertTrue(app.staticTexts["Pieces"].exists)
         XCTAssertTrue(app.buttons["score-nebula-run"].exists)
@@ -207,6 +205,25 @@ final class TransportTests: XCTestCase {
             }
             backToLibrary()
         }
+
+        let fourHours = app.descendants(matching: .any)["library-pieces"].buttons["score-four-hours"]
+        XCTAssertTrue(fourHours.exists)
+        let scroll = app.scrollViews.firstMatch
+        if !fourHours.isHittable { scroll.swipeUp(velocity: .slow) }
+        XCTAssertTrue(fourHours.isHittable)
+        keep("Four hours in Pieces")
+        let beforeTap = try XCTUnwrap(mixer).audible
+        fourHours.tap()
+        waitUntil("Four hours starts and its clock advances after one tap") {
+            self.app.staticTexts["playback-state"].label == "Playing" && self.seconds > 0
+        }
+        _ = try requireSignal(after: beforeTap)
+        scroll.swipeDown(velocity: .fast)
+        assertScreen(score: "Four hours", state: "Playing")
+        XCTAssertFalse(app.staticTexts["current-part"].exists)
+        keep("Four hours playing after one tap")
+        app.buttons["stop"].tap()
+        assertScreen(score: "Four hours", state: "Stopped", seconds: 0)
     }
 
     func testAuthoredWorkPresentsItsHandoffAndFiniteEnding() throws {

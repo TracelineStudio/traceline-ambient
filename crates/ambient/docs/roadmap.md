@@ -2758,12 +2758,13 @@ two as curves if wanted, and its length in `minutes`. A loop may last an
 hour, for a voice heard a few times. See
 [`notation.md`](notation.md) § *A long piece*.
 
-Four sketches came with it, none of them shipped: `hour-seasons`, an hour
-as a playlist of one piece in six moods, `hour-written`, an hour in five
-written seasons, `hour-events`, an hour of one texture crossed by rare
-voices, all three written before the engine was touched, and
-`four-hours`, four chapters on D, A, F and D in ten seasons, written
-with the new settings.
+Four sketches came with it: `hour-seasons`, an hour as a playlist of one
+piece in six moods, `hour-written`, an hour in five written seasons,
+`hour-events`, an hour of one texture crossed by rare voices, all three
+written before the engine was touched, and `four-hours`, four chapters
+on D, A, F and D in ten seasons, written with the new settings. Only
+`four-hours` ships in the iPhone player's Pieces list, with its score
+unchanged.
 
 A piece may end: `repeat no` in its header, and after its last section
 nothing starts again, the drone, the wind, the place and the air go down,
