@@ -15,10 +15,10 @@
 # It ends: after the last season, which thins out, nothing starts again
 # and what rings dies away.
 #
-# Kept as a sketch. Play it, or go quickly near a time with `--near`:
+# Play it, or go quickly near a time with `--near`:
 #   cargo run -p traceline-ambient --release --features playback \
 #       --example play -- \
-#       --piece crates/ambient/pieces/sketches/four-hours.txt \
+#       --piece crates/ambient/pieces/four-hours.txt \
 #       --near 190:00
 
 format 1

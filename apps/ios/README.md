@@ -3,12 +3,14 @@
 The iOS 17 and later prototype plays the shipped scores from
 `crates/ambient/pieces/` with the same Rust engine as the desktop player.
 It opens stopped on Attic. The library lists Nebula and Solstice under
-Albums, and Blazing Rides under Pieces. Open a whole work to see its
-parts in order, then tap Play to begin at part one. Opening a different
-whole work does not start it. Tap an individual score, in the library
-or a work's detail, to play it alone. When switching, the old selection
-fades out first and the latest tap wins if the output is still usable.
-A tap resumes a paused solo score and leaves a playing solo score alone.
+Albums, and Blazing Rides and Four hours under Pieces. Four hours is
+one score, rendered as it plays rather than bundled as a recording.
+Open a whole work to see its parts in order, then tap Play to begin at
+part one. Opening a different whole work does not start it. Tap an
+individual score in the library or a work's detail to play it alone.
+When switching, the old selection fades out first and the latest tap
+wins if the output is still usable. A tap resumes a paused solo score
+and leaves a playing solo score alone.
 Going back leaves playback alone. Pause holds the position and Stop
 clears it. A whole work crossfades into its next part and returns to
 Stopped at 0:00 after the final fade, ready to play from part one again.

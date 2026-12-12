@@ -97,7 +97,7 @@ the engine alone does not build the window or add its dependencies.
 The [iPhone player](apps/ios/README.md) plays the shipped scores with
 SwiftUI transport controls and the same Rust engine. It plays the Nebula
 and Solstice albums and the multipart piece Blazing Rides in their
-written order, or plays any shipped score on its own.
+written order, or plays any shipped score on its own, including Four hours.
 
 To build and install it with an existing development profile on an
 already-paired iPhone:
