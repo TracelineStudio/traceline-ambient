@@ -480,3 +480,49 @@ mod tests {
         assert_eq!(loudest_over(&mut sound, 1.0), 0.0);
     }
 }
+
+/// The filtered air and sine chirps of a cue have their own noise stream;
+/// playing a cue must never advance the weather's state.
+pub(crate) struct CueTexture {
+    noise: Pink,
+    filter: Filter,
+    phase: [f32; 2],
+    step: (f32, f32),
+    tone_gain: f32,
+    noise_gain: f32,
+}
+
+impl CueTexture {
+    pub(crate) fn new(
+        rng: &mut Rng,
+        rate: f32,
+        hz: (f32, f32),
+        tone_gain: f32,
+        noise_gain: f32,
+    ) -> Self {
+        Self {
+            noise: Pink::new(rng),
+            filter: Filter::new((hz.0 + hz.1) / 2.0, 0.8, rate),
+            phase: [0.0; 2],
+            step: (hz.0 / rate, (hz.1 - hz.0) / rate),
+            tone_gain,
+            noise_gain,
+        }
+    }
+
+    pub(crate) fn tick(&mut self, into: f32) -> f32 {
+        let mut out = 0.0;
+        if self.tone_gain != 0.0 {
+            let step = self.step.0 + into * self.step.1;
+            for (phase, ratio) in self.phase.iter_mut().zip([1.0, 2.41]) {
+                *phase = (*phase + step * ratio).fract();
+            }
+            out +=
+                self.tone_gain * ((self.phase[0] * TAU).sin() + 0.24 * (self.phase[1] * TAU).sin());
+        }
+        if self.noise_gain != 0.0 {
+            out += self.noise_gain * self.filter.tick(self.noise.tick()).band;
+        }
+        out
+    }
+}

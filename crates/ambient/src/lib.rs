@@ -97,6 +97,7 @@ mod band;
 pub mod bank;
 mod cloud;
 mod conductor;
+mod cue;
 mod dsp;
 mod engine;
 mod events;
@@ -131,6 +132,7 @@ mod wavetable;
 mod wear;
 
 pub use atmosphere::{Atmosphere, Place, Scene};
+pub use cue::SoundEvent;
 pub use engine::{AmbientConfig, AmbientEngine, PartLevel, Spatial, Style, Tracks};
 pub use heard::Heard;
 pub use notation::PieceError;

@@ -1,6 +1,6 @@
 //! Frame-addressed transport for generated reading music.
 
-use crate::{AmbientConfig, AmbientEngine, Scene, Style};
+use crate::{cue::Cues, AmbientConfig, AmbientEngine, Scene, SoundEvent, Style};
 use std::{
     cell::UnsafeCell,
     mem::MaybeUninit,
@@ -159,6 +159,8 @@ struct Shared {
     mute: Lane<(u64, bool), INDEX_BITS>,
     busy: AtomicBool,
     transitioning: AtomicBool,
+    cues: Lane<SoundEvent, { 2 * INDEX_BITS }>,
+    missed: AtomicU64,
     retired: [AtomicPtr<AmbientEngine>; 4],
 }
 
@@ -200,6 +202,7 @@ pub struct SoundControl {
     rate: u32,
     last: SoundState,
     last_frame: u64,
+    last_cue: u64,
     order: u64,
 }
 
@@ -223,6 +226,27 @@ impl SoundControl {
         transition: Transition,
     ) -> Result<u64, SoundError> {
         self.submit(state, transition, Some(frame))
+    }
+
+    pub fn trigger(&mut self, event: SoundEvent) -> Result<u64, SoundError> {
+        self.submit_cue(None, event)
+    }
+
+    pub fn trigger_at(&mut self, frame: u64, event: SoundEvent) -> Result<u64, SoundError> {
+        self.submit_cue(Some(frame), event)
+    }
+
+    fn submit_cue(&mut self, at: Option<u64>, event: SoundEvent) -> Result<u64, SoundError> {
+        let frame = self
+            .shared
+            .cues
+            .submit(&self.shared.gate, at, self.last_cue, event)?;
+        self.last_cue = frame;
+        Ok(frame)
+    }
+
+    pub fn missed_cues(&self) -> u64 {
+        self.shared.missed.load(Relaxed)
     }
 
     fn submit(
@@ -297,6 +321,7 @@ pub struct SoundEngine {
     pending: Option<Change>,
     owns_credit: bool,
     volume: Volume,
+    cues: Cues,
     outgoing: Option<Box<AmbientEngine>>,
     rate: u32,
     fade: u32,
@@ -361,6 +386,8 @@ impl SoundEngine {
             busy: AtomicBool::new(false),
             transitioning: AtomicBool::new(false),
             mute: Lane::new(),
+            cues: Lane::new(),
+            missed: AtomicU64::new(0),
             music: Lane::new(),
             retired: std::array::from_fn(|_| AtomicPtr::new(ptr::null_mut())),
         });
@@ -370,6 +397,7 @@ impl SoundEngine {
                 rate,
                 last: state,
                 last_frame: 0,
+                last_cue: 0,
                 order: 0,
             },
             Self {
@@ -379,6 +407,7 @@ impl SoundEngine {
                 pending: None,
                 owns_credit: false,
                 volume: Volume::new(rate, state.silence),
+                cues: Cues::new(rate, state.seed),
                 outgoing: None,
                 rate,
                 fade: 0,
@@ -460,15 +489,13 @@ impl SoundEngine {
         if let Some(change) = music {
             self.accept(change);
         }
-        if self.volume.gain == 0.0 {
-            if self.volume.silent {
-                self.release_credit();
-                return [0.0; 2];
-            }
-            if self.pending.is_some() && self.fade != 0 {
-                // A new target can replace a frozen overlap only at zero gain.
-                self.finish_fade();
-            }
+        if self.volume.gain == 0.0
+            && !self.volume.silent
+            && self.pending.is_some()
+            && self.fade != 0
+        {
+            // A new target can replace a frozen overlap only at zero gain.
+            self.finish_fade();
         }
         if !self.volume.silent
             && self.fade == 0
@@ -478,6 +505,19 @@ impl SoundEngine {
         {
             let change = self.pending.take().unwrap();
             self.start(change);
+        }
+        let mut missed = 0;
+        while let Some(event) = self.shared.cues.take_due(gate) {
+            if self.volume.silent || !self.cues.trigger(event, self.active.scene) {
+                missed += 1;
+            }
+        }
+        if missed != 0 {
+            self.shared.missed.fetch_add(missed, Relaxed);
+        }
+        if self.volume.gain == 0.0 && self.volume.silent {
+            self.release_credit();
+            return [0.0; 2];
         }
         let mut out = [0.0; 2];
         self.current.render(&mut out);
@@ -495,8 +535,12 @@ impl SoundEngine {
                 self.finish_fade();
             }
         }
+        self.cues.mix(&mut out);
         let gain = self.volume.gain;
         self.volume.advance();
+        if self.volume.silent && self.volume.gain == 0.0 {
+            self.cues.clear();
+        }
         [out[0] * gain, out[1] * gain]
     }
 
