@@ -72,7 +72,7 @@ what it plays with exactly one of:
 | Line | Meaning |
 | --- | --- |
 | `piece ../pieces/shore.txt` | a piece file, as a path from the playlist's own folder |
-| `style ambient` | one of the engine's own styles, `ambient` or `lofi`, with no file |
+| `style ambient` | one of the engine's own styles, `ambient`, `lofi`, `folk` or `pulse`, with no file |
 
 and may set:
 

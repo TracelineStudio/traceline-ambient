@@ -7,7 +7,7 @@
 //! the bed of air, the fade-in.
 
 use crate::atmosphere::{Atmosphere, Place};
-use crate::band::Band;
+use crate::band::{Band, Bass};
 use crate::cloud::{self, Cloud};
 use crate::conductor::{nearest_to_hold, rubbing, Conductor, Notes};
 use crate::dsp::{flatten, Filter, Pink, Squeeze};
@@ -28,7 +28,7 @@ use crate::place::PlaceSound;
 use crate::reading;
 use crate::reverb::{Early, Reverb, Shimmer};
 use crate::rng::Rng;
-use crate::score::{self, Score};
+use crate::score::{self, LoopVoiceSpec, Score};
 use crate::soundfont::{self, RecordedDrum, SoundBank};
 use crate::spatial::{Orbit, Pair};
 use crate::tuning::Tuning;
@@ -189,6 +189,28 @@ pub enum Style {
     /// A tempo and a band: electric piano, bass, drums, a little melody,
     /// through a worn tape.
     Lofi,
+    /// A sparse arpeggio on plucked strings, with no recorded instruments.
+    Folk,
+    /// A straight beat on a synthesised bass and rhythm box.
+    Pulse,
+}
+
+impl Style {
+    /// Exact names for a generated style, in the app, tools or a playlist.
+    pub const NAMED: [(&'static str, Self); 4] = [
+        ("ambient", Self::Ambient),
+        ("lofi", Self::Lofi),
+        ("folk", Self::Folk),
+        ("pulse", Self::Pulse),
+    ];
+
+    /// The generated style that answers to this name.
+    pub fn named(name: &str) -> Option<Self> {
+        Self::NAMED
+            .iter()
+            .find(|(known, _)| *known == name)
+            .map(|(_, style)| *style)
+    }
 }
 
 /// The lofi style's players and where they are in the bar.
@@ -203,42 +225,142 @@ struct Lofi {
     driven: bool,
 }
 
-/// An independent grid under the free ambient loops; a scene change
-/// admits new strikes but never cuts off a drum already ringing.
+/// Players of the four-bar reading grid. Ambient uses only its Action
+/// strikes; its free-running loops keep their own time.
+enum ReadingVoice {
+    Ambient,
+    Folk(Box<[LoopVoice; 3]>),
+    Pulse(Bass),
+}
+
 struct Reading {
     clock: StepClock,
     step: usize,
+    step_seconds: f64,
     action: bool,
     drums: [Box1; 2],
+    voice: ReadingVoice,
 }
 
 impl Reading {
-    fn new(action: bool, rng: &mut Rng, rate: f64) -> Self {
-        Self {
+    fn new(style: Style, atmosphere: Atmosphere, mut rng: Rng, rate: f64) -> Option<Self> {
+        let (tempo, voice) = match style {
+            Style::Ambient => (reading::AMBIENT_TEMPO, ReadingVoice::Ambient),
+            Style::Lofi => return None,
+            Style::Folk => {
+                let strings = Box::new(std::array::from_fn(|index| {
+                    LoopVoice::new(
+                        &LoopVoiceSpec {
+                            loop_index: 0,
+                            part: 0,
+                            grid: 0,
+                            instrument: Instrument::Pluck,
+                            stand_in: None,
+                            brightness: 0.9,
+                            breath: 0.1,
+                            vibrato: None,
+                            target: 60.0,
+                            notes: Notes::Consonant,
+                            level: 0.15,
+                            shyness: 0.0,
+                            period_seconds: 1.0,
+                            offset: 0.0,
+                            hold_seconds: 0.42,
+                            attack_seconds: 0.008,
+                            release_seconds: 0.15,
+                            detune_cents: 2.0,
+                            pan: [-0.20, 0.16, -0.07][index],
+                            orbit: None,
+                            seed: rng.next_u64(),
+                        },
+                        rate,
+                    )
+                }));
+                (reading::FOLK_TEMPO, ReadingVoice::Folk(strings))
+            }
+            Style::Pulse => (reading::PULSE_TEMPO, ReadingVoice::Pulse(Bass::new(rate))),
+        };
+        Some(Self {
             clock: StepClock::default(),
             step: 0,
-            action,
-            drums: [Drum::Kick, Drum::Hat].map(|drum| Box1::new(drum, rng, rate as f32)),
+            step_seconds: groove::step_seconds(tempo),
+            action: atmosphere == Atmosphere::ACTION,
+            drums: [Drum::Kick, Drum::Hat].map(|drum| Box1::new(drum, &mut rng, rate as f32)),
+            voice,
+        })
+    }
+
+    fn set_atmosphere(&mut self, atmosphere: Atmosphere) -> Atmosphere {
+        self.action = atmosphere == Atmosphere::ACTION;
+        if matches!(self.voice, ReadingVoice::Folk(_)) {
+            reading::folk_harmony(atmosphere)
+        } else {
+            atmosphere
         }
     }
 
-    fn tick(&mut self, frame: u64, rate: f64, skimming: bool) -> f32 {
+    fn control(&mut self, dt: f64, brightness: f32) {
+        if let ReadingVoice::Folk(strings) = &mut self.voice {
+            for string in strings.iter_mut() {
+                string.control(dt, brightness);
+            }
+        }
+    }
+
+    fn tick(
+        &mut self,
+        frame: u64,
+        rate: f64,
+        conductor: &Conductor,
+        skimming: bool,
+        heard: [f32; 3],
+    ) -> (f32, f32) {
         if self.clock.due(frame) {
-            if self.action && !skimming {
-                for (drum, gain) in self.drums.iter_mut().zip(reading::action_hits(self.step)) {
+            let step = self.step;
+            if !skimming {
+                let hits = match &mut self.voice {
+                    ReadingVoice::Ambient if self.action => reading::action_hits(step),
+                    ReadingVoice::Ambient => [0.0; 2],
+                    ReadingVoice::Folk(strings) => {
+                        if let Some((voice, degree, touch)) = reading::folk_note(step) {
+                            let note = conductor.harmony().note(48, degree);
+                            let gain = 0.65 + 0.35 * conductor.fullness() as f32;
+                            strings[voice].start(note, rate, touch * gain);
+                        }
+                        [0.0; 2]
+                    }
+                    ReadingVoice::Pulse(bass) => {
+                        if let Some((degree, touch)) = reading::pulse_note(step) {
+                            let note = conductor.harmony().note(36, degree);
+                            let gain = 0.10 + 0.065 * conductor.fullness() as f32;
+                            bass.play(note, touch * gain, 2.1 * self.step_seconds, 0.0);
+                        }
+                        reading::pulse_hits(step)
+                    }
+                };
+                for (drum, gain) in self.drums.iter_mut().zip(hits) {
                     if gain > 0.0 {
                         drum.play(gain, 0.0, DrumKit::Dry);
                     }
                 }
             }
-            self.step = (self.step + 1) % (4 * groove::STEPS);
-            self.clock
-                .advance(groove::step_seconds(reading::AMBIENT_TEMPO) * rate);
+            self.step = (step + 1) % reading::PHRASE_STEPS;
+            self.clock.advance(self.step_seconds * rate);
         }
         if skimming {
-            0.0
-        } else {
-            self.drums.iter_mut().map(Box1::tick).sum()
+            return (0.0, 0.0);
+        }
+        let drums = heard[2] * self.drums.iter_mut().map(Box1::tick).sum::<f32>();
+        match &mut self.voice {
+            ReadingVoice::Ambient => (drums, drums),
+            ReadingVoice::Folk(strings) => strings.iter_mut().fold((0.0, 0.0), |(l, r), string| {
+                let (a, b) = string.tick();
+                (l + heard[0] * a, r + heard[0] * b)
+            }),
+            ReadingVoice::Pulse(bass) => {
+                let mono = drums + heard[1] * bass.tick();
+                (mono, mono)
+            }
         }
     }
 }
@@ -1034,10 +1156,15 @@ impl AmbientEngine {
         // Whether everything is placed around the listener, for headphones.
         let binaural = config.spatial == Spatial::Binaural;
         let mut rng = Rng::new(config.seed);
+        let atmosphere = if piece.is_none() && style == Style::Folk {
+            reading::folk_harmony(config.atmosphere)
+        } else {
+            config.atmosphere
+        };
         let conductor = Conductor::new(
             Rng::new(rng.next_u64()),
             score.loop_count(),
-            config.atmosphere,
+            atmosphere,
             config.intensity,
         );
         let mut conductor = conductor;
@@ -1403,12 +1530,8 @@ impl AmbientEngine {
             shading_target: [brightness, space],
             place,
             lofi,
-            reading: (generated == Some(Style::Ambient)).then(|| {
-                Reading::new(
-                    config.atmosphere == Atmosphere::ACTION,
-                    &mut Rng::new(groove_seed),
-                    sample_rate,
-                )
+            reading: generated.and_then(|style| {
+                Reading::new(style, config.atmosphere, Rng::new(groove_seed), sample_rate)
             }),
             written,
             #[cfg(test)]
@@ -1601,10 +1724,11 @@ impl AmbientEngine {
     /// atmosphere's modes one note at a time and the shading glides, so
     /// nothing is heard to switch.
     pub fn set_atmosphere(&mut self, atmosphere: Atmosphere) {
-        self.conductor.set_atmosphere(atmosphere);
-        if let Some(reading) = &mut self.reading {
-            reading.action = atmosphere == Atmosphere::ACTION;
-        }
+        let harmony = self
+            .reading
+            .as_mut()
+            .map_or(atmosphere, |reading| reading.set_atmosphere(atmosphere));
+        self.conductor.set_atmosphere(harmony);
         let (brightness, _, space) = atmosphere.shading();
         self.shading_target = [brightness, space];
         self.place_asked = atmosphere.place;
@@ -2107,6 +2231,11 @@ impl AmbientEngine {
         self.brightness = self.conductor.brightness();
         let shade = self.shading[0];
         let voice_brightness = ((0.2 + 0.55 * self.brightness) * shade).min(1.0);
+        if sounded {
+            if let Some(reading) = &mut self.reading {
+                reading.control(dt, voice_brightness);
+            }
+        }
         for voice in self.voices.iter_mut().filter(|_| sounded) {
             voice.control(dt, voice_brightness);
         }
@@ -2622,9 +2751,16 @@ impl AmbientEngine {
             }
         }
         if let Some(reading) = &mut self.reading {
-            let drums = heard_band[2] * reading.tick(self.frame, self.sample_rate, self.skimming);
-            if drums != 0.0 {
-                band = (band.0 + drums, band.1 + drums);
+            let out = reading.tick(
+                self.frame,
+                self.sample_rate,
+                &self.conductor,
+                self.skimming,
+                heard_band,
+            );
+            if out != (0.0, 0.0) {
+                band = (band.0 + out.0, band.1 + out.1);
+                band_send = (band_send.0 + 0.16 * out.0, band_send.1 + 0.16 * out.1);
             }
         }
         if self.skimming {
@@ -3120,6 +3256,31 @@ impl Tracks {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folk_uses_major_modes_unless_action_owns_the_harmony() {
+        // Check the conductor the players actually take their notes from.
+        let config = AmbientConfig {
+            seed: 7,
+            sample_rate: 8_000,
+            style: Style::Folk,
+            atmosphere: Atmosphere::TAVERN,
+            ..AmbientConfig::default()
+        };
+        let mut folk = AmbientEngine::new(config);
+        assert_eq!(folk.conductor.harmony().scale[2], 4);
+        let action = AmbientEngine::new(AmbientConfig {
+            atmosphere: Atmosphere::ACTION,
+            ..config
+        });
+        assert_eq!(action.conductor.harmony().scale[2], 3);
+        folk.set_atmosphere(Atmosphere::ACTION);
+        folk.skim(50.0);
+        assert_eq!(folk.conductor.harmony().scale[2], 3);
+        folk.set_atmosphere(Atmosphere::TAVERN);
+        folk.skim(50.0);
+        assert_eq!(folk.conductor.harmony().scale[2], 4);
+    }
 
     #[test]
     fn the_tracks_of_a_piece_add_up_to_it_and_leave_it_as_it_is() {

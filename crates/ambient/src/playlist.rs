@@ -254,15 +254,14 @@ impl Playlist {
                     draft.source = Some(Source::File(value.to_string()));
                 }
                 "style" => {
-                    draft.source = Some(Source::Style(match value {
-                        "ambient" => Style::Ambient,
-                        "lofi" => Style::Lofi,
-                        _ => {
-                            return Err(fail(format!(
-                                "« {value} » is not a style: the engine's own are ambient and lofi"
-                            )))
-                        }
-                    }));
+                    let style = Style::named(value).ok_or_else(|| {
+                        let names = Style::NAMED.map(|(name, _)| name);
+                        fail(format!(
+                            "« {value} » is not a style: the engine's own are {}",
+                            names.join(", ")
+                        ))
+                    })?;
+                    draft.source = Some(Source::Style(style));
                 }
                 "minutes" => draft.minutes = Some(long(value).map_err(fail)?),
                 "passes" => {
@@ -975,6 +974,22 @@ mod tests {
         fade 5
         seed 9
         intensity 0.7";
+
+    #[test]
+    fn playlists_accept_the_four_exact_reading_style_names() {
+        for (name, want) in [
+            ("ambient", Style::Ambient),
+            ("lofi", Style::Lofi),
+            ("folk", Style::Folk),
+            ("pulse", Style::Pulse),
+        ] {
+            let list = Playlist::parse(&format!("format 1\n[reading]\nstyle {name}")).unwrap();
+            assert_eq!(list.config(0, AmbientConfig::default()).style, want);
+        }
+        for unknown in ["Folk", "electronic"] {
+            assert!(Playlist::parse(&format!("format 1\n[reading]\nstyle {unknown}")).is_err());
+        }
+    }
 
     fn error(text: &str) -> PieceError {
         Playlist::parse(text).expect_err("this playlist should be refused")

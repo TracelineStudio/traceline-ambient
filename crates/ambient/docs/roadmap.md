@@ -34,7 +34,11 @@ Last gone through on 2026-11-28, against the commits of that day.
   each colour.
 - **Reading scenes** keep the score names separate from the app names.
   Tavern adds moving filtered air and a low fire; Action adds a drum
-  pattern under free ambient. These are proposals, not choices by ear.
+  pattern under free ambient. Folk uses spaced plucked arpeggios in major
+  modes unless Action takes precedence. Pulse uses a straight synthetic
+  bass and a quiet rhythm box. Matched renders measure timing and levels;
+  the [sketches](../pieces/sketches/reading-palette.md) are not yet choices
+  by ear.
 - **About two hundred tests**, run by hand: see the last entry.
 
 What a day of listening settled, and should not be undone without an ear:

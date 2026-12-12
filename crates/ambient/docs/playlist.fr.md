@@ -75,7 +75,7 @@ qu'elle joue par une seule de ces lignes :
 | Ligne | Sens |
 | --- | --- |
 | `piece ../pieces/shore.txt` | un fichier de morceau, par son chemin depuis le dossier de la playlist |
-| `style ambient` | un des styles du moteur, `ambient` ou `lofi`, sans fichier |
+| `style ambient` | un des styles du moteur, `ambient`, `lofi`, `folk` ou `pulse`, sans fichier |
 
 et peut régler :
 

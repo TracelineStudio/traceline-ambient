@@ -49,10 +49,12 @@ own.
 - **Headphones or loudspeakers**: a binaural placement around the head, or
   plain stereo.
 - **Atmospheres**: neutral, noir, thriller, scifi, forest, cave, fireside,
-  tavern and action,
-  each with its modes, its shading and a place made of rain, air, fire,
+  tavern and action; each with its modes, its shading and a place made of rain, air, fire,
   drips or birdsong. Tavern uses moving filtered air for a distant murmur
   and a low fire. Action adds a tense drum pattern to free ambient loops.
+- **Reading styles**: Folk spaces out plucked strings, and Pulse keeps
+  time with a synthetic bass and a quiet rhythm box. Both are generated
+  without new recordings. See the [matched sketches](crates/ambient/pieces/sketches/reading-palette.md).
 
 ## Score filenames
 
@@ -211,6 +213,9 @@ For a reading app, use `Scene::named(name)` and pass the scene's
 `atmosphere()` to `AmbientConfig`. The exact names are `polar`, `thriller`,
 `scifi`, `grotte`, `taverne`, `feucamp`, `foret` and `action`. They are
 separate from the names a score writes (for example `noir` and `tavern`).
+Use `Style::named(name)` for `ambient`, `lofi`, `folk` or `pulse`.
+The style selects the music generated without a score; it does not
+reinterpret the notes or grooves in an existing score.
 
 `Piece::open` reads a piece file and `AmbientEngine::with_piece` plays it.
 The `playback` feature adds `Player`, which sends a piece to the default

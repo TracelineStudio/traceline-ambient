@@ -248,7 +248,7 @@ impl Chorus {
 
 /// A plain synthesised bass: a sine with a little of its octave, a quick
 /// rise and a slow fall.
-struct Bass {
+pub(crate) struct Bass {
     tuning: Tuning,
     sample_rate: f64,
     phase: f64,
@@ -266,7 +266,7 @@ struct Bass {
 }
 
 impl Bass {
-    fn new(sample_rate: f64) -> Self {
+    pub(crate) fn new(sample_rate: f64) -> Self {
         Self {
             tuning: Tuning::EQUAL,
             sample_rate,
@@ -283,12 +283,12 @@ impl Bass {
         }
     }
 
-    fn play(&mut self, note: i32, velocity: f32, seconds: f64, late: f64) {
+    pub(crate) fn play(&mut self, note: i32, velocity: f32, seconds: f64, late: f64) {
         let hz = 440.0 * 2f64.powf(f64::from(note - 69) / 12.0) * f64::from(self.tuning.bend(note));
         self.next = Some(((late * self.sample_rate) as u32, hz, velocity, seconds));
     }
 
-    fn tick(&mut self) -> f32 {
+    pub(crate) fn tick(&mut self) -> f32 {
         if let Some((wait, hz, velocity, seconds)) = self.next {
             if wait == 0 {
                 self.step = hz / self.sample_rate;

@@ -67,7 +67,8 @@
 //! not given is silent, which is said as the piece starts; a recorded
 //! voice that shapes a line is given the same way, and without it the
 //! line sounds as written, which is said too),
-//! `--lofi` for the lofi style, `--piece FILE` to play a
+//! `--style ambient|lofi|folk|pulse` for the generated style (`--lofi` still
+//! selects lofi), `--piece FILE` to play a
 //! written piece (see `pieces/nebula-1.txt`), `--binaural` for headphones, `--volume V`, and
 //! `--seconds S` to stop by itself instead of listening to the keyboard.
 //!
@@ -480,6 +481,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         let value = args.next().unwrap_or_default();
         let ok = match flag.as_str() {
+            "--style" => Style::named(&value).map(|v| config.style = v).is_some(),
             "--seed" => value.parse().map(|v| config.seed = v).is_ok(),
             "--soundfont" => {
                 // A second bank is laid over the first: its instruments
@@ -567,7 +569,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         };
         if !ok {
             eprintln!(
-                "usage: play [--seed N] [--lofi] [--piece FILE] [--soundfont FILE.sf2]... [--piano FILE] [--recording NAME=FILE.wav]... [--playlist FILE] [--binaural | --stereo] [--atmosphere NAME] \
+                "usage: play [--seed N] [--style ambient|lofi|folk|pulse] [--lofi] [--piece FILE] [--soundfont FILE.sf2]... [--piano FILE] [--recording NAME=FILE.wav]... [--playlist FILE] [--binaural | --stereo] [--atmosphere NAME] \
                  [--intensity 0..1] [--density 0..1] [--volume 0..1] [--finish] [--loudness LUFS] [--notes FILE] [--seconds S] \
                  [--from SECTION|TIME] [--near TIME] [--loop SECTION] [--solo NAMES] [--mute NAMES]\n\
                  atmospheres: {}",

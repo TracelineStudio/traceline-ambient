@@ -1,6 +1,6 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
-use traceline_ambient::{AmbientConfig, AmbientEngine, Atmosphere, Heard};
+use traceline_ambient::{AmbientConfig, AmbientEngine, Atmosphere, Heard, Style};
 
 struct Counted;
 
@@ -92,5 +92,58 @@ fn action_adds_a_drum_grid_under_free_ambient_but_tavern_does_not() {
             render(tavern, &[512], place, 4),
             render(tavern, &[19, 256, 511], place, 4)
         );
+    }
+}
+
+#[test]
+fn reading_styles_render_spaced_plucks_and_a_regular_bass_pulse() {
+    // Compare the starts and gaps that the approved Folk and Pulse
+    // choices call for, with the same seed and tavern under both styles.
+    let keys = Heard::only(None, &["keys"]).unwrap();
+    let bass = Heard::only(None, &["bass"]).unwrap();
+    let drums = Heard::only(None, &["drums"]).unwrap();
+    let widths = &[1, 257, 1024, 63];
+    for rate in [44_100, 48_000] {
+        let config = AmbientConfig {
+            seed: 7,
+            atmosphere: Atmosphere::TAVERN,
+            sample_rate: rate,
+            style: Style::Folk,
+            ..AmbientConfig::default()
+        };
+        let pulse = AmbientConfig {
+            style: Style::Pulse,
+            ..config
+        };
+        let rms = |samples: &[f32], start: f64, end: f64| {
+            let start = 2 * (start * f64::from(rate)) as usize;
+            let end = 2 * (end * f64::from(rate)) as usize;
+            let window = &samples[start..end];
+            (window.iter().map(|x| f64::from(*x).powi(2)).sum::<f64>() / window.len() as f64).sqrt()
+        };
+        let folk = render(config, &[512], keys, 6);
+        // Bar two at 72 BPM, with a pluck 1.25 s into the bar.
+        assert!(rms(&folk, 4.60, 4.75) > 2.0 * rms(&folk, 4.35, 4.50));
+        let low = render(pulse, &[512], bass, 6);
+        // At 96 BPM the bass starts again every 0.625 s.
+        for beat in [5.0, 5.625] {
+            assert!(
+                rms(&low, beat + 0.05, beat + 0.15) > 2.0 * rms(&low, beat - 0.15, beat - 0.05)
+            );
+        }
+        assert!(rms(&render(pulse, &[512], drums, 6), 4.0, 6.0) > 0.001);
+        for config in [
+            config,
+            pulse,
+            AmbientConfig {
+                atmosphere: Atmosphere::ACTION,
+                ..config
+            },
+        ] {
+            assert_eq!(
+                render(config, &[512], Heard::ALL, 6),
+                render(config, widths, Heard::ALL, 6)
+            );
+        }
     }
 }
