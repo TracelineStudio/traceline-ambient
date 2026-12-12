@@ -30,11 +30,11 @@ sections, takes or repeats expand it, even below 1 MiB. The error names
 where to simplify it. The player reads the granted file in place and
 keeps the parsed score in memory, not in the bundled list or a library.
 
-The toolbar's Sample credits button shows the sources and licences for
-the built-in sounds. The player does not open external playlists or ZIP
-albums and has no network account or external sound bank. Scores asking
-for sampled instruments use the engine's built-in stand-ins, not the sound
-of the published recordings.
+Open **Settings** from the toolbar, then tap **Sample credits** to see
+the sources and licences for the built-in sounds. The player does not
+open external playlists or ZIP albums and has no network account or
+external sound bank. Scores asking for sampled instruments use the engine's
+built-in stand-ins, not the sound of the published recordings.
 
 ## Build on an Apple silicon Mac
 
