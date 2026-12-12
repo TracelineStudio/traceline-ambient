@@ -1,4 +1,6 @@
-//! JNI control and native stereo rendering for a host-owned audio stream.
+//! JNI control and native stereo rendering for host-owned audio streams.
+
+mod score;
 
 #[path = "../../bridge-common/sound.rs"]
 mod sound;

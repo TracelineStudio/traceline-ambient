@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Traceline Player</string>
+    <string name="attic">Attic</string>
+    <string name="offline_score">Bundled score · Offline</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="stop">Stop</string>
+    <string name="stopped">Stopped</string>
+    <string name="playing">Playing</string>
+    <string name="paused">Paused</string>
+    <string name="playback_error">Audio unavailable. Try Play again.</string>
+    <string name="credits">Sample credits</string>
+    <string name="credits_text">Rhodes samples based on jRhodes3d by Jeffrey Learman, CC BY 4.0. Trimmed, faded and normalized.\nhttps://github.com/sfzinstruments/jlearman.jRhodes3d\n\nDrum samples from Virtuosity Drums by Versilian Studios, CC0.\nhttps://versilian-studios.com/virtuosity-drums/\n\nPiano table measured on the Salamander Grand Piano by Alexander Holm, from the SF2 assembled for FreePats, CC BY 3.0.\n\nFull notices and license information are bundled with the app.</string>
+</resources>
