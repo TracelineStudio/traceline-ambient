@@ -1,4 +1,4 @@
-//! Additive C transport for generated reading music, separate from scores.
+//! Shared C transport for generated reading music, compiled into both bridges.
 
 use std::{
     cell::UnsafeCell,
@@ -11,12 +11,12 @@ use traceline_ambient::{
     SoundEvent, SoundState, Style, Transition,
 };
 
-const OK: i32 = 0;
-const INVALID: i32 = -1;
-const BUSY: i32 = 1;
-const FULL: i32 = 2;
-const LATE: i32 = 3;
-const OUT_OF_ORDER: i32 = 4;
+pub(crate) const OK: i32 = 0;
+pub(crate) const INVALID: i32 = -1;
+pub(crate) const BUSY: i32 = 1;
+pub(crate) const FULL: i32 = 2;
+pub(crate) const LATE: i32 = 3;
+pub(crate) const OUT_OF_ORDER: i32 = 4;
 
 pub struct TASound {
     control: UnsafeCell<SoundControl>,
@@ -25,11 +25,11 @@ pub struct TASound {
 
 #[repr(C)]
 pub struct TASoundState {
-    scene: *const c_char,
-    style: *const c_char,
-    intensity: i32,
-    seed: u64,
-    silence: u32,
+    pub(crate) scene: *const c_char,
+    pub(crate) style: *const c_char,
+    pub(crate) intensity: i32,
+    pub(crate) seed: u64,
+    pub(crate) silence: u32,
 }
 
 unsafe fn name<'a>(raw: *const c_char) -> Option<&'a str> {
@@ -206,9 +206,9 @@ pub unsafe extern "C" fn ta_sound_trigger(
 
 /// # Safety
 /// `handle` must be null or live and used by one render caller at a time.
-/// `stereo`, if non-null and aligned, must point to an exclusively writable
-/// region of at least `capacity_frames` stereo pairs that does not alias
-/// the handle.
+/// `stereo`, if its metadata passes validation, must point to an exclusively
+/// writable region of at least `capacity_frames` stereo pairs that does
+/// not alias the handle.
 #[no_mangle]
 pub unsafe extern "C" fn ta_sound_render(
     handle: *mut TASound,
@@ -246,9 +246,32 @@ pub unsafe extern "C" fn ta_sound_destroy(handle: *mut TASound) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_heap;
 
     #[test]
-    fn c_transport_has_the_same_pcm_as_direct_rust() {
+    fn c_render_rejects_misaligned_storage_before_borrowing_it() {
+        let state = TASoundState {
+            scene: c"scifi".as_ptr(),
+            style: c"ambient".as_ptr(),
+            intensity: 3,
+            seed: 0x97e12fc417cf2010,
+            silence: 0,
+        };
+        let mut storage = [0x5ca1_ab1e_u32; 3];
+        let stereo = storage.as_mut_ptr().cast::<u8>().wrapping_add(1).cast();
+        unsafe {
+            let handle = ta_sound_create(48_000, &state);
+            assert!(!handle.is_null());
+            assert_eq!(ta_sound_render(handle, stereo, 1, 1), INVALID);
+            assert_eq!(ta_sound_next_frame(handle), 0);
+            ta_sound_destroy(handle);
+        }
+        assert_eq!(storage, [0x5ca1_ab1e; 3]);
+        println!("C render: misaligned storage rejected without writing or advancing");
+    }
+
+    #[test]
+    fn c_transport_matches_rust_without_callback_heap_activity() {
         let rate = 44_100;
         let initial = TASoundState {
             scene: c"scifi".as_ptr(),
@@ -285,6 +308,7 @@ mod tests {
         let mut rust = [0.0; 8192];
         render.render(&mut rust);
         let mut c = [0.0; 8192];
+        let mut heap = [0; 3];
         unsafe {
             let handle = ta_sound_create(rate, &initial);
             assert!(!handle.is_null());
@@ -298,11 +322,17 @@ mod tests {
             );
             for block in c.chunks_mut(254) {
                 let size = block.len() as u32 / 2;
-                assert_eq!(ta_sound_render(handle, block.as_mut_ptr(), size, size), OK);
+                let (status, counts) =
+                    test_heap::measure(|| ta_sound_render(handle, block.as_mut_ptr(), size, size));
+                assert_eq!(status, OK);
+                for (total, count) in heap.iter_mut().zip(counts) {
+                    *total += count;
+                }
             }
             ta_sound_destroy(handle);
         }
         assert!(rust.iter().zip(c).all(|(a, b)| a.to_bits() == b.to_bits()));
-        println!("C = Rust: 4096 stereo frames at 44.1 kHz");
+        assert_eq!(heap, [0; 3]);
+        println!("C = Rust: 4096 stereo frames at 44.1 kHz, alloc/realloc/free {heap:?}");
     }
 }

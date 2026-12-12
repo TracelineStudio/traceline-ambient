@@ -17,6 +17,8 @@ English version: [`notation.md`](notation.md).
 Le [moteur de lecture](reading.md) reçoit la scène, le style, l’intensité,
 la graine, le silence et les événements hors de la notation. Ces commandes
 n’ajoutent aucun mot-clé et ne changent pas la lecture des partitions.
+Le [pont Android](../../android-bridge/README.md) accepte ces mêmes
+commandes.
 
 - [Jouer un morceau](#jouer-un-morceau)
 - [Un premier morceau](#un-premier-morceau)

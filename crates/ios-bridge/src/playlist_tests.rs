@@ -1,37 +1,9 @@
 use super::*;
 use std::{
-    alloc::{GlobalAlloc, Layout, System},
-    cell::Cell,
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
 use traceline_ambient::PlaylistRun;
-
-struct Tracked;
-thread_local! { static MOVES: Cell<Option<usize>> = const { Cell::new(None) }; }
-
-fn count_memory_work() {
-    let _ = MOVES.try_with(|moves| {
-        if let Some(count) = moves.get() {
-            moves.set(Some(count + 1));
-        }
-    });
-}
-
-unsafe impl GlobalAlloc for Tracked {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        count_memory_work();
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
-        count_memory_work();
-        unsafe { System.dealloc(ptr, layout) }
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: Tracked = Tracked;
 
 const SEED: u64 = 1;
 const BLOCKS: [usize; 6] = [256, 511, 127, 1024, 4096, 73];
@@ -204,23 +176,23 @@ fn authored_works_match_offline_pcm_and_finish_at_the_authored_frame() {
             } else {
                 block
             };
-            MOVES.set(Some(0));
-            let start = Instant::now();
-            let rendered = unsafe {
-                ta_player_render(
-                    player.0,
-                    left.as_mut_ptr(),
-                    right.as_mut_ptr(),
-                    count as u32,
-                    4096,
-                )
-            };
-            let elapsed = start.elapsed();
-            let moves = MOVES.replace(None).unwrap();
+            let ((rendered, elapsed), moves) = test_heap::measure(|| {
+                let start = Instant::now();
+                let rendered = unsafe {
+                    ta_player_render(
+                        player.0,
+                        left.as_mut_ptr(),
+                        right.as_mut_ptr(),
+                        count as u32,
+                        4096,
+                    )
+                };
+                (rendered, start.elapsed())
+            });
             assert!(rendered);
             assert_eq!(
-                moves, 0,
-                "{name}, callback at {position} allocated or freed"
+                moves, [0; 3],
+                "{name}, callback at {position} touched the heap"
             );
             if in_overlap && count == 256 {
                 overlap_blocks += 1;

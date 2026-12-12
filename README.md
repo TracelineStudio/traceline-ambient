@@ -214,6 +214,8 @@ with a real-time renderer. The [reading transport guide][reading] lists
 exact scene, style and event names and shows how to schedule transitions
 and silence. It generates music without touching a score. On iOS, the
 [additive C bridge](crates/ios-bridge/README.md) provides the same transport.
+The [Android bridge](crates/android-bridge/README.md) uses JNI for control
+and native Float32 stereo rendering for an app-owned stream.
 
 [reading]: crates/ambient/docs/reading.md
 

@@ -5118,6 +5118,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "traceline-ambient-android"
+version = "0.1.0"
+dependencies = [
+ "jni",
+ "traceline-ambient",
+]
+
+[[package]]
 name = "traceline-ambient-ios"
 version = "0.1.0"
 dependencies = [

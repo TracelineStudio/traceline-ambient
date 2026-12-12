@@ -40,8 +40,10 @@ Last gone through on 2026-11-28, against the commits of that day.
   the [sketches](../pieces/sketches/reading-palette.md) are not yet choices
   by ear.
 - **The reading transport** schedules generated music and cues by output
-  frame, with an additive C bridge for iOS. The [cue sketches] offer
-  matched takes; no new sound or transition has been judged by ear.
+  frame, with an additive C bridge for iOS and JNI control for Android.
+  Android renders through the same C entry point without the JVM in the
+  callback. The [cue sketches] offer matched takes; the bridge does not
+  establish how the transitions sound or meet deadlines on a phone.
 - **About two hundred tests**, run by hand: see the last entry.
 
 [cue sketches]: ../pieces/sketches/reading-cues.md

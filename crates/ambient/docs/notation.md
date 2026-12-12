@@ -14,7 +14,10 @@ Version française : [`notation.fr.md`](notation.fr.md).
 
 The [reading transport](reading.md) takes scene, style, intensity, seed,
 silence and cue commands outside the format. They add no notation keywords
-and do not alter how existing pieces are played.
+and do not alter how existing pieces are played. The [Android bridge][android]
+accepts those same reading commands.
+
+[android]: ../../android-bridge/README.md
 
 - [Playing a piece](#playing-a-piece)
 - [A first piece](#a-first-piece)
