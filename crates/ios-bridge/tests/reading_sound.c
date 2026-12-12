@@ -108,7 +108,6 @@ int main(int argc, char **argv) {
     assert(a && b);
     assert(ta_sound_apply_state(a, &two, "cut", 0, NULL) == TA_SOUND_INVALID);
     assert(ta_sound_trigger(a, "unknown", 0, NULL) == TA_SOUND_INVALID);
-    _Alignas(float) unsigned char storage[8];
     float valid[4] = {23, 24, 25, 26};
     int invalid_capacity = ta_sound_render(a, valid, 2, 1);
     bool unchanged = valid[0] == 23 && valid[1] == 24 && valid[2] == 25 && valid[3] == 26;
@@ -116,7 +115,6 @@ int main(int argc, char **argv) {
         fprintf(stderr, "Capacity check: status %d, sentinels %s\n", invalid_capacity, unchanged ? "unchanged" : "written");
         return EXIT_FAILURE;
     }
-    assert(ta_sound_render(a, (float *)(storage + 1), 0, 0) == TA_SOUND_INVALID);
     assert(ta_sound_render(a, NULL, 0, 0) == TA_SOUND_INVALID);
     assert(ta_sound_render(NULL, valid, 1, 1) == TA_SOUND_INVALID && valid[0] == 23);
     assert(ta_sound_next_frame(a) == 0);

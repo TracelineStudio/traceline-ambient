@@ -42,6 +42,12 @@ xcrun --sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator \
 xcrun simctl spawn "$SIMULATOR_UDID" "$PWD/target/reading-c-sim" --budget
 ```
 
+The Rust bridge suite calls the `ta_sound_render` C export with a
+misaligned raw pointer and checks that it rejects the buffer without
+writing samples or advancing the frame counter. The native C probe uses
+only aligned or null buffer pointers: C does not define conversion to a
+misaligned `float *`.
+
 Use a booted simulator you can use for tests. This native executable does
 not require an app install, signing identity or provisioning profile.
 The budget probe times the bridge callback in an alternating ambient and
