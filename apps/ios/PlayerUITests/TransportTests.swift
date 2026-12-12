@@ -101,8 +101,24 @@ final class TransportTests: XCTestCase {
         _ = try requireSignal(after: atticStopped.audible)
         app.buttons["stop"].tap()
         assertScreen(score: "Attic", state: "Stopped", seconds: 0)
+        app.terminate()
+    }
 
+    func testSampleCreditsOpenFromSettings() {
+        // Sample credits belong under Settings, not on the player toolbar.
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launch()
+        let playerBar = app.navigationBars["Traceline Ambient"]
+        let settingsBar = app.navigationBars["Settings"]
+        let creditsBar = app.navigationBars["Sample credits"]
+        XCTAssertFalse(app.buttons["credits"].exists)
+        keep("Player with Settings button")
+        playerBar.buttons["settings"].tap()
+        XCTAssertTrue(settingsBar.exists)
+        keep("Sample credits in Settings")
         app.buttons["credits"].tap()
+        XCTAssertTrue(creditsBar.exists)
         let credits = app.staticTexts["sample-attributions"]
         waitUntil("Sample credits include the built-in sound sources") {
             credits.exists && ["Jeffrey Learman", "Versilian Studios", "Alexander Holm"].allSatisfy {
@@ -110,7 +126,11 @@ final class TransportTests: XCTestCase {
             }
         }
         keep("Built-in sample credits")
-        app.terminate()
+        creditsBar.buttons.firstMatch.tap()
+        XCTAssertTrue(settingsBar.exists)
+        XCTAssertTrue(app.buttons["credits"].isHittable)
+        settingsBar.buttons.firstMatch.tap()
+        XCTAssertTrue(playerBar.buttons["settings"].isHittable)
     }
 
     func testSoloMultipartScoreReadsBundledSharedNotation() throws {

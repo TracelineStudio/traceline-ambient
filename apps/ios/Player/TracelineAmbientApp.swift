@@ -14,7 +14,6 @@ struct TracelineAmbientApp: App {
 
 struct PlayerView: View {
     @ObservedObject var player: PlayerModel
-    @State private var showsCredits = false
     @State private var path: [String] = []
     @State private var showsDocumentPicker = false
 
@@ -32,10 +31,13 @@ struct PlayerView: View {
                 Button("Open…") { showsDocumentPicker = true }
                     .disabled(player.openingDocument)
                     .accessibilityIdentifier("open-score")
-                Button("Sample credits", systemImage: "info.circle") { showsCredits = true }
-                    .accessibilityIdentifier("credits")
+                NavigationLink {
+                    SettingsView()
+                } label: {
+                    Label("Settings", systemImage: "gearshape")
+                }
+                .accessibilityIdentifier("settings")
             }
-            .sheet(isPresented: $showsCredits) { CreditsView() }
             .navigationDestination(for: String.self) { id in
                 if let work = player.library.work(id: id) {
                     page { details(work) }
@@ -212,25 +214,31 @@ struct PlayerView: View {
     }
 }
 
+private struct SettingsView: View {
+    var body: some View {
+        List {
+            NavigationLink("Sample credits") { CreditsView() }
+                .accessibilityIdentifier("credits")
+        }
+        .navigationTitle("Settings")
+    }
+}
+
 private struct CreditsView: View {
-    @Environment(\.dismiss) private var dismiss
     @State private var credits = "Credits are unavailable."
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                Text(credits)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: 560, alignment: .leading)
-                    .padding(20)
-                    .accessibilityIdentifier("sample-attributions")
-            }
-            .navigationTitle("Sample credits")
-            .toolbar { Button("Done") { dismiss() } }
-            .task {
-                if let url = Bundle.main.url(forResource: "SampleCredits", withExtension: "txt"),
-                   let text = try? String(contentsOf: url, encoding: .utf8) { credits = text }
-            }
+        ScrollView {
+            Text(credits)
+                .textSelection(.enabled)
+                .frame(maxWidth: 560, alignment: .leading)
+                .padding(20)
+                .accessibilityIdentifier("sample-attributions")
+        }
+        .navigationTitle("Sample credits")
+        .task {
+            if let url = Bundle.main.url(forResource: "SampleCredits", withExtension: "txt"),
+               let text = try? String(contentsOf: url, encoding: .utf8) { credits = text }
         }
     }
 }
