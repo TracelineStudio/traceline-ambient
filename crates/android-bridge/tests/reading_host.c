@@ -148,7 +148,7 @@ static void check_transition(TASound *candidate, enum Mode mode, uint32_t reques
     // The incoming witness also had a preparation fade. Its boundary
     // must not set the limit for the boundary being tested.
     float end_ref = fmaxf(max_step(before, end - window, end + window),
-                          max_step(after, duration + 1, duration + window));
+                          max_step(after, duration + 2, duration + window));
     float opening = max_step(got, start - window, start + window);
     float closing = max_step(got, end - window, end + window);
     float abrupt_start = stereo_step(before + 2 * (start - 1), after);
