@@ -246,9 +246,64 @@ pub unsafe extern "C" fn ta_sound_destroy(handle: *mut TASound) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::cell::Cell;
+
+    struct Counted;
+    thread_local! { static COUNTS: Cell<Option<[u64; 3]>> = const { Cell::new(None) }; }
+    #[global_allocator]
+    static ALLOCATOR: Counted = Counted;
+
+    fn charge(index: usize) {
+        let _ = COUNTS.try_with(|counts| {
+            if let Some(mut pending) = counts.get() {
+                pending[index] += 1;
+                counts.set(Some(pending));
+            }
+        });
+    }
+
+    unsafe impl GlobalAlloc for Counted {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            charge(0);
+            System.alloc(layout)
+        }
+
+        unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+            charge(1);
+            System.realloc(ptr, layout, size)
+        }
+
+        unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+            charge(2);
+            System.dealloc(ptr, layout)
+        }
+    }
 
     #[test]
-    fn c_transport_has_the_same_pcm_as_direct_rust() {
+    fn c_render_rejects_misaligned_storage_before_borrowing_it() {
+        let state = TASoundState {
+            scene: c"scifi".as_ptr(),
+            style: c"ambient".as_ptr(),
+            intensity: 3,
+            seed: 0x97e12fc417cf2010,
+            silence: 0,
+        };
+        let mut storage = [0x5ca1_ab1e_u32; 3];
+        let stereo = storage.as_mut_ptr().cast::<u8>().wrapping_add(1).cast();
+        unsafe {
+            let handle = ta_sound_create(48_000, &state);
+            assert!(!handle.is_null());
+            assert_eq!(ta_sound_render(handle, stereo, 1, 1), INVALID);
+            assert_eq!(ta_sound_next_frame(handle), 0);
+            ta_sound_destroy(handle);
+        }
+        assert_eq!(storage, [0x5ca1_ab1e; 3]);
+        println!("C render: misaligned storage rejected without writing or advancing");
+    }
+
+    #[test]
+    fn c_transport_matches_rust_without_callback_heap_activity() {
         let rate = 44_100;
         let initial = TASoundState {
             scene: c"scifi".as_ptr(),
@@ -285,6 +340,7 @@ mod tests {
         let mut rust = [0.0; 8192];
         render.render(&mut rust);
         let mut c = [0.0; 8192];
+        let mut heap = [0; 3];
         unsafe {
             let handle = ta_sound_create(rate, &initial);
             assert!(!handle.is_null());
@@ -298,11 +354,18 @@ mod tests {
             );
             for block in c.chunks_mut(254) {
                 let size = block.len() as u32 / 2;
-                assert_eq!(ta_sound_render(handle, block.as_mut_ptr(), size, size), OK);
+                COUNTS.set(Some([0; 3]));
+                let status = ta_sound_render(handle, block.as_mut_ptr(), size, size);
+                let counts = COUNTS.replace(None).unwrap();
+                assert_eq!(status, OK);
+                for (total, count) in heap.iter_mut().zip(counts) {
+                    *total += count;
+                }
             }
             ta_sound_destroy(handle);
         }
         assert!(rust.iter().zip(c).all(|(a, b)| a.to_bits() == b.to_bits()));
-        println!("C = Rust: 4096 stereo frames at 44.1 kHz");
+        assert_eq!(heap, [0; 3]);
+        println!("C = Rust: 4096 stereo frames at 44.1 kHz, alloc/realloc/free {heap:?}");
     }
 }

@@ -143,8 +143,12 @@ JAVA_HOME=/path/to/jdk crates/android-bridge/tests/host.sh
 
 The desktop JVM probe calls JNI and renders through the loaded library's
 native symbol. It checks the PCM of a session scheduled from Java against
-a C-scheduled one. The Rust test checks C against direct Rust. Neither
-implies bit-identical PCM across CPUs or Android ABIs.
+a C-scheduled one, including real musical changes with all three fades.
+It compares jumps at both fade boundaries against uninterrupted signals
+and verifies that an abrupt splice exceeds the opening limit. The Rust
+tests compare C against direct Rust, count heap operations around the C
+export and check rejection of a misaligned pointer. None of these checks
+imply bit-identical PCM across CPUs or Android ABIs.
 
 With a disposable Android runtime, build and run the same C probe as a
 standalone native process. Set `NDK_BIN` to the NDK LLVM prebuilt `bin`

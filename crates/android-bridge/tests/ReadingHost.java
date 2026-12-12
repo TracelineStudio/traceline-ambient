@@ -8,6 +8,24 @@ public final class ReadingHost {
     static { System.loadLibrary("reading_host"); }
 
     private static native void checkRender(long session);
+    private static native void checkTransition(long session, int mode, int frame);
+
+    private static void musicalTransitions() {
+        String[] transitions = {"immediate", "phrase", "lente"};
+        long initial = seedFromUtf8("4f2a91".getBytes(StandardCharsets.UTF_8));
+        long incoming = seedFromUtf8("Le quai de nuit".getBytes(StandardCharsets.UTF_8));
+        int frame = 244157;
+        for (int i = 0; i < transitions.length; i++) {
+            long session = create(48000, "scifi", "ambient", 3, initial, false);
+            if (session == 0) throw new AssertionError("Valid session did not open");
+            try {
+                equal(applyState(session, "scifi", "lofi", 3, incoming, false, transitions[i], frame), frame);
+                checkTransition(session, i, frame);
+            } finally {
+                destroy(session);
+            }
+        }
+    }
 
     private static void equal(long actual, long expected) {
         if (actual != expected) throw new AssertionError(actual + " != " + expected);
@@ -63,6 +81,7 @@ public final class ReadingHost {
             destroy(session);
         }
         destroy(0);
+        musicalTransitions();
         System.out.println("JNI: exact UTF-8 hash, intensity, accepted frames, errors and lifetime calls");
     }
 }
