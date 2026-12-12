@@ -2,6 +2,9 @@
 
 #[path = "../../bridge-common/sound.rs"]
 mod sound;
+#[cfg(test)]
+#[path = "../../bridge-common/test_heap.rs"]
+mod test_heap;
 pub use sound::*;
 
 use jni::{
