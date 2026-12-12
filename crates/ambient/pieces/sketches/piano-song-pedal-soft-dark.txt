@@ -1,0 +1,59 @@
+# Lighter touch with EQ, from piano-song-pedal.txt.
+# Both hands strike more softly, with a cut around 1.4 kHz.
+# See piano-song-pedal-listening.md for playback and comparison.
+
+format 1
+title Piano sketch: the song, with a pedal — lighter touch with EQ
+tempo 66
+# A piano alone is soft, and hides nothing: turned up, and no air under it.
+level 4
+air 0
+# A hand, which never strikes twice alike nor quite on the step.
+uneven 0.1
+loose 0.04
+
+[sound lead]
+instrument piano
+strike 0.55
+level 2
+eq 1400
+eq_gain -6
+reverb 0.5
+vibrato 0
+
+[sound bass]
+instrument piano
+length 1
+strike 0.40
+level 1.87
+eq 1400
+eq_gain -6
+reverb 0.5
+
+# Thirteen bars: a phrase of four that stops on the fifth degree, the
+# same again going up to its highest note and coming home, four bars to
+# take leave, and a bar for the last chord to ring.
+[song]
+bars 13
+# The right hand. Under the held note of the fourth bar its second voice
+# is a note played while the pedal holds the first.
+lead: b4:6 a4:2 g4:4 d5:4 | e5:8 d5:4 b4:4 | c5:6 b4:2 a4:4 e5:4 | d5:4 a4:8 -:4 |
+lead: b4:6 a4:2 g4:4 d5:4 | [b4 g5]:8 [a4 f#5]:4 [g4 e5]:4 | e5:4 c5:4 b4:4 a4:4 | g4:16 |
+lead: a4:4 c5:4 e5:8 | d5:4 c5:4 a4:4 f#4:4 | g4:8 b4:4 d5:4 | -:8 g5:8? | -:16 |
+
+# The left hand: the bass note of the bar, then its chord broken upwards
+# and back. The two chords that end a phrase are spread from the bottom.
+bass: g2:2 d3:2 g3:2 b3:2 d4:2 b3:2 g3:2 d3:2 | e2:2 b2:2 e3:2 g3:2 b3:2 g3:2 e3:2 b2:2 |
+bass: c3:2 e3:2 g3:2 c4:2 e4:2 c4:2 g3:2 e3:2 | d3:2 f#3:2 a3:2 d4:2 f#4:2 d4:2 a3:2 f#3:2 |
+bass: b2:2 d3:2 g3:2 b3:2 d4:2 b3:2 g3:2 d3:2 | e2:2 b2:2 e3:2 g3:2 b3:2 g3:2 e3:2 b2:2 |
+bass: c3:2 e3:2 g3:2 c4:2 d3:2 f#3:2 a3:2 d4:2 | g2:2 d3:2 g3:2 b3:10 |
+bass: a2:2 e3:2 g3:2 c4:2 e4:2 c4:2 g3:2 e3:2 | d3:2 f#3:2 a3:2 c4:2 d4:2 c4:2 a3:2 f#3:2 |
+bass: g2:2 d3:2 g3:2 b3:2 d4:2 b3:2 g3:2 d3:2 | g1:2 d3:2 b3:2 d4:10 | -:16 |
+
+# The pedal: changed on every bar, and twice in the bar whose harmony
+# moves. It comes up for the last beat of the fourth bar, where the phrase
+# breathes, and comes up after the bar of the last chord, which the last
+# bar leaves to die away.
+pedal: ped:16 | ped:16 | ped:16 | ped:12 -:4 |
+pedal: ped:16 | ped:16 | ped:8 ped:8 | ped:16 |
+pedal: ped:16 | ped:16 | ped:16 | ped:16 | -:16 |
