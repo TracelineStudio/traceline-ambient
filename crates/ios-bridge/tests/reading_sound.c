@@ -47,7 +47,7 @@ static void compatibility(void) {
     ta_score_destroy(parsed);
     assert(old && ta_player_is_quiet(old));
     ta_player_set_running(old, true);
-    float left[BLOCK], right[BLOCK];
+    float left[BLOCK] = {0}, right[BLOCK] = {0};
     for (int i = 0; i < 32; i++) assert(ta_player_render(old, left, right, BLOCK, BLOCK));
     assert(ta_player_frames(old) == 32 * BLOCK && !ta_player_is_quiet(old));
     ta_player_set_running(old, false);
@@ -109,8 +109,13 @@ int main(int argc, char **argv) {
     assert(ta_sound_apply_state(a, &two, "cut", 0, NULL) == TA_SOUND_INVALID);
     assert(ta_sound_trigger(a, "unknown", 0, NULL) == TA_SOUND_INVALID);
     _Alignas(float) unsigned char storage[8];
-    float valid[2] = {23, 24};
-    assert(ta_sound_render(a, valid, 2, 1) == TA_SOUND_INVALID && valid[0] == 23 && valid[1] == 24);
+    float valid[4] = {23, 24, 25, 26};
+    int invalid_capacity = ta_sound_render(a, valid, 2, 1);
+    bool unchanged = valid[0] == 23 && valid[1] == 24 && valid[2] == 25 && valid[3] == 26;
+    if (invalid_capacity != TA_SOUND_INVALID || !unchanged) {
+        fprintf(stderr, "Capacity check: status %d, sentinels %s\n", invalid_capacity, unchanged ? "unchanged" : "written");
+        return EXIT_FAILURE;
+    }
     assert(ta_sound_render(a, (float *)(storage + 1), 0, 0) == TA_SOUND_INVALID);
     assert(ta_sound_render(a, NULL, 0, 0) == TA_SOUND_INVALID);
     assert(ta_sound_render(NULL, valid, 1, 1) == TA_SOUND_INVALID && valid[0] == 23);

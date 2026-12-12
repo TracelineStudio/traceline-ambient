@@ -57,10 +57,13 @@ A gain ramp can react faster, but cannot change notes already chosen.
   This is a mix duration, not a limit on preparation or device latency.
 
 A new style or seed prepares a fresh deck on the producer, never in the
-callback. At most two decks render at a time. Scene and intensity changes
-do not replace the deck or restart a loop. A repeated target does not
-restart anything. For a scene change, the shade and place level glide;
-held notes are not rewritten. Existing scores may keep using
+callback. At most two decks render at a time. A replacement opens under
+the transport fade alone; the initial deck still has its usual opening.
+Scene and intensity changes do not replace a playing deck or restart a
+loop. A deck that has not started is prepared from the latest complete
+target. A repeated target does not restart anything. For a scene change,
+the shade glides and the two place signals crossfade; held notes are not
+rewritten. Existing scores may keep using
 `AmbientEngine::with_piece` and the separate `ta_player_*` ABI.
 
 `silence` uses a separate 30 ms gain ramp whose reversal starts at its
@@ -73,10 +76,12 @@ target, that overlap resumes unchanged. Output frames keep counting.
 ## Scheduling and overload
 
 Frame 0 is the first output sample pair. The timestamped calls do not
-round to a buffer boundary. Timestamp order is nondecreasing within the
-state stream and within the cue stream, independently. Same-frame states
-stay in submission order and are read before cues. `apply_state` and
-`trigger` address the first unclaimed frame at publication; the returned
+round to a buffer boundary. Queued timestamps must be nondecreasing in
+the state stream and the cue stream, independently. An identical state
+request succeeds without queuing a command or reserving its frame.
+Same-frame states stay in submission order and are read before cues.
+`apply_state` and `trigger` address the first unclaimed frame at
+publication; the returned
 frame is the command time, not necessarily the start of its audible fade.
 Save accepted frame numbers for reproducible playback. Give a timestamped
 state enough preparation lead, and retry with a new frame if it is late.
@@ -90,8 +95,10 @@ state enough preparation lead, and retry with a new frame if it is late.
 
 A silence-only request uses its own lane, including while a fade is busy.
 To mute without waiting for a busy musical transition, submit the last
-accepted musical fields with only `silence` changed. A combined change
-is accepted or rejected as one command. Cues take the scene at their
+accepted musical fields with only `silence` changed. If that target is
+queued for a future frame, queue the silence at or after that frame; an
+immediate request before it returns `OutOfOrder`. A combined change is
+accepted or rejected as one command. Cues take the scene at their
 start, including the incoming scene from the start of a fade. `trigger`
 never waits for an available voice: four may sound together, and further
 cues are suppressed without cutting those already playing. Cues while

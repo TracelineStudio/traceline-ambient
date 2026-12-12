@@ -55,7 +55,7 @@ fn main() -> io::Result<()> {
         audio.render(&mut samples[..count * 2]);
         for (sample, bytes) in samples
             .iter()
-            .zip(bytes.chunks_exact_mut(4))
+            .zip(bytes.as_chunks_mut::<4>().0)
             .take(count * 2)
         {
             bytes.copy_from_slice(&sample.to_le_bytes());

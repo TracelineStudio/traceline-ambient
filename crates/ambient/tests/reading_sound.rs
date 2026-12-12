@@ -164,7 +164,7 @@ fn reading_timeline_is_bit_exact_without_callback_heap_activity() {
         assert_eq!(heap, [0; 3]);
         assert_eq!(heap_mixed, [0; 3]);
         assert_eq!((missed, missed_mixed), (1, 1));
-        assert!(mixed.chunks_exact(2).any(|s| s[0] != s[1]));
+        assert!(mixed.as_chunks::<2>().0.iter().any(|s| s[0] != s[1]));
         assert!(mixed
             .iter()
             .all(|sample| sample.is_finite() && sample.abs() <= 1.0));
@@ -178,10 +178,18 @@ fn render(engine: &mut SoundEngine, frames: usize) -> Vec<f32> {
     out
 }
 
+fn replacement_witness(rate: u32, target: SoundState, frames: usize) -> Vec<f32> {
+    let (mut control, mut audio) = session(rate);
+    control
+        .apply_state_at(0, &target, Transition::Immediate)
+        .unwrap();
+    render(&mut audio, frames)
+}
+
 #[test]
 fn immediate_continuity_rejects_an_abrupt_cut_in_the_same_music() {
     let r = 48_000;
-    let switch = 52_157;
+    let switch = 4 * r as usize + 52_157;
     let fade = 2_400;
     let tail = 1_024;
     let (mut c, mut live) = session(r);
@@ -191,12 +199,11 @@ fn immediate_continuity_rejects_an_abrupt_cut_in_the_same_music() {
         seed: seed_from_text("Le quai de nuit"),
         ..state()
     };
-    let (_, mut incoming) = SoundEngine::prepare(r, next).unwrap();
     c.apply_state_at(switch as u64, &next, Transition::Immediate)
         .unwrap();
     let actual = render(&mut live, switch + fade + tail);
     let before = render(&mut old, switch + fade + tail);
-    let after = render(&mut incoming, fade + tail);
+    let after = replacement_witness(r, next, fade + tail);
     assert!(bits(
         &actual[..2 * (switch + 1)],
         &before[..2 * (switch + 1)]
@@ -209,15 +216,19 @@ fn immediate_continuity_rejects_an_abrupt_cut_in_the_same_music() {
     };
     let worst =
         |pcm: &[f32], lo: usize, hi: usize| (lo..hi).map(|at| jump(pcm, at)).fold(0.0, f32::max);
-    let reference =
-        worst(&before, switch - 64, switch + fade + 64).max(worst(&after, 1, fade + 64));
-    let limit = reference * 1.15 + 0.0001;
     let mut cut = before[..switch * 2].to_vec();
     cut.extend_from_slice(&after);
-    let smooth = worst(&actual, switch - 64, switch + fade + 64);
-    let broken = worst(&cut, switch - 64, switch + fade + 64);
-    println!("50 ms: witness max {reference:.6}, actual {smooth:.6}, injected cut {broken:.6}, limit {limit:.6}");
-    assert!(smooth <= limit && broken > limit);
+    let opening_reference = worst(&before, switch - 64, switch + 64).max(worst(&after, 1, 64));
+    let opening = worst(&actual, switch - 64, switch + 64);
+    let broken = worst(&cut, switch - 64, switch + 64);
+    let opening_limit = opening_reference * 1.15 + 0.0001;
+    let end = switch + fade;
+    let ending_reference =
+        worst(&before, end - 64, end + 64).max(worst(&after, fade - 64, fade + 64));
+    let ending = worst(&actual, end - 64, end + 64);
+    println!("50 ms: opening {opening:.6}, injected cut {broken:.6}, limit {opening_limit:.6}; ending {ending:.6}, witness {ending_reference:.6}");
+    assert!(opening <= opening_limit && broken > opening_limit);
+    assert!(ending <= ending_reference * 1.15 + 0.0001);
 }
 
 #[test]
@@ -344,7 +355,6 @@ fn ambient_phrase_and_four_bar_fades_end_at_the_declared_frames() {
     ] {
         let (mut c, mut live) = session(r as u32);
         let (_, mut old) = session(r as u32);
-        let (_, mut new) = SoundEngine::prepare(r as u32, next).unwrap();
         assert_eq!(
             c.apply_state_at(change as u64, &next, transition),
             Ok(change as u64)
@@ -353,7 +363,7 @@ fn ambient_phrase_and_four_bar_fades_end_at_the_declared_frames() {
         let keep = 513;
         let actual = render(&mut live, end + keep);
         let outgoing = render(&mut old, end + keep);
-        let incoming = render(&mut new, duration + keep);
+        let incoming = replacement_witness(r as u32, next, duration + keep);
         assert!(bits(
             &actual[..2 * (start + 1)],
             &outgoing[..2 * (start + 1)]
@@ -387,13 +397,16 @@ fn latest_muted_state_takes_over_only_when_resuming() {
     };
     let discarded = SoundState {
         silence: true,
-        style: Style::Lofi,
+        style: Style::Folk,
+        scene: Scene::Action,
+        seed: seed_from_text("suite"),
         ..next
     };
     let newest = SoundState {
         silence: true,
         style: Style::Folk,
         scene: Scene::Foret,
+        intensity: Intensity::new(5).unwrap(),
         seed: seed_from_text("suite"),
         ..next
     };
@@ -413,15 +426,14 @@ fn latest_muted_state_takes_over_only_when_resuming() {
     )
     .unwrap();
     let pcm = render(&mut audio, 4096);
-    let (_, mut reference) = SoundEngine::prepare(
+    let expected = replacement_witness(
         r,
         SoundState {
             silence: false,
             ..newest
         },
-    )
-    .unwrap();
-    let expected = render(&mut reference, 4096);
+        4096,
+    );
     assert!(bits(&pcm[4800..], &expected[4800..]));
     println!("frozen overlap superseded at zero gain; latest target exact after 50 ms");
 }
@@ -439,14 +451,15 @@ fn lofi_waits_for_a_band_phrase_and_uses_a_250_ms_mix() {
     };
     let (mut c, mut live) = SoundEngine::prepare(r as u32, lofi).unwrap();
     let (_, mut old) = SoundEngine::prepare(r as u32, lofi).unwrap();
-    let (_, mut new) = SoundEngine::prepare(r as u32, next).unwrap();
     c.apply_state_at(13, &next, Transition::Phrase).unwrap();
     let limit = 72 * r;
     let actual = render(&mut live, limit);
     let witness = render(&mut old, limit);
     let first_different = actual
-        .chunks_exact(2)
-        .zip(witness.chunks_exact(2))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .zip(witness.as_chunks::<2>().0)
         .position(|(a, b)| !bits(a, b))
         .unwrap();
     let start = first_different - 1;
@@ -458,7 +471,7 @@ fn lofi_waits_for_a_band_phrase_and_uses_a_250_ms_mix() {
     });
     assert!(fits_band, "unexpected phrase at frame {start}");
     let duration = r / 4;
-    let incoming = render(&mut new, duration + 256);
+    let incoming = replacement_witness(r as u32, next, duration + 256);
     assert!(bits(
         &actual[2 * (start + duration)..2 * (start + duration + 256)],
         &incoming[2 * duration..]
@@ -508,4 +521,118 @@ fn all_eight_cues_start_at_zero_and_return_to_the_same_music() {
         ));
         println!("{event:?}: maximum cue-only step {extra:.6}; zero at onset and back to the same PCM within 1 s");
     }
+}
+
+#[test]
+fn a_prepared_replacement_uses_only_the_transport_fade() {
+    let r = 48_000u32;
+    let n = 2_400;
+    let at = 5 * r as usize;
+    let target = SoundState {
+        style: Style::Pulse,
+        scene: Scene::Action,
+        ..state()
+    };
+    let (mut control, mut audio) = session(r);
+    let (_, mut cold) = SoundEngine::prepare(r, target).unwrap();
+    control
+        .apply_state_at(at as u64, &target, Transition::Immediate)
+        .unwrap();
+    let pcm = render(&mut audio, at + n + 512);
+    let initial = render(&mut cold, n + 512);
+    // Undo the documented quadratic opening after reversing the soft
+    // output curve. This witness has no overlap, cue, or limiting peak.
+    let unveiled = initial.as_chunks::<2>().0[n..]
+        .iter()
+        .enumerate()
+        .flat_map(|(i, pair)| {
+            let t = (n + i) as f32 / (4 * r) as f32;
+            pair.map(|sample| (sample.atanh() / (t * t)).tanh())
+        })
+        .collect::<Vec<_>>();
+    let rms = |pcm: &[f32]| {
+        (pcm.iter()
+            .map(|sample| f64::from(*sample).powi(2))
+            .sum::<f64>()
+            / pcm.len() as f64)
+            .sqrt()
+    };
+    let live_level = rms(&pcm[2 * (at + n)..]);
+    let expected = rms(&unveiled);
+    assert!(rms(&pcm[2 * (at - n)..2 * at]) > 0.001);
+    assert!(
+        expected > 0.01 && (0.95..=1.05).contains(&(live_level / expected)),
+        "live {live_level}, expected {expected}"
+    );
+    println!("First 512 frames after 50 ms: RMS {live_level:.6}, full-level witness {expected:.6}");
+}
+
+#[test]
+fn concurrent_publication_replays_the_accepted_frames_without_callback_heap() {
+    use std::{sync::Barrier, thread};
+    let r = 48_000u32;
+    let limit = 1_500_000;
+    let (mut control, mut audio) = session(r);
+    let next = SoundState {
+        style: Style::Lofi,
+        seed: seed_from_text("Chapitre huit"),
+        ..state()
+    };
+    let start = Barrier::new(2);
+    let (pcm, heap, state_at, cue_at, mute_at) = thread::scope(|scope| {
+        let render = scope.spawn(|| {
+            let mut pcm = vec![0.0; limit * 2];
+            start.wait();
+            COUNTS.set(Some([0; 3]));
+            audio.render(&mut pcm);
+            let heap = COUNTS.replace(None).unwrap();
+            (pcm, heap)
+        });
+        start.wait();
+        while control.next_frame() == 0 {
+            thread::yield_now();
+        }
+        let state_at = control.apply_state(&next, Transition::Immediate).unwrap();
+        let cue_at = control
+            .trigger_at(state_at + 70_000, SoundEvent::Cloche)
+            .unwrap();
+        let mute_at = state_at + 90_000;
+        let quiet = SoundState {
+            silence: true,
+            ..next
+        };
+        assert_eq!(
+            control.apply_state_at(mute_at, &quiet, Transition::Immediate),
+            Ok(mute_at)
+        );
+        assert!(
+            control.next_frame() < limit as u64,
+            "producer did not publish during render"
+        );
+        let (pcm, heap) = render.join().unwrap();
+        (pcm, heap, state_at, cue_at, mute_at)
+    });
+    assert!(state_at > 0 && mute_at < limit as u64);
+    assert_eq!(heap, [0; 3]);
+    let (mut replay, mut audio) = session(r);
+    replay
+        .apply_state_at(state_at, &next, Transition::Immediate)
+        .unwrap();
+    replay.trigger_at(cue_at, SoundEvent::Cloche).unwrap();
+    replay
+        .apply_state_at(
+            mute_at,
+            &SoundState {
+                silence: true,
+                ..next
+            },
+            Transition::Immediate,
+        )
+        .unwrap();
+    let mut reference = vec![0.0; 2 * limit];
+    for block in reference.chunks_mut(254) {
+        audio.render(block);
+    }
+    assert!(bits(&pcm, &reference));
+    println!("Published during one callback at state {state_at}, cue {cue_at}, silence {mute_at}; {limit} exact replay frames; heap {heap:?}");
 }

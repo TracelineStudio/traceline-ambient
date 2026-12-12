@@ -229,7 +229,7 @@ pub unsafe extern "C" fn ta_sound_render(
     {
         return INVALID;
     }
-    (&mut *handle.audio.get()).render(slice::from_raw_parts_mut(stereo, len));
+    (&mut *handle.audio.get()).render_uninit(slice::from_raw_parts_mut(stereo.cast(), len));
     OK
 }
 

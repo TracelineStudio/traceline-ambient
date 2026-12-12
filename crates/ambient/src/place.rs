@@ -120,7 +120,6 @@ pub(crate) struct PlaceSound {
     sample_rate: f32,
     /// Where each level is heading, and where it is now.
     target: Place,
-    glide_frames: u32,
     /// Set by `hush`: no drip nor bird starts while the place goes.
     hushed: bool,
     now: Place,
@@ -160,7 +159,6 @@ impl PlaceSound {
         Self {
             sample_rate: rate,
             target: place,
-            glide_frames: 0,
             hushed: false,
             now: place,
             rain: pair(&mut rng),
@@ -193,25 +191,6 @@ impl PlaceSound {
     pub(crate) fn set(&mut self, place: Place) {
         self.target = place.held();
         self.hushed = false;
-    }
-
-    pub(crate) fn glide(&mut self, frames: u32) {
-        self.glide_frames = frames;
-    }
-
-    fn levels(&mut self, follow: f32, snap_quiet: bool) {
-        let slide = |now: &mut f32, target: f32| {
-            *now += (target - *now) * follow;
-            if snap_quiet && *now < 1e-4 && target == 0.0 {
-                *now = 0.0;
-            }
-        };
-        slide(&mut self.now.rain, self.target.rain);
-        slide(&mut self.now.air, self.target.air);
-        slide(&mut self.now.fire, self.target.fire);
-        slide(&mut self.now.drips, self.target.drips);
-        slide(&mut self.now.birds, self.target.birds);
-        self.now.air_pitch += (self.target.air_pitch - self.now.air_pitch) * follow;
     }
 
     /// Sends the place away for good, as when a piece is over: its
@@ -293,9 +272,19 @@ impl PlaceSound {
     /// happens during them. Called at control rate.
     pub(crate) fn control(&mut self, dt: f64) {
         let dt = dt as f32;
-        if self.glide_frames == 0 {
-            self.levels((dt / LEVEL_GLIDE_SECONDS).min(1.0), true);
-        }
+        let glide = (dt / LEVEL_GLIDE_SECONDS).min(1.0);
+        let slide = |now: &mut f32, target: f32| {
+            *now += (target - *now) * glide;
+            if *now < 1e-4 && target == 0.0 {
+                *now = 0.0;
+            }
+        };
+        slide(&mut self.now.rain, self.target.rain);
+        slide(&mut self.now.air, self.target.air);
+        slide(&mut self.now.fire, self.target.fire);
+        slide(&mut self.now.drips, self.target.drips);
+        slide(&mut self.now.birds, self.target.birds);
+        self.now.air_pitch += (self.target.air_pitch - self.now.air_pitch) * glide;
 
         let now = self.now;
         if now.rain > 0.0 {
@@ -344,10 +333,6 @@ impl PlaceSound {
     // more plainly than a five-way zip.
     #[allow(clippy::needless_range_loop)]
     pub(crate) fn tick(&mut self) -> PlaceFrame {
-        if self.glide_frames != 0 {
-            self.levels(1.0 / self.glide_frames as f32, false);
-            self.glide_frames -= 1;
-        }
         let mut direct = [0.0f32; 2];
         let mut send = [0.0f32; 2];
 
@@ -396,6 +381,90 @@ impl PlaceSound {
     }
 }
 
+/// The filtered air and sine chirps of a cue have their own noise stream;
+/// playing a cue must never advance the weather's state.
+pub(crate) struct CueTexture {
+    noise: Pink,
+    filter: Filter,
+    phase: [f32; 2],
+    step: (f32, f32),
+    tone_gain: f32,
+    noise_gain: f32,
+}
+
+impl CueTexture {
+    pub(crate) fn new(
+        rng: &mut Rng,
+        rate: f32,
+        hz: (f32, f32),
+        tone_gain: f32,
+        noise_gain: f32,
+    ) -> Self {
+        Self {
+            noise: Pink::new(rng),
+            filter: Filter::new((hz.0 + hz.1) / 2.0, 0.8, rate),
+            phase: [0.0; 2],
+            step: (hz.0 / rate, (hz.1 - hz.0) / rate),
+            tone_gain,
+            noise_gain,
+        }
+    }
+
+    pub(crate) fn tick(&mut self, into: f32) -> f32 {
+        let mut out = 0.0;
+        if self.tone_gain != 0.0 {
+            let step = self.step.0 + into * self.step.1;
+            for (phase, ratio) in self.phase.iter_mut().zip([1.0, 2.41]) {
+                *phase = (*phase + step * ratio).fract();
+            }
+            out +=
+                self.tone_gain * ((self.phase[0] * TAU).sin() + 0.24 * (self.phase[1] * TAU).sin());
+        }
+        if self.noise_gain != 0.0 {
+            out += self.noise_gain * self.filter.tick(self.noise.tick()).band;
+        }
+        out
+    }
+}
+
+/// A reading scene changes the two signals sent to the mix, not the
+/// levels held by a control tick. Old drops and sparks remain in the
+/// outgoing signal until the last frame of the overlap.
+pub(crate) struct PlaceFade {
+    outgoing: PlaceSound,
+    frames: u32,
+    elapsed: u32,
+}
+
+impl PlaceFade {
+    pub(crate) fn new(outgoing: PlaceSound, frames: u32) -> Self {
+        Self {
+            outgoing,
+            frames,
+            elapsed: 0,
+        }
+    }
+
+    pub(crate) fn control(&mut self, dt: f64) {
+        self.outgoing.control(dt);
+    }
+
+    pub(crate) fn blend(&mut self, incoming: PlaceFrame) -> PlaceFrame {
+        let old = self.outgoing.tick();
+        let enter = self.elapsed as f32 / self.frames as f32;
+        let mix = |(l, r), (a, b)| (l * (1.0 - enter) + a * enter, r * (1.0 - enter) + b * enter);
+        self.elapsed += 1;
+        PlaceFrame {
+            direct: mix(old.direct, incoming.direct),
+            send: mix(old.send, incoming.send),
+        }
+    }
+
+    pub(crate) fn done(&self) -> bool {
+        self.elapsed == self.frames
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -428,6 +497,56 @@ mod tests {
         let mut place = Place::NONE;
         set(&mut place);
         place
+    }
+
+    #[test]
+    fn a_reading_scene_fades_the_decor_send_and_direct_signal_to_zero() {
+        let place = Place {
+            rain: 0.6,
+            air: 0.3,
+            fire: 0.5,
+            ..Place::NONE
+        };
+        let make = || {
+            let mut bed = PlaceSound::new(Rng::new(5), RATE, place);
+            for i in 0..48_000 {
+                if i % 32 == 0 {
+                    bed.control(32.0 / RATE);
+                }
+                bed.tick();
+            }
+            bed.drip(0.7, 0.0);
+            bed
+        };
+        let mut witness = make();
+        let mut fade = PlaceFade::new(make(), 2400);
+        let mut empty = PlaceSound::new(Rng::new(7), RATE, Place::NONE);
+        for frame in 0..2400 {
+            if frame % 32 == 0 {
+                witness.control(32.0 / RATE);
+                fade.control(32.0 / RATE);
+            }
+            let source = witness.tick();
+            let mixed = fade.blend(empty.tick());
+            if frame == 0 || frame == 2399 {
+                let left = 1.0 - frame as f32 / 2400.0;
+                assert_eq!(
+                    mixed.direct,
+                    (source.direct.0 * left, source.direct.1 * left)
+                );
+                assert_eq!(mixed.send, (source.send.0 * left, source.send.1 * left));
+                if frame == 2399 {
+                    assert!(source.direct.0.abs() > 0.0001 && source.send.0.abs() > 0.0001);
+                    println!(
+                        "Last decor frame: dry {:.8} from {:.6}; wet send {:.8} from {:.6}",
+                        mixed.direct.0, source.direct.0, mixed.send.0, source.send.0
+                    );
+                }
+            }
+        }
+        assert!(fade.done());
+        let rest = empty.tick();
+        assert_eq!((rest.direct, rest.send), ((0.0, 0.0), (0.0, 0.0)));
     }
 
     #[test]
@@ -478,51 +597,5 @@ mod tests {
         sound.set(Place::NONE);
         loudest_over(&mut sound, 60.0);
         assert_eq!(loudest_over(&mut sound, 1.0), 0.0);
-    }
-}
-
-/// The filtered air and sine chirps of a cue have their own noise stream;
-/// playing a cue must never advance the weather's state.
-pub(crate) struct CueTexture {
-    noise: Pink,
-    filter: Filter,
-    phase: [f32; 2],
-    step: (f32, f32),
-    tone_gain: f32,
-    noise_gain: f32,
-}
-
-impl CueTexture {
-    pub(crate) fn new(
-        rng: &mut Rng,
-        rate: f32,
-        hz: (f32, f32),
-        tone_gain: f32,
-        noise_gain: f32,
-    ) -> Self {
-        Self {
-            noise: Pink::new(rng),
-            filter: Filter::new((hz.0 + hz.1) / 2.0, 0.8, rate),
-            phase: [0.0; 2],
-            step: (hz.0 / rate, (hz.1 - hz.0) / rate),
-            tone_gain,
-            noise_gain,
-        }
-    }
-
-    pub(crate) fn tick(&mut self, into: f32) -> f32 {
-        let mut out = 0.0;
-        if self.tone_gain != 0.0 {
-            let step = self.step.0 + into * self.step.1;
-            for (phase, ratio) in self.phase.iter_mut().zip([1.0, 2.41]) {
-                *phase = (*phase + step * ratio).fract();
-            }
-            out +=
-                self.tone_gain * ((self.phase[0] * TAU).sin() + 0.24 * (self.phase[1] * TAU).sin());
-        }
-        if self.noise_gain != 0.0 {
-            out += self.noise_gain * self.filter.tick(self.noise.tick()).band;
-        }
-        out
     }
 }

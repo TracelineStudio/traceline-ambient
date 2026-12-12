@@ -100,9 +100,11 @@ uint64_t ta_sound_next_frame(const TASound *handle);
 uint64_t ta_sound_missed_cues(const TASound *handle);
 
 // Frame 0 is the first output sample pair. Use TA_SOUND_NEXT for the first
-// unclaimed frame after preparation. Timestamps must not decrease within
-// the state stream or within the cue stream. Accepted may be NULL; on
-// success it receives the frame. A rejection neither queues nor writes.
+// unclaimed frame after preparation. A queued timestamp may not precede
+// one already queued in its stream (state, including silence, or cue).
+// An identical state queues nothing and does not reserve a timestamp.
+// Accepted may be NULL; on success it receives the frame. A rejection
+// neither queues nor writes.
 // Transition is "phrase", "lente" or "immediate".
 int32_t ta_sound_apply_state(TASound *handle, const TASoundState *state,
                              const char *transition, uint64_t frame,

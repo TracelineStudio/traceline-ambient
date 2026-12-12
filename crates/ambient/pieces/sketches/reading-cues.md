@@ -20,15 +20,15 @@ From the repository root, with `ffplay` available:
 
 ```sh
 mkdir -p target/ambient
-for pair in 'scifi ambient' 'grotte folk'; do
-  set -- $pair
+for scene in scifi grotte; do
+  case "$scene" in scifi) style=ambient ;; grotte) style=folk ;; esac
   for take in cues plain; do
-    args=()
-    if [ "$take" = plain ]; then args=(plain); fi
+    set --
+    if [ "$take" = plain ]; then set -- plain; fi
     cargo run -p traceline-ambient --release --example reading_sketch -- \
-      "$1" "$2" "${args[@]}" > "target/ambient/$1-$take.f32"
+      "$scene" "$style" "$@" > "target/ambient/$scene-$take.f32"
     ffplay -autoexit -nodisp -f f32le -ch_layout stereo -ar 48000 \
-      "target/ambient/$1-$take.f32"
+      "target/ambient/$scene-$take.f32"
   done
 done
 ```

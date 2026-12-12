@@ -24,7 +24,7 @@ use crate::piece::{
     Aim, DrumKit, Event, Home, Layer, Like, Patch, Piece, Played, Playhead, Sounds, CHORD,
 };
 use crate::piece::{DULLS, THINS};
-use crate::place::PlaceSound;
+use crate::place::{PlaceFade, PlaceSound};
 use crate::reading;
 use crate::reverb::{Early, Reverb, Shimmer};
 use crate::rng::Rng;
@@ -920,6 +920,7 @@ pub struct AmbientEngine {
     shading_target: [f32; 2],
     shading_frames: u32,
     place: PlaceSound,
+    place_fade: Option<PlaceFade>,
     lofi: Option<Lofi>,
     reading: Option<Reading>,
     written: Option<Written>,
@@ -1531,6 +1532,7 @@ impl AmbientEngine {
             shading_target: [brightness, space],
             shading_frames: 0,
             place,
+            place_fade: None,
             lofi,
             reading: generated.and_then(|style| {
                 Reading::new(style, config.atmosphere, Rng::new(groove_seed), sample_rate)
@@ -1737,10 +1739,20 @@ impl AmbientEngine {
         self.place.set(atmosphere.place);
     }
 
-    pub(crate) fn glide_atmosphere(&mut self, atmosphere: Atmosphere, frames: u32) {
+    pub(crate) fn glide_atmosphere(
+        &mut self,
+        atmosphere: Atmosphere,
+        place: PlaceSound,
+        frames: u32,
+    ) {
+        let old = std::mem::replace(&mut self.place, place);
         self.set_atmosphere(atmosphere);
         self.shading_frames = frames;
-        self.place.glide(frames);
+        self.place_fade = Some(PlaceFade::new(old, frames));
+    }
+
+    pub(crate) fn start_under_transport_fade(&mut self) {
+        self.fade_in_frames = 1.0;
     }
 
     pub(crate) fn at_reading_phrase_start(&self) -> bool {
@@ -2102,6 +2114,9 @@ impl AmbientEngine {
         let sounded = !self.skimming;
         if sounded {
             self.place.control(dt);
+            if let Some(fade) = &mut self.place_fade {
+                fade.control(dt);
+            }
             if let Some(lofi) = &mut self.lofi {
                 lofi.band.control(dt);
             }
@@ -3002,7 +3017,13 @@ impl AmbientEngine {
             }
         }
 
-        let place = self.place.tick();
+        let mut place = self.place.tick();
+        if let Some(fade) = &mut self.place_fade {
+            place = fade.blend(place);
+            if fade.done() {
+                self.place_fade = None;
+            }
+        }
         let place_send = (heard_place * place.send.0, heard_place * place.send.1);
         let place_direct = (heard_place * place.direct.0, heard_place * place.direct.1);
         let mut send = [

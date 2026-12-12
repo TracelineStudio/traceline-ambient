@@ -1,6 +1,8 @@
 //! Frame-addressed transport for generated reading music.
 
-use crate::{cue::Cues, AmbientConfig, AmbientEngine, Scene, SoundEvent, Style};
+use crate::{
+    cue::Cues, place::PlaceSound, rng::Rng, AmbientConfig, AmbientEngine, Scene, SoundEvent, Style,
+};
 use std::{
     cell::UnsafeCell,
     mem::MaybeUninit,
@@ -195,6 +197,7 @@ struct Change {
     state: SoundState,
     transition: Transition,
     prepared: Option<Box<AmbientEngine>>,
+    place: PlaceSound,
 }
 
 struct Shared {
@@ -203,6 +206,7 @@ struct Shared {
     mute: Lane<(u64, bool), INDEX_BITS>,
     busy: AtomicBool,
     transitioning: AtomicBool,
+    started: AtomicU64,
     cues: Lane<SoundEvent, { 2 * INDEX_BITS }>,
     missed: AtomicU64,
     retired: [AtomicPtr<AmbientEngine>; 4],
@@ -248,6 +252,7 @@ pub struct SoundControl {
     last: SoundState,
     last_frame: u64,
     last_cue: u64,
+    deck_plan: Option<u64>,
     order: u64,
 }
 
@@ -335,8 +340,25 @@ impl SoundControl {
                 .busy
                 .compare_exchange(false, true, AcqRel, Acquire)
                 .map_err(|_| SoundError::Busy)?;
-            let prepared = (state.style != self.last.style || state.seed != self.last.seed)
-                .then(|| build(*state, self.rate));
+            // If the last deck has not started, a new target for that same
+            // style and seed still changes how it must first be cast.
+            let new_deck = state.style != self.last.style
+                || state.seed != self.last.seed
+                || self
+                    .deck_plan
+                    .is_some_and(|order| self.shared.started.load(Acquire) <= order);
+            let prepared = new_deck.then(|| {
+                let mut deck = build(*state, self.rate);
+                deck.start_under_transport_fade();
+                deck
+            });
+            // A deferred scene-only command may still replace the place
+            // even when its scene matches the producer's previous target.
+            let place = PlaceSound::new(
+                Rng::new(state.seed ^ 0xC70A_5199_C46E_D539),
+                f64::from(self.rate),
+                state.scene.atmosphere().place,
+            );
             let result = self.shared.music.submit(
                 &self.shared.gate,
                 at,
@@ -346,8 +368,12 @@ impl SoundControl {
                     state: *state,
                     transition,
                     prepared,
+                    place,
                 },
             );
+            if result.is_ok() && new_deck {
+                self.deck_plan = Some(self.order);
+            }
             if result.is_err() {
                 self.shared.busy.store(false, Release);
             }
@@ -439,6 +465,7 @@ impl SoundEngine {
             gate: AtomicU64::new(0),
             busy: AtomicBool::new(false),
             transitioning: AtomicBool::new(false),
+            started: AtomicU64::new(0),
             mute: Lane::new(),
             cues: Lane::new(),
             missed: AtomicU64::new(0),
@@ -452,6 +479,7 @@ impl SoundEngine {
                 last: state,
                 last_frame: 0,
                 last_cue: 0,
+                deck_plan: None,
                 order: 0,
             },
             Self {
@@ -488,19 +516,17 @@ impl SoundEngine {
         }
     }
 
-    fn accept(&mut self, mut change: Change) {
+    fn accept(&mut self, change: Change) {
         self.owns_credit = true;
         self.shared.transitioning.store(true, Release);
         self.volume.target(change.state.silence);
-        if let Some(mut pending) = self.pending.take() {
-            if change.prepared.is_none() {
-                change.prepared = pending.prepared.take();
-            }
-            if let Some(unused) = pending.prepared {
-                self.shared.retire(unused);
-            }
+        if let Some(unused) = self
+            .pending
+            .replace(change)
+            .and_then(|pending| pending.prepared)
+        {
+            self.shared.retire(unused);
         }
-        self.pending = Some(change);
     }
 
     fn start(&mut self, change: Change) {
@@ -509,22 +535,24 @@ impl SoundEngine {
             Transition::Lente => self.current.reading_four_bars(),
             Transition::Immediate => (self.rate + 10) / 20,
         };
-        if let Some(mut incoming) = change.prepared {
-            if change.state.seed == self.active.seed && change.state.style == self.active.style {
-                self.shared.retire(incoming);
-            } else {
-                incoming.set_atmosphere(change.state.scene.atmosphere());
+        let replacing =
+            change.state.seed != self.active.seed || change.state.style != self.active.style;
+        if let Some(incoming) = change.prepared {
+            if replacing {
                 self.outgoing = Some(std::mem::replace(&mut self.current, incoming));
                 self.fade = frames;
+            } else {
+                self.shared.retire(incoming);
             }
         }
-        if change.state.scene != self.active.scene {
+        if !replacing && change.state.scene != self.active.scene {
             self.current
-                .glide_atmosphere(change.state.scene.atmosphere(), frames);
+                .glide_atmosphere(change.state.scene.atmosphere(), change.place, frames);
             self.fade = frames;
         }
         self.current.set_intensity(change.state.intensity.as_unit());
         self.active = change.state;
+        self.shared.started.store(change.order + 1, Release);
         self.elapsed = 0;
         if self.fade == 0 {
             self.finish_fade();
@@ -601,10 +629,23 @@ impl SoundEngine {
     /// Fills interleaved Float32 stereo. A trailing odd sample is zeroed.
     /// Never allocates, frees, locks, waits or changes its clock for the odd sample.
     pub fn render(&mut self, out: &mut [f32]) {
-        let mut stereo = out.chunks_exact_mut(2);
-        for frame in &mut stereo {
-            frame.copy_from_slice(&self.frame());
+        // A slice of initialized floats also meets the weaker validity
+        // requirements of a slice of uninitialized floats of the same size.
+        let out = unsafe { std::slice::from_raw_parts_mut(out.as_mut_ptr().cast(), out.len()) };
+        self.render_uninit(out);
+    }
+
+    /// Like [`Self::render`] for storage that does not yet hold valid floats.
+    /// Writes every element, including a trailing odd sample.
+    pub fn render_uninit(&mut self, out: &mut [MaybeUninit<f32>]) {
+        let (stereo, spare) = out.as_chunks_mut::<2>();
+        for [left, right] in stereo {
+            let [l, r] = self.frame();
+            left.write(l);
+            right.write(r);
         }
-        stereo.into_remainder().fill(0.0);
+        if let Some(sample) = spare.first_mut() {
+            sample.write(0.0);
+        }
     }
 }
