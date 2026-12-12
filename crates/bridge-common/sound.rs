@@ -1,4 +1,4 @@
-//! Additive C transport for generated reading music, separate from scores.
+//! Shared C transport for generated reading music, compiled into both bridges.
 
 use std::{
     cell::UnsafeCell,
@@ -11,12 +11,12 @@ use traceline_ambient::{
     SoundEvent, SoundState, Style, Transition,
 };
 
-const OK: i32 = 0;
-const INVALID: i32 = -1;
-const BUSY: i32 = 1;
-const FULL: i32 = 2;
-const LATE: i32 = 3;
-const OUT_OF_ORDER: i32 = 4;
+pub(crate) const OK: i32 = 0;
+pub(crate) const INVALID: i32 = -1;
+pub(crate) const BUSY: i32 = 1;
+pub(crate) const FULL: i32 = 2;
+pub(crate) const LATE: i32 = 3;
+pub(crate) const OUT_OF_ORDER: i32 = 4;
 
 pub struct TASound {
     control: UnsafeCell<SoundControl>,
@@ -25,11 +25,11 @@ pub struct TASound {
 
 #[repr(C)]
 pub struct TASoundState {
-    scene: *const c_char,
-    style: *const c_char,
-    intensity: i32,
-    seed: u64,
-    silence: u32,
+    pub(crate) scene: *const c_char,
+    pub(crate) style: *const c_char,
+    pub(crate) intensity: i32,
+    pub(crate) seed: u64,
+    pub(crate) silence: u32,
 }
 
 unsafe fn name<'a>(raw: *const c_char) -> Option<&'a str> {
@@ -206,9 +206,9 @@ pub unsafe extern "C" fn ta_sound_trigger(
 
 /// # Safety
 /// `handle` must be null or live and used by one render caller at a time.
-/// `stereo`, if non-null and aligned, must point to an exclusively writable
-/// region of at least `capacity_frames` stereo pairs that does not alias
-/// the handle.
+/// `stereo`, if its metadata passes validation, must point to an exclusively
+/// writable region of at least `capacity_frames` stereo pairs that does
+/// not alias the handle.
 #[no_mangle]
 pub unsafe extern "C" fn ta_sound_render(
     handle: *mut TASound,

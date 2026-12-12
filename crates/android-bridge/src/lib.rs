@@ -1,0 +1,201 @@
+//! JNI control and native stereo rendering for a host-owned audio stream.
+
+#[path = "../../bridge-common/sound.rs"]
+mod sound;
+pub use sound::*;
+
+use jni::{
+    errors::{Result, ThrowRuntimeExAndDefault},
+    jni_str,
+    objects::{JByteArray, JClass, JString},
+    sys::{jboolean, jfloat, jint, jlong},
+    Env, EnvUnowned,
+};
+use std::{ffi::CString, ptr};
+
+fn handle(raw: jlong) -> *mut TASound {
+    usize::try_from(raw as u64)
+        .ok()
+        .map_or(ptr::null_mut(), |addr| addr as *mut TASound)
+}
+
+fn name(env: &Env<'_>, value: JString<'_>) -> Result<Option<CString>> {
+    if value.is_null() {
+        return Ok(None);
+    }
+    Ok(CString::new(value.try_to_string(env)?).ok())
+}
+
+fn state(
+    scene: &CString,
+    style: &CString,
+    intensity: jint,
+    seed: jlong,
+    silence: jboolean,
+) -> TASoundState {
+    TASoundState {
+        scene: scene.as_ptr(),
+        style: style.as_ptr(),
+        intensity,
+        seed: seed as u64,
+        silence: u32::from(silence),
+    }
+}
+
+fn accepted_or_error(status: jint, frame: u64) -> jlong {
+    match status {
+        OK => frame as jlong,
+        INVALID => -1,
+        BUSY => -2,
+        FULL => -3,
+        LATE => -4,
+        OUT_OF_ORDER => -5,
+        _ => unreachable!("unknown sound status"),
+    }
+}
+
+// A nonzero handle is an opaque pointer owned by the caller, not an ID.
+// As with C, only a live handle may be used, one serialized producer may
+// control it, and destruction requires exclusive ownership after draining.
+#[no_mangle]
+extern "system" fn Java_org_traceline_ambient_ReadingSound_create<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    rate: jint,
+    scene: JString<'a>,
+    style: JString<'a>,
+    intensity: jint,
+    seed: jlong,
+    silence: jboolean,
+) -> jlong {
+    env.with_env(|env| -> Result<_> {
+        let (Some(scene), Some(style)) = (name(env, scene)?, name(env, style)?) else {
+            return Ok(0);
+        };
+        let raw = state(&scene, &style, intensity, seed, silence);
+        Ok(unsafe { ta_sound_create(rate as u32, &raw) } as usize as jlong)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[no_mangle]
+extern "system" fn Java_org_traceline_ambient_ReadingSound_applyState<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    session: jlong,
+    scene: JString<'a>,
+    style: JString<'a>,
+    intensity: jint,
+    seed: jlong,
+    silence: jboolean,
+    transition: JString<'a>,
+    frame: jlong,
+) -> jlong {
+    env.with_env(|env| -> Result<_> {
+        let (Some(scene), Some(style), Some(transition)) =
+            (name(env, scene)?, name(env, style)?, name(env, transition)?)
+        else {
+            return Ok(i64::from(INVALID));
+        };
+        if frame < -1 {
+            return Ok(i64::from(INVALID));
+        }
+        let raw = state(&scene, &style, intensity, seed, silence);
+        let mut accepted = 0;
+        let status = unsafe {
+            ta_sound_apply_state(
+                handle(session),
+                &raw,
+                transition.as_ptr(),
+                frame as u64,
+                &mut accepted,
+            )
+        };
+        Ok(accepted_or_error(status, accepted))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[no_mangle]
+extern "system" fn Java_org_traceline_ambient_ReadingSound_trigger<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    session: jlong,
+    event: JString<'a>,
+    frame: jlong,
+) -> jlong {
+    env.with_env(|env| -> Result<_> {
+        let Some(event) = name(env, event)? else {
+            return Ok(i64::from(INVALID));
+        };
+        if frame < -1 {
+            return Ok(i64::from(INVALID));
+        }
+        let mut accepted = 0;
+        let status = unsafe {
+            ta_sound_trigger(handle(session), event.as_ptr(), frame as u64, &mut accepted)
+        };
+        Ok(accepted_or_error(status, accepted))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[no_mangle]
+extern "system" fn Java_org_traceline_ambient_ReadingSound_nextFrame(
+    _env: EnvUnowned<'_>,
+    _class: JClass<'_>,
+    session: jlong,
+) -> jlong {
+    unsafe { ta_sound_next_frame(handle(session)) as jlong }
+}
+
+#[no_mangle]
+extern "system" fn Java_org_traceline_ambient_ReadingSound_missedCues(
+    _env: EnvUnowned<'_>,
+    _class: JClass<'_>,
+    session: jlong,
+) -> jlong {
+    unsafe { ta_sound_missed_cues(handle(session)) as jlong }
+}
+
+#[no_mangle]
+extern "system" fn Java_org_traceline_ambient_ReadingSound_seedFromUtf8<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    bytes: JByteArray<'a>,
+) -> jlong {
+    env.with_env(|env| -> Result<_> {
+        let mut seed = 0;
+        if bytes.is_null() || {
+            let utf8 = env.convert_byte_array(bytes)?;
+            unsafe { ta_sound_seed_from_utf8(utf8.as_ptr(), utf8.len(), &mut seed) != OK }
+        } {
+            env.throw_new(
+                jni_str!("java/lang/IllegalArgumentException"),
+                jni_str!("Expected a non-null array of UTF-8 bytes"),
+            )?;
+        }
+        Ok(seed as jlong)
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[no_mangle]
+extern "system" fn Java_org_traceline_ambient_ReadingSound_intensityFromLevel(
+    _env: EnvUnowned<'_>,
+    _class: JClass<'_>,
+    level: jint,
+) -> jfloat {
+    let mut value = -1.0;
+    unsafe { ta_sound_intensity_from_level(level, &mut value) };
+    value
+}
+
+#[no_mangle]
+extern "system" fn Java_org_traceline_ambient_ReadingSound_destroy(
+    _env: EnvUnowned<'_>,
+    _class: JClass<'_>,
+    session: jlong,
+) {
+    unsafe { ta_sound_destroy(handle(session)) }
+}

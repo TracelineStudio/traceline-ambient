@@ -1,0 +1,169 @@
+# Android reading bridge
+
+The app owns the stream. Kotlin calls `org.traceline.ambient.ReadingSound`
+from a serialized control thread; the app's native callback calls
+`ta_sound_render` directly on the same session. There is no JNI render
+method and no audio output or Oboe/AAudio dependency in the Rust library.
+The [reading transport guide][reading] is the canonical list of eight
+scenes, four styles and eight events. The bridge adds no aliases.
+
+[reading]: ../ambient/docs/reading.md
+
+## Control from Kotlin
+
+Package the [Java declaration](java/org/traceline/ambient/ReadingSound.java)
+with the app and preserve its binary class name and native method names
+when shrinking (`-keep class org.traceline.ambient.ReadingSound { *; }`).
+The class loads `libtraceline_ambient_android.so`. The Java declarations
+are directly callable from Kotlin.
+
+```kotlin
+import org.traceline.ambient.ReadingSound
+
+// Negotiate the stream first, without starting callbacks.
+val seed = ReadingSound.seedFromUtf8("4f2a91".encodeToByteArray())
+val handle = ReadingSound.create(rateHz, "scifi", "ambient", 3, seed, false)
+check(handle != 0L)
+// Give this handle to the app's native stream context before starting it.
+val frame = ReadingSound.applyState(
+    handle, "taverne", "folk", 4, seed, false, "immediate", ReadingSound.NEXT
+)
+if (frame >= 0) ReadingSound.trigger(handle, "cloche", frame)
+```
+
+| Call | Contract |
+| --- | --- |
+| `create(rate, scene, style, intensity, seed, silence)` | Returns a handle, or `0` for invalid input. Rate is the negotiated Hz value (8000–384000); intensity is 1–5. Construction can allocate. |
+| `applyState(handle, scene, style, intensity, seed, silence, transition, frame)` | Submits the entire state; returns the accepted output frame or a negative status. |
+| `trigger(handle, event, frame)` | Queues a cue; returns the accepted output frame or a negative status. |
+| `nextFrame(handle)`, `missedCues(handle)` | Snapshots of the frame clock and the cumulative number of accepted but suppressed cues. Zero for a null handle. |
+| `seedFromUtf8(bytes)` | Exact UTF-8 bytes; empty and embedded NUL are valid. Throws `IllegalArgumentException` on null or malformed input. `Long` preserves all 64 seed bits, not a signed seed range. |
+| `intensityFromLevel(level)` | Returns 0, 0.25, 0.5, 0.75 or 1 for 1–5; otherwise −1. |
+| `destroy(handle)` | Frees the session on control after drain; `0` is a no-op. Do not retain, invent or reuse a nonzero handle. |
+
+Use a nonnegative frame or `NEXT` (−1) for the first unclaimed frame at
+publication. Accepted frames are nonnegative. The frame streams and
+retry rules are the same as in Rust and C; state uses a different stream
+from cues. Same-frame states precede cues. `phrase` waits for the next
+boundary before its 250 ms crossfade; `lente` uses four outgoing bars;
+`immediate` uses 50 ms starting at the accepted frame. `silence` fades
+for 30 ms before freezing the transport and resumes from that position,
+unless a new musical target has been submitted. The frame clock advances
+in silence. See the [reading transport guide][reading] for all guarantees.
+
+| JNI result | Corresponding C status | Meaning |
+| --- | --- | --- |
+| ≥ 0 | `TA_SOUND_OK` (0) | Accepted frame. |
+| −1 | `TA_SOUND_INVALID` (−1) | Invalid arguments; includes unknown or null names and frames below −1. |
+| −2 | `TA_SOUND_BUSY` (1) | Target already pending or bounded publication contention. |
+| −3 | `TA_SOUND_FULL` (2) | Cue or silence queue full. |
+| −4 | `TA_SOUND_LATE` (3) | Timestamp already claimed or outside the supported clock range. |
+| −5 | `TA_SOUND_OUT_OF_ORDER` (4) | Timestamp precedes an accepted command in its stream. |
+
+The native bridge does not validate the lifetime of a nonzero handle.
+Only the app can stop its stream and exclude future calls. Never use a
+Java object reference as the native session pointer. Pass the handle to
+your stream setup through JNI outside the callback, then keep it in your
+native context (convert from `jlong` through `uint64_t` and `uintptr_t`).
+
+## Native render and stop
+
+Use the shared [C/C++ header][header]. Link the `.so` or resolve its render
+symbol before starting the stream. Negotiate exactly two interleaved
+Float32 channels (`oboe::AudioFormat::Float` or `AAUDIO_FORMAT_PCM_FLOAT`)
+and confirm the actual format, channel count and sample rate after open.
+Use that rate at creation. Recreate the session off callback for a
+reconfigured stream; don't render a stereo buffer into another format.
+
+[header]: ../ios-bridge/include/TracelineReadingSound.h
+
+```cpp
+// Oboe method on the app's callback class:
+oboe::DataCallbackResult onAudioReady(oboe::AudioStream*, void* audioData,
+                                    int32_t numFrames) override;
+// AAudio callback; userData points to the app's native stream context:
+aaudio_data_callback_result_t callback(AAudioStream*, void* userData,
+                                       void* audioData, int32_t numFrames);
+// Both call the same C ABI:
+int32_t ta_sound_render(TASound*, float* stereo, uint32_t frames,
+                        uint32_t capacity_frames);
+```
+
+Reject negative frame counts before converting to `uint32_t`. Use
+`capacity_frames = frames` when the callback buffer supplies exactly
+that many stereo pairs. These parameters count **frames**, not floats
+or bytes. Each frame is two writable, aligned floats in left/right
+order; the storage can be uninitialized. The borrow is exclusive to the
+render call and must not alias the session. A successful call writes
+exactly `2 * frames` floats and retains nothing. Zero frames with a
+non-null, aligned pointer is valid. Invalid capacity, null pointers,
+misalignment or sizes that cannot form a Rust slice return
+`TA_SOUND_INVALID` without touching the buffer or advancing the clock.
+The bridge cannot verify the storage behind a pointer or a false capacity.
+
+There is one render caller at a time; it can overlap the serialized
+producer. The render path does not attach to the JVM, allocate, acquire
+a lock or wait. If metadata is invalid, report it from control and
+return the callback's stop result (`Stop` / `AAUDIO_CALLBACK_RESULT_STOP`);
+do not try a second render or write into an invalid buffer. Do not use
+stream-control APIs from the audio or error callback. Hand error handling
+to the control thread. To tear down:
+
+1. Stop submitting commands and request stream stop on control.
+2. Wait on control for stop and close to finish; stop requests alone are
+   not a drain. Ensure that no data callback is in flight or can reenter,
+   including during disconnect or error recovery.
+3. Once control calls are also drained, destroy the session exactly once
+   and discard the handle. Keep the stream context alive until any error
+   callbacks that can access it are done as well.
+
+## Build and check
+
+From the repository root, with an installed NDK (r29) and Rust toolchain:
+
+```sh
+export ANDROID_NDK_HOME=/path/to/sdk/ndk/29.0.14206865
+rustup target add aarch64-linux-android armv7-linux-androideabi
+cargo install --locked cargo-ndk --version 4.1.2
+cargo ndk --platform 21 -t arm64-v8a -t armeabi-v7a \
+  -o target/ambient/android/jniLibs \
+  build --release --locked -p traceline-ambient-android
+```
+
+The bridge can link at API 21. The app must select a stream API available
+on the device; AAudio starts at API 26. Inspect each `.so` with the NDK's
+`llvm-readelf -h --dyn-syms --wide`; look for the matching `Machine`,
+`Java_org_traceline_ambient_ReadingSound_*` and `ta_sound_render`.
+
+```sh
+cargo test --locked -p traceline-ambient-android
+cargo build --locked --release -p traceline-ambient-android
+JAVA_HOME=/path/to/jdk crates/android-bridge/tests/host.sh
+```
+
+The desktop JVM probe calls JNI and renders through the loaded library's
+native symbol. It checks the PCM of a session scheduled from Java against
+a C-scheduled one. The Rust test checks C against direct Rust. Neither
+implies bit-identical PCM across CPUs or Android ABIs.
+
+With a disposable Android runtime, build and run the same C probe as a
+standalone native process. Set `NDK_BIN` to the NDK LLVM prebuilt `bin`
+directory and select the target runtime with `ANDROID_SERIAL`. For ARM64:
+
+```sh
+libs=target/ambient/android/jniLibs/arm64-v8a
+"$NDK_BIN/aarch64-linux-android21-clang" -std=c11 -O2 -Wall -Wextra -Werror \
+  -I crates/ios-bridge/include crates/android-bridge/tests/reading_host.c \
+  -L "$libs" -ltraceline_ambient_android -lm -o "$libs/reading_host"
+probe=$(adb shell mktemp -d /data/local/tmp/reading.XXXXXX | tr -d '\r')
+adb push "$libs/reading_host" "$libs/libtraceline_ambient_android.so" "$probe/"
+adb shell "cd $probe && chmod 700 reading_host && LD_LIBRARY_PATH=. ./reading_host"
+adb shell "rm -rf $probe"
+```
+
+For ARMv7, use `armv7a-linux-androideabi21-clang`, `armeabi-v7a` and a
+runtime that supports 32-bit ARM processes. Compilation and export
+inspection are not execution. A successful Android probe uses no audio
+stream and establishes neither a physical-device callback deadline nor
+acoustic continuity. App integration, listening judgement and physical
+latency measurements remain outside this bridge.

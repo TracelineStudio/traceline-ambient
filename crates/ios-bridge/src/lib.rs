@@ -14,6 +14,7 @@ use std::{
 use traceline_ambient::{AmbientConfig, AmbientEngine, Piece, Playlist};
 
 mod sequence;
+#[path = "../../bridge-common/sound.rs"]
 mod sound;
 use sequence::{Sequence, Worker};
 pub use sound::*;

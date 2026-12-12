@@ -110,5 +110,7 @@ The same seed, rate and accepted command frames produce the same PCM on a
 given target for any block partition. Rust, C and other consumers share
 the exact same text hash; PCM need not be bit-identical across targets.
 
-See the [iOS bridge checks](../../ios-bridge/README.md) and the
-[matched cue sketches](../pieces/sketches/reading-cues.md) for reproduction.
+See the [iOS bridge checks](../../ios-bridge/README.md), the
+[Android JNI and native callback guide](../../android-bridge/README.md),
+and the [matched cue sketches](../pieces/sketches/reading-cues.md) for
+reproduction.
