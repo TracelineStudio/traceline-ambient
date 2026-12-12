@@ -62,12 +62,13 @@ class PlayerProbe : Instrumentation() {
         capture("attic-playing.png")
         tap(first.pause)
         awaitState(first, R.string.paused)
-        val paused = read(player)
-        check(paused.playState == AudioTrack.PLAYSTATE_PAUSED)
-        val pausedAt = paused.playedFrames
+        val initialPauseHead = read(player).playedFrames
         val submittedBeforeResume = firstPcm.size()
+        val pausedAt = stablePauseHead(player, submittedBeforeResume / FRAME_BYTES)
         capture("attic-paused.png")
-        check(pausedAt >= 16_384 && read(player) == paused)
+        check(read(player) == TrackReading(pausedAt, AudioTrack.PLAYSTATE_PAUSED)) {
+            "Playback head moved after the paused track settled at $pausedAt"
+        }
         check(firstPcm.size() == submittedBeforeResume) { "Audio was submitted during Pause" }
         tap(first.play)
         awaitState(first, R.string.playing)
@@ -79,7 +80,7 @@ class PlayerProbe : Instrumentation() {
         check(continuous.contentEquals(openingPcm(continuous.size, firstPcm.rate))) {
             "PCM submitted through Pause/Play did not match a continuous render"
         }
-        transcript.appendLine("Pause: held frame $pausedAt; resumed at $resumedAt; ${continuous.size / FRAME_BYTES} submitted frames matched a continuous render")
+        transcript.appendLine("Pause: initial head $initialPauseHead, held $pausedAt; resumed at $resumedAt; ${continuous.size / FRAME_BYTES} submitted frames matched a continuous render")
 
         tap(first.stop)
         awaitState(first, R.string.stopped)
@@ -207,6 +208,26 @@ class PlayerProbe : Instrumentation() {
         } finally {
             check(ScoreNative.destroy(handle))
         }
+    }
+
+    private fun stablePauseHead(player: ScorePlayer, submittedFrames: Int): Int {
+        var previous = -1
+        var unchangedSince = SystemClock.uptimeMillis()
+        // A mixer update for already-submitted frames can arrive after pause() returns.
+        await("paused playback head to stabilize") {
+            val reading = read(player)
+            check(reading.playState == AudioTrack.PLAYSTATE_PAUSED) { "Track state while paused: $reading" }
+            check(reading.playedFrames in 16_384..submittedFrames) {
+                "Paused head ${reading.playedFrames} outside 16384..$submittedFrames submitted frames"
+            }
+            val now = SystemClock.uptimeMillis()
+            if (reading.playedFrames != previous) {
+                previous = reading.playedFrames
+                unchangedSince = now
+            }
+            now - unchangedSince >= 150
+        }
+        return previous
     }
 
     private fun read(player: ScorePlayer): TrackReading {

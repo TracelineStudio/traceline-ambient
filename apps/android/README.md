@@ -79,7 +79,7 @@ LLVM prebuilt `bin` directory on the build host:
   mkdir -p target/ambient
   out=$(mktemp -d target/ambient/android-proof.XXXXXX)
   adb shell run-as org.traceline.player rm -f files/attic-jni.f32le
-  adb shell am instrument -w org.traceline.player.test/org.traceline.player.PlayerProbe \
+  adb shell am instrument -w -r org.traceline.player.test/org.traceline.player.PlayerProbe \
     | tee "$out/instrumentation.txt"
   grep -Fq 'Player probe passed' "$out/instrumentation.txt"
   grep -Fq 'INSTRUMENTATION_CODE: -1' "$out/instrumentation.txt"
