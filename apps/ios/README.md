@@ -3,8 +3,11 @@
 The iOS 17 and later prototype plays the shipped scores from
 `crates/ambient/pieces/` with the same Rust engine as the desktop player.
 It opens stopped on Attic. The library lists Nebula and Solstice under
-Albums, and Blazing Rides and Four hours under Pieces. Four hours is
-one score, rendered as it plays rather than bundled as a recording.
+Albums, and Blazing Rides, Four hours and both Infinitary piano loops
+under Pieces. Four hours and the two piano loops each play from their
+own score, not a bundled recording. The fixed loop repeats eight bars;
+the generative loop repeats a 16-bar arrangement with changing chords.
+Both piano loops play until stopped.
 Open a whole work to see its parts in order, then tap Play to begin at
 part one. Opening a different whole work does not start it. Tap an
 individual score in the library or a work's detail to play it alone.
@@ -178,8 +181,10 @@ a media-services reset discards the graph and waits for Play. Rust's
   use Product > Test
   on an arm64 iPhone Simulator, or run the command below. The Debug test
   build observes real mixer PCM after a score tap or Play, and correlates
-  quiet PCM with each source fade. The whole-work journey takes the full
-  runtime of Blazing Rides. The probe is not part of the Release build.
+  quiet PCM with each source fade. The loop journey checks that each
+  Infinitary piano score keeps playing past its first cycle. The
+  whole-work journey takes the full runtime of Blazing Rides. The probe
+  is not part of the Release build.
 
   ```sh
   xcodebuild -project apps/ios/TracelineAmbient.xcodeproj \

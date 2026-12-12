@@ -1,0 +1,82 @@
+format 1
+title Infinitary piano - generative loop
+tempo 54
+key e minor
+swing 0
+rise 2
+air 0
+dip 0
+room even
+wind-profile gusts
+play quiet fuller
+loop quiet
+
+# A Traceline-native approximation of Infinitary's default piano style.
+# Harmony and motif are generated. The two activity-like sections are timed,
+# not connected to Infinitary. Traceline supplies its own sounds and phrasing.
+
+[lofi]
+swing 0
+
+[lofi chords]
+phrase 16 cut
+returns 0.18
+ninths 0.25
+open 1:1
+lasts 2:1
+from 1 to 6:2 4:1 3:1
+from 6 to 1:1 3:1 4:1
+from 4 to 1:1 6:1 5:1
+from 3 to 7:1 6:1 4:1
+from 7 to 1:2 6:1
+from 5 to 1:1 6:1
+
+[lofi keys]
+instrument piano
+places e2 e3 b3 g4 d5
+strike x...............
+strike x.......x.......
+walk 1 2 3 4 2 3 4 5
+
+[lofi bass]
+place e1
+
+[lofi melody]
+register e4 e6
+steps x..x..x.x...x...
+answers 0.28
+answer 0.56
+
+[lofi tape]
+wow 0
+saturation 0
+hiss 0
+crackle 0
+tone 5900
+chorus 0
+
+[sound kick]
+kit deep
+level 0.28
+
+[part low-bed]
+loops 3
+register e2 e4
+notes consonant
+loop 29 39
+hold 6 9
+attack 1 2
+release 1.8 2.8
+instrument pad
+level 0.045
+
+[quiet]
+bars 8
+wind 0.055
+band keys:0.62 bass:0.28 melody:0.55
+
+[fuller]
+bars 8
+wind 0.065
+band keys:0.7 bass:0.33 melody:0.8
+kick: {x....o......} .... .... ....
