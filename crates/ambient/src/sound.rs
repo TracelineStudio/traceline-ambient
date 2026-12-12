@@ -11,11 +11,35 @@ use std::{
     },
 };
 
+/// A reading intensity on the five-point scale. Changes are taken up
+/// by each player at its next decision, not on notes already sounding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Intensity(u8);
+
+impl Intensity {
+    pub const fn new(level: i32) -> Option<Self> {
+        if level >= 1 && level <= 5 {
+            Some(Self(level as u8))
+        } else {
+            None
+        }
+    }
+
+    pub const fn as_unit(self) -> f32 {
+        (self.0 - 1) as f32 * 0.25
+    }
+}
+
+/// Maps exactly 1 through 5 to 0, 0.25, 0.5, 0.75 and 1.
+pub fn intensity_from_level(level: i32) -> Option<f32> {
+    Intensity::new(level).map(Intensity::as_unit)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SoundState {
     pub scene: Scene,
     pub style: Style,
-    pub intensity: f32,
+    pub intensity: Intensity,
     pub seed: u64,
     pub silence: bool,
 }
@@ -372,7 +396,7 @@ fn build(state: SoundState, rate: u32) -> Box<AmbientEngine> {
         style: state.style,
         atmosphere: state.scene.atmosphere(),
         seed: state.seed,
-        intensity: state.intensity,
+        intensity: state.intensity.as_unit(),
         ..AmbientConfig::default()
     }))
 }
@@ -469,7 +493,7 @@ impl SoundEngine {
                 .glide_atmosphere(change.state.scene.atmosphere(), frames);
             self.fade = frames;
         }
-        self.current.set_intensity(change.state.intensity);
+        self.current.set_intensity(change.state.intensity.as_unit());
         self.active = change.state;
         self.elapsed = 0;
         if self.fade == 0 {

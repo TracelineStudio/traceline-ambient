@@ -143,5 +143,7 @@ pub use piece::{
 #[cfg(feature = "playback")]
 pub use playback::{Load, PlaybackError, PlaybackPosition, Player, PositionReader, VolumeControl};
 pub use playlist::{Deck, Playlist, PlaylistEnd, PlaylistRun};
-pub use sound::{SoundControl, SoundEngine, SoundError, SoundState, Transition};
+pub use sound::{
+    intensity_from_level, Intensity, SoundControl, SoundEngine, SoundError, SoundState, Transition,
+};
 pub use soundfont::SoundBank;
