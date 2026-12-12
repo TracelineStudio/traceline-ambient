@@ -145,7 +145,7 @@ The desktop JVM probe calls JNI and renders through the loaded library's
 native symbol. It checks the PCM of a session scheduled from Java against
 a C-scheduled one, including real musical changes with all three fades.
 It compares jumps at both fade boundaries against uninterrupted signals
-and verifies that an abrupt splice exceeds the opening limit. The Rust
+and verifies that an abrupt splice can exceed each boundary limit. The Rust
 tests compare C against direct Rust, count heap operations around the C
 export and check rejection of a misaligned pointer. None of these checks
 imply bit-identical PCM across CPUs or Android ABIs.

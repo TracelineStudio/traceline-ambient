@@ -144,19 +144,22 @@ static void check_transition(TASound *candidate, enum Mode mode, uint32_t reques
 
     assert(memcmp(got, before, 2 * (start + 1) * sizeof(float)) == 0);
     assert(memcmp(got + 2 * end, after + 2 * duration, 2 * window * sizeof(float)) == 0);
-    float start_ref = fmaxf(max_step(before, start - window, start + window),
-                            max_step(after, 1, window));
+    float start_ref = max_step(before, start - window, start + window);
+    // The incoming witness also had a preparation fade. Its boundary
+    // must not set the limit for the boundary being tested.
     float end_ref = fmaxf(max_step(before, end - window, end + window),
-                          max_step(after, duration - window, duration + window));
+                          max_step(after, duration + 1, duration + window));
     float opening = max_step(got, start - window, start + window);
     float closing = max_step(got, end - window, end + window);
-    float injected_cut = stereo_step(before + 2 * (start - 1), after);
+    float abrupt_start = stereo_step(before + 2 * (start - 1), after);
+    float abrupt_end = stereo_step(before + 2 * (end - 1), after + 2 * duration);
     float open_limit = start_ref * 1.15f + 0.0001f, close_limit = end_ref * 1.15f + 0.0001f;
-    printf("%s: PCM exact; fade [%u, %u); opening %.6f / %.6f limit; closing %.6f / %.6f limit; abrupt splice %.6f\n",
-           transitions[mode], start, end, opening, open_limit, closing, close_limit, injected_cut);
+    printf("%s: PCM exact; fade [%u, %u); opening %.6f / %.6f limit; closing %.6f / %.6f limit; abrupt splices %.6f, %.6f\n",
+           transitions[mode], start, end, opening, open_limit, closing, close_limit, abrupt_start, abrupt_end);
     fflush(stdout);
     assert(opening <= open_limit && closing <= close_limit);
-    assert(injected_cut > open_limit);
+    assert(abrupt_start > open_limit);
+    assert(abrupt_end > close_limit);
     free(after);
     free(before);
     free(got);
