@@ -10,6 +10,7 @@ public final class ReadingHost {
     private static native void checkRender(long session);
     private static native byte[] writtenText();
     private static native void checkWrittenRender(long session, long seed);
+    private static native void checkScoreChange(long session, long seed);
 
     private static void writtenMusic() throws ReadingSound.ScoreException {
         long seed = 7;
@@ -36,6 +37,20 @@ public final class ReadingHost {
             checkWrittenRender(session, seed);
         } finally {
             destroy(session);
+        }
+
+        long incoming = parseScore(source, seed);
+        long scene = create(48000, "scifi", "ambient", 3, seed, false);
+        if (scene == 0) throw new AssertionError("Scene session did not open");
+        try {
+            try {
+                equal(applyScore(scene, incoming, false, "immediate", 1000), 1000);
+            } finally {
+                destroyScore(incoming);
+            }
+            checkScoreChange(scene, seed);
+        } finally {
+            destroy(scene);
         }
     }
     private static native void checkTransition(long session, int mode, int frame);

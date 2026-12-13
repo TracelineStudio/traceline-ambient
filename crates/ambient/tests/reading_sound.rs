@@ -995,7 +995,7 @@ fn reading_profile_refuses_sources_and_limits_with_source_lines() {
     }
     confirm(
         &format!("format 1\n{}", verse.replace("bars 1", "bars 65")),
-        2,
+        3,
         "64 bars",
     );
     confirm(
@@ -1084,4 +1084,100 @@ fn score_phrase_uses_section_entry_and_lente_keeps_starting_tempo() {
         );
         println!("{mode:?} starts at {start} and releases the outgoing deck at {end}");
     }
+}
+
+#[test]
+fn cancelling_a_muted_score_change_keeps_the_unreplaced_deck_and_fade() {
+    let shapes = written(SHAPES, 7);
+    let drift = written(DRIFT, 7);
+    for fading in [false, true] {
+        let (mut candidate, mut audio) =
+            SoundEngine::prepare_reading(8_000, shapes.clone()).unwrap();
+        let (mut witness, mut unchanged) =
+            SoundEngine::prepare_reading(8_000, shapes.clone()).unwrap();
+        let current = if fading { &drift } else { &shapes };
+        let cancelled = if fading { &shapes } else { &drift };
+        for control in [&mut candidate, &mut witness] {
+            if fading {
+                control
+                    .apply_reading_state_at(1_000, current, Transition::Lente)
+                    .unwrap();
+            }
+            control
+                .apply_reading_state_at(
+                    2_000,
+                    &ReadingState {
+                        silence: true,
+                        ..current.clone()
+                    },
+                    Transition::Immediate,
+                )
+                .unwrap();
+        }
+        assert!(bits(
+            &render(&mut audio, 3_000),
+            &render(&mut unchanged, 3_000)
+        ));
+        candidate
+            .apply_reading_state_at(
+                3_000,
+                &ReadingState {
+                    silence: true,
+                    ..cancelled.clone()
+                },
+                Transition::Phrase,
+            )
+            .unwrap();
+        assert!(bits(
+            &render(&mut audio, 2_000),
+            &render(&mut unchanged, 2_000)
+        ));
+        // Separately parsed handles still identify the currently playing deck.
+        let resume = written(if fading { DRIFT } else { SHAPES }, 7);
+        for control in [&mut candidate, &mut witness] {
+            control
+                .apply_reading_state_at(5_000, &resume, Transition::Immediate)
+                .unwrap();
+        }
+        assert!(
+            bits(&render(&mut audio, 2_000), &render(&mut unchanged, 2_000)),
+            "fading={fading}"
+        );
+    }
+}
+
+#[test]
+fn reading_diagnostics_follow_copied_duration_and_varied_tracks() {
+    let varied = "format 1\nkey a minor\n[motif call]\n1:4 5:4 3:4 1:4\n[backing opening]\nsequence: call varied 0.3\n[verse]\nlike opening\nbars 1\n";
+    let error = ReadingScore::parse(varied, 7).unwrap_err();
+    assert_eq!(error.line, 6, "{error}");
+    assert!(error.message.contains("remove varied"), "{error}");
+    ReadingScore::parse(&varied.replace("call varied 0.3", "call"), 7).unwrap();
+
+    let copied = "format 1\n[backing opening]\nbars 65\nsequence: a3:4\n[verse]\nlike opening\n";
+    let error = ReadingScore::parse(copied, 7).unwrap_err();
+    assert_eq!(error.line, 3, "{error}");
+    assert!(error.message.contains("64 bars"), "{error}");
+
+    let chord = "format 1\n[verse]\nbars 1\nsequence: [a3 c4 e4]\n";
+    let error = ReadingScore::parse(chord, 7).unwrap_err();
+    assert_eq!(error.line, 4, "{error}");
+    assert!(
+        error.message.contains("pad or the strings") && !error.message.contains("sampled"),
+        "{error}"
+    );
+    ReadingScore::parse(&chord.replace("sequence:", "pad:"), 7).unwrap();
+}
+
+#[test]
+fn pad_chord_starts_do_not_multiply_pedal_scans() {
+    // Use Shapes' A-minor harmony over the same pedalling pattern for the
+    // entire phrase; none of those six pad notes read the pedal.
+    let pedal = "ped:1 -:1 ".repeat(43);
+    let text = format!("format 1\ntitle Shapes with a pedal track\n[verse]\nbars 6\npad: [a2 e3 a3 c4 e4 g4]:16\npedal: {pedal}\n");
+    let source = written(&text, 7);
+    let (_, mut audio) = SoundEngine::prepare_reading(8_000, source).unwrap();
+    assert!(render(&mut audio, 8_000)
+        .into_iter()
+        .any(|sample| sample != 0.0));
 }

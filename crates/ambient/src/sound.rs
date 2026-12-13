@@ -98,6 +98,13 @@ impl Target {
         }
     }
 
+    fn score_id(self) -> u64 {
+        match self {
+            Self::Scene(_) => 0,
+            Self::Score(id) => id,
+        }
+    }
+
     fn atmosphere(self) -> Atmosphere {
         match self {
             Self::Scene(state) => state.scene.atmosphere(),
@@ -294,6 +301,7 @@ struct Shared {
     busy: AtomicBool,
     transitioning: AtomicBool,
     started: AtomicU64,
+    active_score: AtomicU64,
     cues: Lane<SoundEvent, { 2 * INDEX_BITS }>,
     missed: AtomicU64,
     retired: [AtomicPtr<AmbientEngine>; 4],
@@ -338,6 +346,8 @@ pub struct SoundControl {
     rate: u32,
     last: ReadingState,
     last_target: Target,
+    // Exact text stays on control for the active deck and submitted targets.
+    scores: [Option<(u64, ReadingScore)>; 3],
     last_frame: u64,
     last_cue: u64,
     deck_plan: Option<u64>,
@@ -429,10 +439,18 @@ impl SoundControl {
             return Ok(at.unwrap_or_else(|| self.next_frame()));
         }
         let same_music = state.source == self.last.source;
+        let active = self.shared.active_score.load(Acquire);
         let target = if same_music {
             self.last_target
+        } else if let SoundSource::Score(score) = &state.source {
+            let known = self
+                .scores
+                .iter()
+                .flatten()
+                .find(|(_, known)| known == score);
+            Target::Score(known.map_or(self.order + 2, |(id, _)| *id))
         } else {
-            state.target(self.order + 1)
+            state.target(0)
         };
         let result = if same_music {
             self.shared.mute.submit(
@@ -494,6 +512,30 @@ impl SoundControl {
         };
         if let Ok(frame) = result {
             self.last_frame = frame;
+            if !same_music {
+                let requested = target.score_id();
+                let previous = self.last_target.score_id();
+                // The old request can start during publication, so retain it
+                // as well as the active snapshot and the just-published target.
+                for slot in &mut self.scores {
+                    if slot
+                        .as_ref()
+                        .is_some_and(|(id, _)| ![active, previous, requested].contains(id))
+                    {
+                        *slot = None;
+                    }
+                }
+                if let SoundSource::Score(score) = &state.source {
+                    if !self.scores.iter().flatten().any(|(id, _)| *id == requested) {
+                        let empty = self
+                            .scores
+                            .iter_mut()
+                            .find(|slot| slot.is_none())
+                            .expect("at most two previous score identities");
+                        *empty = Some((requested, score.clone()));
+                    }
+                }
+            }
             self.last = state.clone();
             self.last_target = target;
             self.order += 1;
@@ -591,7 +633,15 @@ impl SoundEngine {
             return None;
         }
         let current = build(&state, rate);
-        let target = state.target(0);
+        let target = state.target(1);
+        let scores = [
+            match &state.source {
+                SoundSource::Score(score) => Some((1, score.clone())),
+                _ => None,
+            },
+            None,
+            None,
+        ];
         let cues = Cues::new(rate, state.seed());
         let volume = Volume::new(rate, state.silence);
         let shared = Arc::new(Shared {
@@ -599,6 +649,7 @@ impl SoundEngine {
             busy: AtomicBool::new(false),
             transitioning: AtomicBool::new(false),
             started: AtomicU64::new(0),
+            active_score: AtomicU64::new(target.score_id()),
             mute: Lane::new(),
             cues: Lane::new(),
             missed: AtomicU64::new(0),
@@ -611,6 +662,7 @@ impl SoundEngine {
                 rate,
                 last: state,
                 last_target: target,
+                scores,
                 last_frame: 0,
                 last_cue: 0,
                 deck_plan: None,
@@ -654,6 +706,22 @@ impl SoundEngine {
         self.owns_credit = true;
         self.shared.transitioning.store(true, Release);
         self.volume.target(change.silence);
+        let id = change.target.score_id();
+        if id != 0 && id == self.active.score_id() {
+            // A muted request that never started may be cancelled without
+            // disturbing either deck of the current (possibly frozen) fade.
+            if let Some(unused) = self.pending.take().and_then(|pending| pending.prepared) {
+                self.shared.retire(unused);
+            }
+            if let Some(unused) = change.prepared {
+                self.shared.retire(unused);
+            }
+            self.shared.started.store(change.order + 1, Release);
+            if self.fade == 0 {
+                self.finish_fade();
+            }
+            return;
+        }
         if let Some(unused) = self
             .pending
             .replace(change)
@@ -692,6 +760,9 @@ impl SoundEngine {
             self.current.set_intensity(next.intensity.as_unit());
         }
         self.active = change.target;
+        self.shared
+            .active_score
+            .store(self.active.score_id(), Release);
         self.shared.started.store(change.order + 1, Release);
         self.elapsed = 0;
         if self.fade == 0 {

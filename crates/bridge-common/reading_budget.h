@@ -81,26 +81,38 @@ static void reading_budget(const char *scenario, uint32_t block) {
     TASound *audio = a ? ta_sound_create_score(RATE, a, 0) : ta_sound_create(RATE, &scene);
     assert(audio);
     float pcm[2 * 256];
-    for (size_t i = 0; i < 128; i++) assert(ta_sound_render(audio, pcm, block, block) == TA_SOUND_OK);
+    // At 240 BPM a chord begins every 12,000 frames. Starting the overlap
+    // on that tick makes both scores hit all 20 notes in the same callback.
+    const uint32_t beat = RATE / 4;
+    for (uint32_t at = 0; at < beat;) {
+        uint32_t take = beat - at < block ? beat - at : block;
+        assert(ta_sound_render(audio, pcm, take, block) == TA_SOUND_OK);
+        at += take;
+    }
     uint64_t single = peak_kib();
     uint64_t timing[MEASURES];
     const uint64_t period = UINT64_C(1000000000) * block / RATE;
-    for (size_t i = 0; i < MEASURES; i++) {
-        if (!solo && i % 8 == 0) {
+    const uint32_t fade = RATE / 20;
+    const uint32_t calls_per_fade = (fade + block - 1) / block;
+    const size_t count = solo ? MEASURES : MEASURES / calls_per_fade * calls_per_fade;
+    for (size_t i = 0; i < count; i++) {
+        if (!solo && i % calls_per_fade == 0) {
             if (i != 0) {
-                // Finish the overlap and let all four cues end before
-                // measuring another overlap with four freshly started cues.
-                for (uint32_t tail = 8 * block; tail < RATE / 5; tail += block) {
-                    assert(ta_sound_render(audio, pcm, block, block) == TA_SOUND_OK);
+                // Pad the incoming deck to its next downbeat, after all
+                // four short cues have ended. None of that padding is timed.
+                for (uint32_t tail = calls_per_fade * block; tail < beat;) {
+                    uint32_t take = beat - tail < block ? beat - tail : block;
+                    assert(ta_sound_render(audio, pcm, take, block) == TA_SOUND_OK);
+                    tail += take;
                 }
             }
-            const bool forward = i % 16 == 0;
+            const bool forward = i / calls_per_fade % 2 == 0;
             const TASoundScore *score = forward ? b : a;
             int rc = score ? ta_sound_apply_score(audio, score, 0, "immediate", TA_SOUND_NEXT, NULL)
                 : ta_sound_apply_state(audio, forward ? &other : &scene, "immediate", TA_SOUND_NEXT, NULL);
             assert(rc == TA_SOUND_OK);
         }
-        if ((!solo && i % 8 == 0) || (solo && i % (RATE / 5 / block + 1) == 0)) {
+        if ((!solo && i % calls_per_fade == 0) || (solo && i % (beat / block + 1) == 0)) {
             for (size_t cue = 0; cue < 4; cue++) {
                 assert(ta_sound_trigger(audio, "craquement", TA_SOUND_NEXT, NULL) == TA_SOUND_OK);
             }
@@ -116,10 +128,10 @@ static void reading_budget(const char *scenario, uint32_t block) {
     ta_sound_destroy(audio);
     ta_sound_score_destroy(a);
     ta_sound_score_destroy(b);
-    qsort(timing, MEASURES, sizeof *timing, by_duration);
+    qsort(timing, count, sizeof *timing, by_duration);
     size_t overruns = 0;
-    for (size_t i = 0; i < MEASURES; i++) overruns += timing[i] >= period;
-    printf("%s @ %d Hz / %u frames, %d calls: p99 %.3f ms, p99.9 %.3f ms, max %.3f ms, period %.3f ms, overruns %zu; process peak RSS KiB before/one/peak=%" PRIu64 "/%" PRIu64 "/%" PRIu64 "; missed cues %" PRIu64 "\n",
-           scenario, RATE, block, MEASURES, timing[(MEASURES * 99 + 99) / 100 - 1] / 1e6, timing[(MEASURES * 999 + 999) / 1000 - 1] / 1e6,
-           timing[MEASURES - 1] / 1e6, period / 1e6, overruns, empty, single, peak, missed);
+    for (size_t i = 0; i < count; i++) overruns += timing[i] >= period;
+    printf("%s @ %d Hz / %u frames, %zu calls: p99 %.3f ms, p99.9 %.3f ms, max %.3f ms, period %.3f ms, overruns %zu; process peak RSS KiB before/one/peak=%" PRIu64 "/%" PRIu64 "/%" PRIu64 "; missed cues %" PRIu64 "\n",
+           scenario, RATE, block, count, timing[(count * 99 + 99) / 100 - 1] / 1e6, timing[(count * 999 + 999) / 1000 - 1] / 1e6,
+           timing[count - 1] / 1e6, period / 1e6, overruns, empty, single, peak, missed);
 }

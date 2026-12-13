@@ -83,6 +83,7 @@ struct Load {
     events: usize,
     starts: usize,
     extra_scans: usize,
+    pedal_lookups: usize,
 }
 
 impl Load {
@@ -95,6 +96,7 @@ impl Load {
         self.events += other.events;
         self.starts += other.starts;
         self.extra_scans += other.extra_scans;
+        self.pedal_lookups += other.pedal_lookups;
     }
 }
 
@@ -164,6 +166,7 @@ pub(crate) fn check_section(section: &Section) -> Result<(), &'static str> {
                 possible.events = possible.events.max(step.events);
                 possible.starts = possible.starts.max(step.starts);
                 possible.extra_scans = possible.extra_scans.max(step.extra_scans);
+                possible.pedal_lookups = possible.pedal_lookups.max(step.pedal_lookups);
             }
         }
         for (sum, worst) in summed.iter_mut().zip(worst) {
@@ -183,7 +186,7 @@ pub(crate) fn check_section(section: &Section) -> Result<(), &'static str> {
             return Err("a reading step can start at most 20 notes or hits: spread the notes or reduce the chords");
         }
         // A note may scan the pedal again at its release point.
-        if marks + load.extra_scans + load.starts * pedal_marks > MARKS {
+        if marks + load.extra_scans + load.pedal_lookups * pedal_marks > MARKS {
             return Err("a reading section can scan at most 256 marks per step: shorten the pedal, harmony or arpeggio patterns");
         }
         // A section entry announces wind, echo and tempo. A section jump
@@ -204,7 +207,11 @@ fn track_load(track: &Track, steps: usize) -> Vec<Load> {
         };
         match mark.what {
             What::Chord { count, .. } | What::Stack { count, .. } => at.push(count),
-            What::Note { .. } | What::Drum { .. } | What::Rank { .. } => at.push(1),
+            What::Note { .. } | What::Rank { .. } => {
+                at.push(1);
+                at.pedal_lookups += 1;
+            }
+            What::Drum { .. } => at.push(1),
             What::Pedal => at.push(0),
             What::Again => {}
         }

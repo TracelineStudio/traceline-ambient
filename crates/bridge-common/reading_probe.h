@@ -1,6 +1,6 @@
 /* Exercises the same score ABI in both bridge probes. */
 static const char reading_excerpt[] =
-    "format 1\ntitle Shapes excerpt\nkey a minor\ntempo 96\n"
+    "format 1\ntitle Shapes excerpt\nkey a minor\ntempo 96\nrise 0\n"
     "[verse]\nbars 1\nsequence: a3:4 e4:4 a4:4 c5:4\n";
 
 static TASoundScore *reading_prepared(uint64_t seed) {
@@ -40,6 +40,27 @@ static void check_written_pcm(TASound *session, uint64_t seed) {
     puts("Reading score: 10240 stereo frames include nonzero samples and match C PCM after releasing the preparation handle");
 }
 
+static void check_score_change(TASound *session, uint64_t seed) {
+    enum { RATE = 48000, AT = 1000, FADE = 2400, KEEP = 512 };
+    TASoundState scene = {"scifi", "ambient", 3, seed, 0};
+    TASound *old = ta_sound_create(RATE, &scene);
+    TASoundScore *score = reading_prepared(seed);
+    TASound *witness = ta_sound_create_score(RATE, score, 0);
+    ta_sound_score_destroy(score);
+    assert(old && witness);
+    float pcm[2 * (AT + FADE + KEEP)], baseline[2 * (AT + FADE + KEEP)];
+    float written[2 * (FADE + KEEP)];
+    assert(ta_sound_render(session, pcm, AT + FADE + KEEP, AT + FADE + KEEP) == TA_SOUND_OK);
+    assert(ta_sound_render(old, baseline, AT + FADE + KEEP, AT + FADE + KEEP) == TA_SOUND_OK);
+    assert(ta_sound_render(witness, written, FADE + KEEP, FADE + KEEP) == TA_SOUND_OK);
+    assert(memcmp(pcm, baseline, 2 * (AT + 1) * sizeof(float)) == 0);
+    assert(memcmp(pcm + 2 * (AT + FADE), baseline + 2 * (AT + FADE), 2 * KEEP * sizeof(float)) != 0);
+    assert(memcmp(pcm + 2 * (AT + FADE), written + 2 * FADE, 2 * KEEP * sizeof(float)) == 0);
+    ta_sound_destroy(old);
+    ta_sound_destroy(witness);
+    printf("Reading score: scene changes at frame %d; incoming PCM matches after the %d-frame fade and handle release\n", AT, FADE);
+}
+
 #ifndef JVM_HOST
 static void check_written_abi(TASoundState scene) {
     TASoundScore *score = reading_prepared(scene.seed);
@@ -47,8 +68,18 @@ static void check_written_abi(TASoundState scene) {
     assert(session);
     assert(ta_sound_apply_score(session, score, 0, "phrase", 8000, NULL) == TA_SOUND_OK);
     assert(ta_sound_apply_score(session, score, 0, "immediate", 0, NULL) == TA_SOUND_OK);
-    ta_sound_score_destroy(score);
     check_written_pcm(session, scene.seed);
+    ta_sound_destroy(session);
+
+    scene.scene = "scifi";
+    scene.style = "ambient";
+    scene.intensity = 3;
+    scene.silence = 0;
+    session = ta_sound_create(48000, &scene);
+    assert(session);
+    assert(ta_sound_apply_score(session, score, 0, "immediate", 1000, NULL) == TA_SOUND_OK);
+    ta_sound_score_destroy(score);
+    check_score_change(session, scene.seed);
     ta_sound_destroy(session);
 }
 #endif

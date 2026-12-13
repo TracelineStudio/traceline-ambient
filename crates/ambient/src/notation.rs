@@ -375,6 +375,7 @@ const TRANSFORMS: [&str; 12] = [
 /// once the section's chords are known.
 #[derive(Debug, Clone)]
 struct Varied {
+    line: usize,
     /// Its marks in the version: where they start, and how many.
     marks: (usize, usize),
     /// The step it starts on.
@@ -1065,7 +1066,13 @@ impl Draft {
 
     /// Adds what one line says to the track. `motifs` are those the piece
     /// has named so far, which a track of notes may play.
-    fn write(&mut self, text: &str, motifs: &Motifs, budget: &mut ParseBudget) -> Read<()> {
+    fn write(
+        &mut self,
+        text: &str,
+        motifs: &Motifs,
+        budget: &mut ParseBudget,
+        line: usize,
+    ) -> Read<()> {
         if let Kind::Grid(drum) = self.kind {
             budget.charge(|| text.len())?;
             let mut group: Option<Group> = None;
@@ -1288,6 +1295,7 @@ impl Draft {
                     }
                     let sounding = notes.iter().filter(|note| note.pitch.is_some()).count();
                     self.varied.push(Varied {
+                        line,
                         marks: (self.marks.len(), sounding),
                         at: self.length,
                         notes: notes.clone(),
@@ -1523,6 +1531,7 @@ struct SectionDraft {
     /// replace.
     taken_curves: Vec<Aim>,
     bars: Option<usize>,
+    duration_line: Option<usize>,
     tempo: Option<f64>,
     wind: f32,
     echo: f64,
@@ -3203,7 +3212,7 @@ fn finish(
             let bars = (minutes * draft.tempo.unwrap_or(tempo) / 4.0)
                 .round()
                 .max(1.0) as usize;
-            if bars > MOST_BARS {
+            if bars > MOST_BARS && !reading {
                 return Err(fail(format!(
                     "« {} » would last {bars} bars, and a section has {MOST_BARS} at most: slow the tempo, or cut the section in two",
                     draft.name
@@ -3219,9 +3228,10 @@ fn finish(
         }
     };
     if reading && bars > crate::reading_score::BARS {
-        return Err(fail(
-            "a reading section has at most 64 bars: split it into shorter sections".into(),
-        ));
+        return Err(PieceError {
+            line: draft.duration_line.unwrap_or(draft.line),
+            message: "a reading section has at most 64 bars: split it into shorter sections".into(),
+        });
     }
     // Finishing can retain the written chords in the section, the arpeggiator and the band.
     budget
@@ -3255,7 +3265,13 @@ fn finish(
         })
     });
     for track in draft.tracks {
-        if key.is_some() && track.variations().next().is_some() {
+        if let Some(varied) = track.variations().next().filter(|_| key.is_some()) {
+            if reading && (track.earlier.len() + 1) * TAKES > crate::reading_score::VERSIONS {
+                return Err(PieceError {
+                    line: varied.line,
+                    message: "varied expands beyond four reading track versions: remove varied or write up to four explicit versions".into(),
+                });
+            }
             // A varied note can add at most two notes in one take (a turn).
             budget
                 .charge(|| {
@@ -3811,6 +3827,7 @@ impl Piece {
                         begun: false,
                         taken_curves: Vec::new(),
                         bars: None,
+                        duration_line: None,
                         tempo: None,
                         wind: 0.0,
                         echo: 3.0,
@@ -3965,7 +3982,9 @@ impl Piece {
                     track.earlier.push(closed);
                     let varied = std::mem::take(&mut track.varied);
                     track.earlier_varied.push(varied);
-                    track.write(written, &motifs, &mut budget).map_err(fail)?;
+                    track
+                        .write(written, &motifs, &mut budget, line)
+                        .map_err(fail)?;
                     track.written_on(line);
                     continue;
                 }
@@ -4038,7 +4057,7 @@ impl Piece {
                     Some(copied) => draft.tracks[at] = copied,
                     None => {
                         draft.tracks[at]
-                            .write(written, &motifs, &mut budget)
+                            .write(written, &motifs, &mut budget, line)
                             .map_err(fail)?;
                         draft.tracks[at].written_on(line);
                     }
@@ -4271,6 +4290,7 @@ impl Piece {
                                 )));
                             }
                             draft.bars = Some(bars);
+                            draft.duration_line = Some(line);
                             draft.minutes = None;
                         }
                         "minutes" => {
@@ -4278,6 +4298,7 @@ impl Piece {
                                 .map_err(fail)?
                                 .0;
                             draft.minutes = Some(minutes);
+                            draft.duration_line = Some(line);
                             draft.bars = None;
                         }
                         "key" => {
@@ -4857,10 +4878,15 @@ impl Piece {
                         played.instrument.name()
                     ),
                 };
+                let correction = if reading {
+                    "write the chord on the pad or the strings".to_string()
+                } else {
+                    format!("give the line an instrument that plays everywhere, as in « instrument sampled piano or piano » in [sound {name}], or write the chord on the pad or the strings")
+                };
                 return Err(PieceError {
                     line,
                     message: format!(
-                        "a chord is written on the {name} track, and {said}: give the line an instrument that plays everywhere, as in « instrument sampled piano or piano » in [sound {name}], or write the chord on the pad or the strings"
+                        "a chord is written on the {name} track, and {said}: {correction}"
                     ),
                 });
             }

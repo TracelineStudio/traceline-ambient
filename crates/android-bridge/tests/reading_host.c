@@ -202,6 +202,12 @@ JNIEXPORT void JNICALL Java_org_traceline_ambient_ReadingHost_checkWrittenRender
     (void)type;
     check_written_pcm((TASound *)(uintptr_t)(uint64_t)session, (uint64_t)seed);
 }
+JNIEXPORT void JNICALL Java_org_traceline_ambient_ReadingHost_checkScoreChange(
+    JNIEnv *env, jclass type, jlong session, jlong seed) {
+    (void)env;
+    (void)type;
+    check_score_change((TASound *)(uintptr_t)(uint64_t)session, (uint64_t)seed);
+}
 #else
 #include "../../bridge-common/reading_budget.h"
 int main(int argc, char **argv) {
