@@ -7,7 +7,7 @@
 //! the bed of air, the fade-in.
 
 use crate::atmosphere::{Atmosphere, Place};
-use crate::band::{Band, Bass};
+use crate::band::{Band, Bass, ReadingBand};
 use crate::cloud::{self, Cloud};
 use crate::conductor::{nearest_to_hold, rubbing, Conductor, Notes};
 use crate::dsp::{flatten, Filter, Pink, Squeeze};
@@ -221,6 +221,8 @@ impl Style {
 struct Lofi {
     groove: Groove,
     band: Band,
+    reading_band: Option<ReadingBand>,
+    used_reading_band: bool,
     events: Events<crate::groove::Event>,
     /// The frame at which the next step falls.
     clock: StepClock,
@@ -1394,6 +1396,8 @@ impl AmbientEngine {
                 band
             },
             groove: Groove::new(Rng::new(groove_seed), rules.unwrap_or_else(Rules::lofi)),
+            reading_band: None,
+            used_reading_band: false,
             events: Events::new(),
             clock: StepClock::default(),
             driven: banded,
@@ -1873,6 +1877,23 @@ impl AmbientEngine {
         self.place.set(atmosphere.place);
     }
 
+    pub(crate) fn prepare_reading_scene(&mut self, scene: crate::Scene, seed: u64, intensity: f32) {
+        if scene.has_reading_place() {
+            self.place = PlaceSound::for_reading(scene, seed, self.sample_rate, intensity);
+        }
+        if let Some(lofi) = &mut self.lofi {
+            lofi.reading_band = Some(ReadingBand::new(
+                Rng::new(seed ^ 0xD85A_B18C_8E0C_A47B),
+                self.sample_rate as f32,
+            ));
+        }
+    }
+
+    #[cfg(feature = "reading-sketch")]
+    pub(crate) fn set_reading_sketch(&mut self, alternate: bool, no_place: bool) {
+        self.place.set_sketch(alternate, no_place);
+    }
+
     pub(crate) fn glide_atmosphere(
         &mut self,
         atmosphere: Atmosphere,
@@ -1937,6 +1958,7 @@ impl AmbientEngine {
     /// harmonic drifts, never on a sounding note.
     pub fn set_intensity(&mut self, intensity: f32) {
         self.conductor.set_intensity(intensity);
+        self.place.set_reading_intensity(intensity);
     }
 
     /// Changes how full the piece is while it plays; see
@@ -2741,14 +2763,41 @@ impl AmbientEngine {
         let mut still_send = (0.0f32, 0.0f32);
         let mut band = (0.0f32, 0.0f32);
         let mut band_send = (0.0f32, 0.0f32);
+        let mut place_step = None;
+        let mut heard_band = heard_band;
+        let new_synthetic = self.place.has_reading_place();
+        let mut any_synthetic = new_synthetic;
+        let mut any_recorded = !new_synthetic;
+        let mut synthetic = f32::from(new_synthetic);
+        let mut train = f32::from(self.place.train());
+        if let Some(fade) = &self.place_fade {
+            let enter = fade.enter();
+            let old_synthetic = fade.has_reading_place();
+            any_synthetic |= old_synthetic;
+            any_recorded |= !old_synthetic;
+            synthetic = synthetic * enter + f32::from(old_synthetic) * (1.0 - enter);
+            train = train * enter + f32::from(fade.train()) * (1.0 - enter);
+        }
+        if train != 0.0 {
+            heard_band[2] *= 1.0 - 0.59 * train;
+        }
         if let Some(lofi) = &mut self.lofi {
             if !lofi.driven && lofi.clock.due(self.frame) {
+                place_step = Some(lofi.groove.next_step());
                 let harmony = self.conductor.harmony();
                 let fullness = self.conductor.fullness();
                 lofi.groove.advance(&harmony, fullness, &mut lofi.events);
                 if !self.skimming {
                     for event in lofi.events.iter() {
-                        lofi.band.play(event);
+                        if any_recorded || matches!(event, crate::groove::Event::Bass { .. }) {
+                            lofi.band.play(event);
+                        }
+                        if any_synthetic {
+                            if let Some(players) = &mut lofi.reading_band {
+                                players.play(event);
+                                lofi.used_reading_band = true;
+                            }
+                        }
                     }
                 }
                 lofi.clock
@@ -2757,7 +2806,13 @@ impl AmbientEngine {
             if !self.skimming {
                 // Each player is turned down inside the band, before its
                 // tape.
-                let frame = lofi.band.tick(heard_band);
+                let frame = lofi.band.tick_reading(
+                    heard_band,
+                    lofi.reading_band
+                        .as_mut()
+                        .filter(|_| lofi.used_reading_band)
+                        .map(|players| (players, synthetic)),
+                );
                 band = frame.direct;
                 band_send = frame.send;
             }
@@ -2974,6 +3029,9 @@ impl AmbientEngine {
             }
         }
         if let Some(reading) = &mut self.reading {
+            if reading.clock.due(self.frame) {
+                place_step = Some(reading.step);
+            }
             let out = reading.tick(
                 self.frame,
                 self.sample_rate,
@@ -3190,9 +3248,9 @@ impl AmbientEngine {
             }
         }
 
-        let mut place = self.place.tick();
+        let mut place = self.place.tick_on(place_step);
         if let Some(fade) = &mut self.place_fade {
-            place = fade.blend(place);
+            place = fade.blend(place, place_step);
             if fade.done() {
                 self.place_fade = None;
             }

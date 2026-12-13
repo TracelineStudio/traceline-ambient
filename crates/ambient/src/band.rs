@@ -12,14 +12,16 @@
 //! The recordings are listed, with their licences, in
 //! `assets/lofi/README.md`.
 
-use crate::dsp::Widen;
+use crate::dsp::{Tone, Widen};
 use crate::groove::{Drum, Event, Tape};
+use crate::machines::Box1;
 use crate::piano::{Piano, Table};
 use crate::rng::Rng;
 use crate::sample::{Hit, Sample, Sampler};
 use crate::spatial::Pair;
 use crate::tuning::Tuning;
 use crate::wear::Wear;
+use crate::DrumKit;
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
@@ -552,6 +554,110 @@ impl Grand {
     }
 }
 
+#[derive(Default)]
+struct Tine {
+    tone: Tone,
+    delay: u32,
+    hold: u32,
+    age: u32,
+    level: f32,
+    pan: f32,
+}
+
+/// The same groove events played without a sample bank. A fixed number of
+/// tines is enough for the keys of several chords to ring over one another.
+pub(crate) struct ReadingBand {
+    keys: [Tine; 12],
+    drums: [Box1; Drum::COUNT],
+    rate: f32,
+}
+
+impl ReadingBand {
+    pub(crate) fn new(mut rng: Rng, rate: f32) -> Self {
+        Self {
+            keys: Default::default(),
+            drums: Drum::NAMED.map(|(_, drum)| Box1::new(drum, &mut rng, rate)),
+            rate,
+        }
+    }
+
+    pub(crate) fn play(&mut self, event: &Event) {
+        match *event {
+            Event::Key {
+                note,
+                velocity,
+                seconds,
+                late,
+            } => {
+                let key = self
+                    .keys
+                    .iter_mut()
+                    .min_by(|a, b| a.level.total_cmp(&b.level))
+                    .unwrap();
+                let hz = 440.0 * 2.0_f32.powf((note - 69) as f32 / 12.0);
+                *key = Tine {
+                    tone: Tone::new(hz / self.rate),
+                    delay: (late.max(0.0) * f64::from(self.rate)) as u32,
+                    hold: (seconds * f64::from(self.rate)) as u32,
+                    age: 0,
+                    level: 0.53 * velocity,
+                    pan: ((note - 64) as f32 / 30.0).clamp(-0.5, 0.5),
+                };
+            }
+            Event::Drum {
+                drum,
+                velocity,
+                late,
+            } => {
+                let gain = match drum {
+                    Drum::Kick => 0.60,
+                    Drum::Snare => 0.36,
+                    _ => 0.26,
+                };
+                self.drums[drum.place()].play(gain * velocity, late, DrumKit::Dry);
+            }
+            Event::Bass { .. } => (),
+        }
+    }
+
+    fn tick(&mut self) -> ((f32, f32), (f32, f32)) {
+        let mut keys = (0.0, 0.0);
+        for key in &mut self.keys {
+            if key.level < 0.00001 {
+                continue;
+            }
+            if key.delay != 0 {
+                key.delay -= 1;
+                continue;
+            }
+            let attack = (key.age as f32 * (330.0 / self.rate)).min(1.0);
+            let fundamental = key.tone.tick();
+            let tine = fundamental * (1.34 - 0.45 * fundamental * fundamental);
+            let sample = attack * sample_envelope(key, self.rate) * tine;
+            keys.0 += sample * (1.0 - key.pan);
+            keys.1 += sample * (1.0 + key.pan);
+        }
+        let mut drums = (0.0, 0.0);
+        for (box_drum, pan) in self
+            .drums
+            .iter_mut()
+            .zip([0.0, 0.10, -0.26, 0.08, -0.18, 0.27])
+        {
+            let sample = box_drum.tick();
+            drums.0 += sample * (1.0 - pan);
+            drums.1 += sample * (1.0 + pan);
+        }
+        (keys, drums)
+    }
+}
+
+fn sample_envelope(key: &mut Tine, rate: f32) -> f32 {
+    let fall = if key.age < key.hold { 2.6 } else { 23.0 };
+    key.age += 1;
+    key.level *= 1.0 - fall / rate;
+    key.level
+}
+
 pub(crate) struct Band {
     sample_rate: f32,
     keys: Keys,
@@ -682,17 +788,39 @@ impl Band {
         self.wear.led = Some(taped);
     }
 
+    #[cfg(test)]
     pub(crate) fn tick(&mut self, heard: [f32; 3]) -> BandFrame {
+        self.tick_reading(heard, None)
+    }
+
+    pub(crate) fn tick_reading(
+        &mut self,
+        heard: [f32; 3],
+        reading: Option<(&mut ReadingBand, f32)>,
+    ) -> BandFrame {
         // The recordings are read at the tape's speed, which wobbles.
         let drift = self.wear.drift();
         let mut keys = match &mut self.grand {
             Some(grand) => grand.tick(),
             None => self.keys.tick(drift),
         };
+        let mut drums = self.kit.tick(drift);
+        if let Some((players, gain)) = reading {
+            let (tines, box_drums) = players.tick();
+            if gain != 0.0 {
+                let blend = |old: (f32, f32), new: (f32, f32)| {
+                    (
+                        old.0 * (1.0 - gain) + new.0 * gain,
+                        old.1 * (1.0 - gain) + new.1 * gain,
+                    )
+                };
+                keys = blend(keys, tines);
+                drums = blend(drums, box_drums);
+            }
+        }
         if self.keys_chorus > 0.0 {
             keys = self.chorus.tick(keys, self.keys_chorus);
         }
-        let drums = self.kit.tick(drift);
         let [heard_keys, heard_bass, heard_drums] = heard;
         let keys = (heard_keys * keys.0, heard_keys * keys.1);
         let drums = (heard_drums * drums.0, heard_drums * drums.1);
