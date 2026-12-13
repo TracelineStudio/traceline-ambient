@@ -6,6 +6,8 @@ import java.nio.ByteOrder
 import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.StandardOpenOption
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
 
 // TRA-155 native adapter: call JNI on control/worker and C on a native callback.
 object ScorePlaybackProbe {
@@ -63,16 +65,32 @@ object ScorePlaybackProbe {
             check(worker.renderOnWorker(workerPcm, frames) == ScorePlayback.OK)
             check(workerPcm.position() == 8 && workerPcm.limit() == 16)
             workerPcm.clear()
-            callback.withUnsafeNativeHandle { handle ->
-                check(runCatching { callback.close() }.exceptionOrNull() is IllegalStateException)
-                check(stopAndDrain(handle, nativePcm, frames) == ScorePlayback.OK)
+            val peer = FutureTask<Unit> {
+                for (operation in listOf<() -> Unit>(
+                    { callback.frames() }, { callback.over() },
+                    { callback.renderOnWorker(nativePcm, frames) },
+                    { callback.withUnsafeNativeHandle { Unit } }, { callback.close() }
+                )) {
+                    check(runCatching(operation).exceptionOrNull() is IllegalStateException)
+                }
+            }
+            val peerThread = Thread(peer, "score-owner-peer")
+            try {
+                callback.withUnsafeNativeHandle { handle ->
+                    peerThread.start()
+                    // A blocked peer cannot finish until this borrow returns.
+                    peer.get(5, TimeUnit.SECONDS)
+                    check(stopAndDrain(handle, nativePcm, frames) == ScorePlayback.OK)
+                }
+            } finally {
+                peerThread.join()
             }
             check(worker.frames() == frames.toLong())
             check(callback.frames() == frames.toLong() && !callback.over())
             check(workerPcm == nativePcm)
             val floats = nativePcm.asFloatBuffer()
             check((0 until floats.capacity()).any { floats.get(it).isFinite() && floats.get(it) != 0f })
-            println("Kotlin score: discovered companion, checked closed owners and rejected buffers; $frames worker frames match drained native callback bits")
+            println("Kotlin score: discovered companion, rejected closed owners, peer use during borrow and bad buffers; $frames worker frames match drained native callback bits")
         } finally {
             worker.close()
             callback.close()

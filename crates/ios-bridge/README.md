@@ -136,9 +136,10 @@ try renderer.withUnsafeNativeHandle { handle in
 }
 ```
 
-`host.loadCompanion` resolves the name within the host's document
-permissions. `host.runAndDrain` is the application's stream code. The
-wrapper does not ship audio output. Keep the final reference on
+Treat the discovered name as untrusted text. `host.loadCompanion`
+resolves it only within the score's authorized document context, not as
+an unrestricted path. `host.runAndDrain` is the application's stream
+code. The wrapper does not ship audio output. Keep the final reference on
 control so `deinit` never runs on audio. A `TracelineScoreError` gives
 status, line and message; line zero means the error applies to the whole
 input. Omit `companion` for a self-contained score.

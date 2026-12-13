@@ -37,7 +37,8 @@ public final class TracelineScore {
     }
 
     public static var abiVersion: UInt32 { ta_score_abi_version() }
-    /// Discover a named companion without validating notation or opening files.
+    /// Discover an untrusted name without validating notation or opening files.
+    /// Resolve it only within the score's authorized document context.
     public static func companionName(in text: String) throws -> String? {
         try withScoreUTF8(text) { input, count in
             var length = 0

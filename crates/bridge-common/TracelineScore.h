@@ -24,8 +24,10 @@ uint32_t ta_score_abi_version(void);
 
 /*
  * Discover the exact album name before looking up companion text. This
- * scans the score header, does not validate notation or open files, and
- * returns TA_SCORE_TEXT_ERROR for invalid UTF-8 or an oversized score.
+ * scans the score header without validating notation or opening files.
+ * Treat the returned name as untrusted text. Resolve it only within the
+ * host's authorized context for the score document. The query returns
+ * TA_SCORE_TEXT_ERROR for invalid UTF-8 or an oversized score.
  * Supply writable, aligned name_bytes. NULL name with zero capacity
  * queries the required length. A short buffer returns TA_SCORE_BUFFER_ERROR
  * and the required length without writing name. Success copies exactly

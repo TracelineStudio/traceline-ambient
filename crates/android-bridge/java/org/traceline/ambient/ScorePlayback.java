@@ -31,7 +31,7 @@ public final class ScorePlayback {
 
     public static native int abiVersion();
 
-    /** Returns the exact album name or null; no files are opened and no notation is validated. */
+    /** Returns an untrusted album name or null. Resolve it only in the authorized document context. */
     public static String companionName(byte[] text) {
         byte[] name = companionNameNative(Objects.requireNonNull(text, "score text"));
         return name == null ? null : new String(name, StandardCharsets.UTF_8);
@@ -83,16 +83,21 @@ public final class ScorePlayback {
         /**
          * Lend a live handle to native control. Use C directly from the callback.
          * Stop and drain all native calls before returning, including on errors.
-         * Do not retain the handle or call any other owner operation inside the
-         * borrow. Never wait for another thread to close the owner from this scope.
+         * Do not retain the handle. Other renderer operations reject while the
+         * native borrow is active, including attempts to close this owner.
          */
-        public synchronized <T> T withUnsafeNativeHandle(NativeBorrow<T> borrow) {
-            long current = available();
-            borrowed = true;
+        public <T> T withUnsafeNativeHandle(NativeBorrow<T> borrow) {
+            long current;
+            synchronized (this) {
+                current = available();
+                borrowed = true;
+            }
             try {
                 return borrow.run(current);
             } finally {
-                borrowed = false;
+                synchronized (this) {
+                    borrowed = false;
+                }
             }
         }
 

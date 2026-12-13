@@ -265,11 +265,14 @@ renderer.use {
 }
 ```
 
-The host supplies `loadCompanion` and `runAndDrain`. A name query reads
-no files and does not validate notation. A `ScorePlayback.ScoreException`
+The host supplies `loadCompanion` and `runAndDrain`. Treat the queried
+name as untrusted text. Resolve it only within the score's authorized
+document context, not as an unrestricted path. A name query reads no
+files and does not validate notation. A `ScorePlayback.ScoreException`
 from parsing or preparing carries the status, line and message. A closed
 owner rejects further calls, and closing it again is a no-op. The unsafe
-borrow must stop and drain the stream before returning, even on errors.
+borrow rejects other renderer operations while active. Stop and drain
+the native stream before returning from it, even on errors.
 
 To pull from a worker instead, allocate a direct `ByteBuffer` once, set
 its byte order to `ByteOrder.nativeOrder()` and reuse it with
