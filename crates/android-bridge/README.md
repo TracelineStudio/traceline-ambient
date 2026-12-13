@@ -240,3 +240,48 @@ peak RSS do not qualify the app mixer, and an emulator does not qualify
 an e-ink reader.
 Repeat the three overlap scenarios with `--reading-budget-live` to time
 live synthesis against its own scene–scene reference.
+
+## Standalone score playback from Kotlin
+
+The same shared library exports the [versioned score C ABI][score-abi].
+Use the canonical `crates/bridge-common/TracelineScore.h` with either
+Android ABI. Package the [Java declarations][score-java] alongside your
+Kotlin code and preserve their binary class and native method names
+when shrinking (`-keep class org.traceline.ambient.ScorePlayback { *; }`).
+
+```kotlin
+val score = ScorePlayback.parse(text.encodeToByteArray(),
+    "shared.txt".encodeToByteArray(), shared.encodeToByteArray())
+val renderer = try {
+    ScorePlayback.prepare(score, rateHz, seed, ScorePlayback.Placement.STEREO)
+} finally {
+    ScorePlayback.destroyScore(score)
+}
+// Give renderer to native stream setup. The native callback calls
+// ta_score_v1_render; it does not attach to the VM or call JNI.
+// Stop and drain the stream, then call ScorePlayback.destroyRenderer(renderer).
+```
+
+Pass `null` for both companion arrays for a self-contained score. A
+`ScorePlayback.ScoreException` carries the status, line and message. To
+pull from a worker instead of a native callback, allocate a direct
+`ByteBuffer` once, set its byte order to `ByteOrder.nativeOrder()` and
+reuse it with `renderOnWorker`. Rendering writes from the start of the
+buffer, ignoring position and limit. Check status and drain or join the
+worker before destruction. Treat handles and seeds in Kotlin `Long` as
+bit patterns; a handle is not an ID and only zero is null.
+
+Use the existing Android build commands above. To check Kotlin control
+and worker rendering on a desktop JVM with a JDK and `kotlinc`:
+
+```sh
+cargo build --locked --release -p traceline-ambient-android
+crates/android-bridge/tests/score-host.sh
+```
+
+The probe compares worker PCM with a native callback on the same host,
+and joins the native thread before destruction. It does not claim that
+Android audio output or any emulator/device timing has been tested.
+
+[score-abi]: ../bridge-common/README.md
+[score-java]: java/org/traceline/ambient/ScorePlayback.java

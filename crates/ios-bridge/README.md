@@ -115,3 +115,41 @@ live synthesis against its own scene–scene reference.
 For iPhone qualification use a disposable device runner linked against
 the same static library, not the simulator. The probe does not run
 inside the reading app or use the system audio output.
+
+## Standalone score playback from Swift
+
+The existing XCFramework build also includes the [versioned score C
+ABI][score-abi] in the `TracelineScoreBridge` module. This module is
+independent of the legacy player and reading transport. Add
+[`TracelineScore.swift`](swift/TracelineScore.swift) to your host target:
+
+```swift
+let score = try TracelineScore(text, companion: ("shared.txt", shared))
+let renderer = try score.prepare(rateHz: rate, seed: seed)
+try renderer.withUnsafeNativeHandle { handle in
+    // Register the handle in a native stream context before starting.
+    // The callback calls ta_score_v1_render. Stop and drain the stream
+    // before leaving this scope, even on a stream error.
+    try host.runAndDrain(handle)
+}
+```
+
+`host.runAndDrain` is the application's stream code. The wrapper does
+not ship an audio output implementation. Keep the final reference on
+control so `deinit` never runs on audio. A `TracelineScoreError` gives
+status, line and message; line zero means the error applies to the whole
+input. Omit `companion` for a self-contained score.
+
+Build the existing XCFramework, then run the packaged C and Swift
+consumers on a booted simulator without signing or installing an app:
+
+```sh
+apps/ios/build.sh
+SIMULATOR_UDID=... crates/ios-bridge/tests/score-sim.sh
+```
+
+The Swift probe uses a native thread to simulate a final in-flight
+callback and joins it before releasing ownership. This tests adapter
+lifetime, not the behavior of an audio device or system stream.
+
+[score-abi]: ../bridge-common/README.md

@@ -1,6 +1,10 @@
 //! JNI control and native stereo rendering for host-owned audio streams.
 
 mod score;
+mod score_playback;
+
+#[path = "../../bridge-common/score.rs"]
+mod score_abi;
 
 #[path = "../../bridge-common/sound.rs"]
 mod sound;
