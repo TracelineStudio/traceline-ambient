@@ -41,8 +41,8 @@ jobs:
           PY
       - name: Test authored scores and playlists
         env:
-          AMBIENT_SCORE_PACK: target/ambient/score-pack
-          AMBIENT_IOS_BUNDLE: target/ambient/ios-catalog
+          AMBIENT_SCORE_PACK: ${{ github.workspace }}/target/ambient/score-pack
+          AMBIENT_IOS_BUNDLE: ${{ github.workspace }}/target/ambient/ios-catalog
         run: |
           cargo test --locked -p traceline-score catalog_ -- --ignored --nocapture
           cargo test --locked -p traceline-ambient-ios catalog_ -- --ignored --nocapture
