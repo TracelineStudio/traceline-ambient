@@ -51,9 +51,12 @@ Last gone through on 2026-11-28, against the commits of that day.
   relative budget for fades at 128 frames. The renderer now skips the
   unused voice group and updates modulation without rebuilding patches;
   that change also missed the relative target at 128 frames on iPhone.
-  Preparing score frames ahead of immediate overlaps has been tried
-  locally; it still needs physical qualification. Android has not been
-  measured.
+  With score frames prepared ahead of immediate overlaps, all iPhone
+  score scenarios met the budget at 128 and 256 frames, including fades
+  with live synthesis. One solo-scene call took 2.933 ms in a 2.667 ms
+  period, so the full matrix failed. These timings predate integration
+  with the shared native render loop. The integrated binary has not been
+  timed on iPhone, and no physical Android phone has been measured.
 - **About two hundred tests**, run by hand: see the last entry.
 
 [cue sketches]: ../examples/scores/reading-cues.md

@@ -52,11 +52,26 @@ calling `ta_sound_destroy` on control. The `ta_player_*` ABI is separate.
 ## Local C and simulator checks
 
 From the repository root on Apple silicon with Xcode and the Rust iOS
-targets installed:
+targets installed, run the tests that do not need the music catalog:
 
 ```sh
 cargo test --locked -p traceline-ambient-ios
 cargo test --locked -p traceline-score --test reading_sound -- --nocapture
+```
+
+The catalog pass also checks transitions with Shapes and Drift, including
+which tempo the listener hears when a fade starts. Stage the verified pack
+and give Cargo its absolute path so each test can find it:
+
+```sh
+python3 tools/score-pack.py
+AMBIENT_SCORE_PACK="$PWD/target/ambient/score-pack" \
+  cargo test --locked -p traceline-score catalog_ -- --ignored --nocapture
+```
+
+Build and run the native probes:
+
+```sh
 cargo build --locked --release -p traceline-ambient-ios
 xcrun --sdk macosx clang -std=c11 -O2 -Wall -Wextra -Werror \
   -I crates/ios-bridge/include crates/ios-bridge/tests/reading_sound.c \
