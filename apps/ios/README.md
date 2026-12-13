@@ -237,9 +237,10 @@ saved package.
   The whole-work journey takes the full runtime of Blazing Rides. The
   probe is not part of the Release build. The transport journeys also read
   artwork from `MPNowPlayingInfoCenter` and request a 24-point preview
-  during playback, Pause, Resume and an authored handoff. They check that
-  Now Playing clears on Stop and at the natural ending. These readings do
-  not prove what the system shows on a physical iPhone.
+  during playback, Pause, Resume and an authored handoff. They read the
+  published elapsed position on Pause and Resume, and check that Now
+  Playing clears on Stop and at the natural ending. These readings do not
+  prove what the system shows on a physical iPhone.
 
   ```sh
   xcodebuild -project apps/ios/TracelineAmbient.xcodeproj \
@@ -280,6 +281,12 @@ saved package.
   The tests check rejection before conversion and watch bytes after a valid
   header with an overlong body. Stop the fixture and delete the disposable
   Simulator when done.
+- For a playback artwork comparison, use the same Dynamic Island iPhone and
+  solo score for both builds. Record the model and iOS version. Capture the
+  compact and expanded Island and the Lock Screen. Note which image each
+  slot shows, whether it is legible at the compact size, and what tapping
+  artwork does where iOS offers it. Verify Pause and Play on the Lock
+  Screen itself.
 - A Simulator run and unsigned device link do not establish device readiness.
   A signed iPhone run must check offline playback, 30 minutes screen-locked,
   Lock Screen controls, interruption and route recovery, render timing and
