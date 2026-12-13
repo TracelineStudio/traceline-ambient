@@ -1036,13 +1036,13 @@ impl<'a> PlaylistRun<'a> {
             }
             // Up to the moment the next entry is due, so that the change
             // falls on the same frame however the buffer is cut.
-            let until = match due.saturating_sub(self.since) {
+            let available = (out.len() / 2) as u64;
+            let frames = match due.saturating_sub(self.since) {
                 // Nothing follows, or the deck is busy: no change to wait
                 // for.
-                0 => usize::MAX,
-                frames => frames as usize,
-            };
-            let frames = (out.len() / 2).min(until);
+                0 => available,
+                until => until.min(available),
+            } as usize;
             if frames == 0 {
                 // A lone trailing sample: silence, as an engine gives.
                 out.fill(0.0);

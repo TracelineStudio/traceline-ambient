@@ -1,5 +1,8 @@
 //! Public Rust consumer checks for the approved library integration contract.
 
+#[path = "support/heap.rs"]
+mod heap;
+
 use std::{
     fs,
     mem::MaybeUninit,
@@ -103,6 +106,20 @@ fn check_document(fixture: &Fixture) {
         "{inner}"
     );
 
+    for lane in ["lead2", "sequence2"] {
+        let companion = companion.trim_end();
+        let setting_line = companion.lines().count() + 3;
+        let invalid = format!("{companion}\n\n[sound {lane}]\ninstrument recording\n");
+        let deferred = Piece::parse_document(score, |_| Ok(&invalid)).unwrap_err();
+        assert_eq!(deferred.line, fixture.album_line);
+        assert!(
+            deferred.message.contains(&format!("line {setting_line}:"))
+                && deferred.message.contains("as in « recording break »"),
+            "{lane}: {deferred}"
+        );
+        println!("document: deferred {lane} setting: {deferred}");
+    }
+
     let limit = 1_048_576;
     let boundary = padded_document(score, limit);
     let companion_boundary = padded_document(companion, limit);
@@ -125,7 +142,11 @@ fn check_document(fixture: &Fixture) {
     let oversized_album = Piece::parse_document(score, |_| Ok(&too_large_album)).unwrap_err();
     assert_eq!(oversized_album.line, fixture.album_line);
     assert!(oversized_album.message.contains("shorten the companion"));
-    println!("document: {limit} bytes accepted per input; missing: {missing}; invalid: {inner}; oversized score (line {}): {oversized}; oversized companion: {oversized_album}", oversized.line);
+    let legacy =
+        Piece::parse_document_with_expansion_limit(&too_large_score, |_| Ok(&too_large_album))
+            .expect("existing player imports have no byte cap below the expansion limit");
+    assert_eq!(legacy.title(), fixture.title);
+    println!("document: {limit} bytes accepted per input; missing: {missing}; invalid: {inner}; oversized score (line {}): {oversized}; oversized companion: {oversized_album}; legacy route accepts both at one byte over the embedding cap", oversized.line);
 }
 
 fn same_pcm(actual: &[f32], expected: &[f32]) {
@@ -190,29 +211,35 @@ fn check_pcm(fixture: &Fixture) {
 
         let mut initialized = AmbientEngine::prepare_piece(spec, parse(), None).unwrap();
         let mut actual = vec![f32::NAN; 2 * FRAMES + 1];
-        for chunk in actual.chunks_mut(2 * 127) {
-            initialized.render(chunk);
-        }
+        let initialized_heap = heap::observe(|| {
+            for chunk in actual.chunks_mut(2 * 127) {
+                initialized.render(chunk);
+            }
+        });
         same_pcm(&actual[..2 * FRAMES], &expected);
         assert_eq!(actual[2 * FRAMES].to_bits(), 0);
         assert_eq!(initialized.frames_rendered(), FRAMES as u64);
 
         let mut uninitialized = AmbientEngine::prepare_piece(spec, parse(), None).unwrap();
-        let mut output = vec![MaybeUninit::uninit(); 2 * FRAMES + 1];
+        let mut output = vec![MaybeUninit::new(f32::NAN); 2 * FRAMES + 1];
         uninitialized.render_uninit(&mut []);
         assert_eq!(uninitialized.frames_rendered(), 0);
-        for chunk in output.chunks_mut(2 * 193) {
-            uninitialized.render_uninit(chunk);
-        }
-        // The API promises to initialize every element, including the tail.
+        let uninitialized_heap = heap::observe(|| {
+            for chunk in output.chunks_mut(2 * 193) {
+                uninitialized.render_uninit(chunk);
+            }
+        });
         let actual: Vec<_> = output
             .into_iter()
+            // Every slot started as a valid NaN, even if a write is skipped.
             .map(|sample| unsafe { sample.assume_init() })
             .collect();
         same_pcm(&actual[..2 * FRAMES], &expected);
         assert_eq!(actual[2 * FRAMES].to_bits(), 0);
         assert_eq!(uninitialized.frames_rendered(), FRAMES as u64);
+        assert_eq!([initialized_heap, uninitialized_heap], [[0; 3]; 2]);
         println!("PCM: {FRAMES} stereo frames at {RATE} Hz, seed {seed}, {spatial:?}; {nonzero} nonzero samples; both buffer forms match legacy bits, odd tails zeroed");
+        println!("heap calls (allocations, reallocations, frees): initialized {initialized_heap:?}, MaybeUninit {uninitialized_heap:?}");
     }
 }
 
@@ -340,6 +367,49 @@ fn check_playlist(fixture: &Fixture) {
 }
 
 #[test]
+fn offline_playlist_renders_with_a_transition_beyond_u32() {
+    check_wide_playlist();
+}
+
+fn check_wide_playlist() {
+    // At 192 kHz this length is 2^32 frames, which truncates to zero
+    // if converted to a 32-bit index before bounding the render block.
+    const RATE: u32 = 192_000;
+    let fixture = Fixture::local();
+    let playlist = fs::read_to_string(fixture.playlist_path())
+        .unwrap()
+        .replacen("passes 1", "minutes 372.82702223", 1);
+    let playlist = Playlist::parse(&playlist).unwrap();
+    let references: Vec<_> = (0..fixture.references.len())
+        .map(|index| fixture.score(index))
+        .collect();
+    let companion = fixture.companion();
+    assert_eq!(playlist.transition_frame(0, RATE), 1 << 32);
+    let resolved = playlist
+        .resolve(|reference| {
+            let index = fixture
+                .references
+                .iter()
+                .position(|&name| name == reference)
+                .unwrap();
+            fixture.document(&references[index], &companion)
+        })
+        .unwrap();
+    let spec = RenderSpec::new(RATE, SEED, Spatial::Stereo).unwrap();
+    let mut run = resolved.start_offline(spec, None);
+    let first = fixture.document(&references[0], &companion).unwrap();
+    let mut engine = AmbientEngine::prepare_piece(spec, first, None).unwrap();
+    let mut actual = [0.0; 512];
+    let mut expected = [0.0; 512];
+    run.render(&mut actual);
+    engine.render(&mut expected);
+    assert!(expected.iter().any(|sample| *sample != 0.0));
+    same_pcm(&actual, &expected);
+    assert_eq!(run.index(), 0);
+    println!("playlist: 256 frames match direct playback with a transition at 2^32 frames");
+}
+
+#[test]
 #[ignore = "requires the verified music catalog staged by tools/score-pack.py"]
 fn catalog_embedding_blazing_rides() {
     let fixture = Fixture {
@@ -362,4 +432,5 @@ fn catalog_embedding_blazing_rides() {
     check_document(&fixture);
     check_pcm(&fixture);
     check_playlist(&fixture);
+    check_wide_playlist();
 }

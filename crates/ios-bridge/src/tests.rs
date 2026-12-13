@@ -117,6 +117,25 @@ fn document_playback_uses_the_validated_score_without_reopening_its_file() {
 }
 
 #[test]
+fn legacy_document_import_does_not_apply_the_embedding_byte_cap() {
+    // The existing C entry point keeps its expansion-only rule; the host
+    // app, not this symbol, decides how many bytes to read from a picker.
+    let mut text = std::fs::read_to_string(scores_dir().join("courtyard.txt")).unwrap();
+    text.push_str("\n# ");
+    text.push_str(&" ".repeat(Piece::MAX_DOCUMENT_BYTES + 1 - text.len()));
+    let score = unsafe { ta_score_parse(text.as_ptr(), text.len(), ptr::null_mut()) };
+    assert!(
+        !score.is_null(),
+        "the legacy symbol accepts the oversized comment"
+    );
+    let title = unsafe { CStr::from_ptr(ta_score_title(score)) }
+        .to_bytes()
+        .to_vec();
+    unsafe { ta_score_destroy(score) };
+    assert_eq!(title, b"Courtyard");
+}
+
+#[test]
 fn document_errors_name_the_parser_line_and_the_missing_companion() {
     let malformed =
         "format 1\ntitle Evening\nkey d unknown-mode\n[a]\nbars 2\nstrings: [c3 g3 e4]:32\n";

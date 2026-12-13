@@ -3485,18 +3485,28 @@ impl Piece {
                     .into(),
             });
         }
+        Self::parse_document_with_expansion_limit(text, |name| {
+            let shared = companion(name)?;
+            if shared.len() > Self::MAX_DOCUMENT_BYTES {
+                return Err(format!(
+                    "the album « {name} » exceeds 1 MiB: shorten the companion notation"
+                ));
+            }
+            Ok(shared)
+        })
+    }
+
+    /// Compatibility path for existing player imports that bound notation
+    /// expansion but historically did not cap the UTF-8 bytes.
+    #[doc(hidden)]
+    pub fn parse_document_with_expansion_limit<'a>(
+        text: &str,
+        companion: impl Fn(&str) -> Result<&'a str, String>,
+    ) -> Result<Self, PieceError> {
         Self::read_budgeted(
             text,
             false,
-            |name| {
-                let shared = companion(name)?;
-                if shared.len() > Self::MAX_DOCUMENT_BYTES {
-                    return Err(format!(
-                        "the album « {name} » exceeds 1 MiB: shorten the companion notation"
-                    ));
-                }
-                Ok(Cow::Borrowed(shared))
-            },
+            |name| companion(name).map(Cow::Borrowed),
             ParseBudget(Some(DOCUMENT_ITEMS)),
         )
     }
@@ -3560,7 +3570,7 @@ impl Piece {
         // Whether the piece comes round, if it says, and the line that does.
         let mut repeats: Option<(usize, bool)> = None;
         let mut sounds = Sounds::default();
-        let mut seconds: Vec<(String, String, String, usize)> = Vec::new();
+        let mut seconds = Vec::new();
         let mut sections: Vec<Section> = Vec::new();
         let mut drafts: Vec<SectionDraft> = Vec::new();
         let mut parts: Vec<PartDraft> = Vec::new();
@@ -3605,11 +3615,22 @@ impl Piece {
             }
             None => None,
         };
+        // Companion diagnostics point to both the album directive and
+        // the line inside the album, even for validation deferred below.
+        let located = |line, inside, message: String| PieceError {
+            line,
+            message: match (inside, named) {
+                (Some(inside), Some((_, name))) => {
+                    format!("in the album « {name} », line {inside}: {message}")
+                }
+                _ => message,
+            },
+        };
         let mut lines: Vec<(usize, Option<usize>, &str)> = Vec::new();
         let mut add_line = |line, inside, raw| -> Result<(), PieceError> {
             budget
                 .charge(|| 1)
-                .map_err(|message| PieceError { line, message })?;
+                .map_err(|message| located(line, inside, message.into()))?;
             lines.push((line, inside, raw));
             Ok(())
         };
@@ -3630,17 +3651,7 @@ impl Piece {
         let mut retouching = false;
 
         for (line, inside, raw) in lines {
-            // An error in the album is reported at the line that names
-            // it, with where in the album it is.
-            let fail = |message: String| PieceError {
-                line,
-                message: match (inside, named) {
-                    (Some(inside), Some((_, name))) => {
-                        format!("in the album « {name} », line {inside}: {message}")
-                    }
-                    _ => message,
-                },
-            };
+            let fail = |message| located(line, inside, message);
             // The album ends where the piece resumes, whatever block its
             // last line was in.
             if in_album && inside.is_none() {
@@ -4042,7 +4053,7 @@ impl Piece {
                 (Block::Sound(machine), _)
                     if matches!(machine.as_str(), "sequence2" | "lead2") =>
                 {
-                    seconds.push((machine.clone(), key.to_string(), value.to_string(), line));
+                    seconds.push((machine.clone(), key.to_string(), value.to_string(), line, inside));
                 }
                 (Block::Sound(machine), _) => {
                     set_sound(&mut sounds, machine, key, value).map_err(fail)?;
@@ -4781,11 +4792,9 @@ impl Piece {
             pan: sounds.lead2.pan,
             ..sounds.lead
         };
-        for (machine, key, value, line) in &seconds {
-            set_sound(&mut sounds, machine, key, value).map_err(|message| PieceError {
-                line: *line,
-                message,
-            })?;
+        for (machine, key, value, line, inside) in seconds {
+            set_sound(&mut sounds, &machine, &key, &value)
+                .map_err(|message| located(line, inside, message))?;
         }
         // A chord on a line is for an instrument, which holds several
         // notes at once: a synthesiser holds one. And since a piece is
