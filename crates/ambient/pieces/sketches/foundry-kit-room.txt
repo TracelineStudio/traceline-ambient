@@ -10,7 +10,7 @@
 # this one is kept, and « foundry.txt » has taken the kit at that level.
 #
 # Play it, with a general bank under ours:
-#   cargo run -p traceline-ambient --release \
+#   cargo run -p traceline-score --release \
 #       --features playback,soundfont --example play -- \
 #       --piece crates/ambient/pieces/sketches/foundry-kit-room.txt \
 #       --soundfont target/ambient/bank-sources/MuseScore_General.sf2 \

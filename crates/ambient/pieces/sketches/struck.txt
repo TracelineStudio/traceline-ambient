@@ -2,7 +2,7 @@
 # modes, one after the other and then together.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/sketches/struck.txt
 
 format 1

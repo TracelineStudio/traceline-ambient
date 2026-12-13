@@ -28,7 +28,7 @@
 # again.
 #
 # To build it, the general bank once fetched by ../fetch.sh:
-#   cargo run -p traceline-ambient --release --features soundfont \
+#   cargo run -p traceline-score --release --features soundfont \
 #       --example bank -- crates/ambient/bank/sketches/short-strings.txt \
 #       --out target/ambient/sketches/short-strings.sf2
 

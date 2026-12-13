@@ -8,7 +8,7 @@
 # At sixty beats a minute a bar is four seconds: 900 bars are the hour.
 #
 # Kept as a sketch. Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/hour-written.txt
 

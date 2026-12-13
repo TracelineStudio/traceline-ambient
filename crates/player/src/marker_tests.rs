@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
     sync::atomic::{AtomicU64, Ordering},
 };
-use traceline_ambient::{AmbientConfig, AmbientEngine, PlaybackPosition};
+use traceline_score::{AmbientConfig, AmbientEngine, PlaybackPosition};
 
 pub(crate) struct Scratch(pub PathBuf);
 impl Scratch {
@@ -225,7 +225,7 @@ fn companion_paths_stay_beside_the_opened_score() {
 fn album_changes_warn_without_rewriting_old_positions_and_copy_retains_context() {
     let scratch = Scratch::new();
     let original = score("nebula-7.txt");
-    for source in traceline_ambient::Piece::sources(&original.path) {
+    for source in traceline_score::Piece::sources(&original.path) {
         fs::copy(&source, scratch.0.join(source.file_name().unwrap())).unwrap();
     }
     let path = scratch.0.join("nebula-7.txt");

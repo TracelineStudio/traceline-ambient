@@ -2,7 +2,7 @@
 //! float, or 16-bit with `--bits 16`, which every player reads.
 //!
 //! ```text
-//! cargo run -p traceline-ambient --release --example render -- \
+//! cargo run -p traceline-score --release --example render -- \
 //!     --seed 7 --minutes 5 --out target/ambient/ambient-7.wav
 //! ```
 //!
@@ -30,7 +30,7 @@
 //! widening. Keep the 32 bits for tracks to be mixed elsewhere.
 //!
 //! ```text
-//! cargo run -p traceline-ambient --release --example render -- \
+//! cargo run -p traceline-score --release --example render -- \
 //!     --piece crates/ambient/pieces/lantern.txt \
 //!     --stems target/ambient/lantern-stems --out target/ambient/lantern.wav
 //! ```
@@ -51,7 +51,7 @@
 //! end unless `--minutes` says otherwise: an album, in one file.
 //!
 //! ```text
-//! cargo run -p traceline-ambient --release --example render -- \
+//! cargo run -p traceline-score --release --example render -- \
 //!     --playlist crates/ambient/playlists/nebula.txt --bits 16 \
 //!     --out target/ambient/nebula.wav
 //! ```
@@ -67,8 +67,8 @@
 
 use std::fs::File;
 use std::io::{BufWriter, Write};
-use traceline_ambient::finish::{finish, Finish};
-use traceline_ambient::{
+use traceline_score::finish::{finish, Finish};
+use traceline_score::{
     AmbientConfig, AmbientEngine, Atmosphere, Heard, Piece, Playlist, PlaylistRun, SoundBank,
     Spatial, Style, Tracks,
 };

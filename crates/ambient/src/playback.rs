@@ -454,13 +454,13 @@ impl Player {
     /// with the default output's own sample rate in place of the given one.
     ///
     /// ```no_run
-    /// use traceline_ambient::{AmbientConfig, AmbientEngine, Player};
+    /// use traceline_score::{AmbientConfig, AmbientEngine, Player};
     ///
     /// let player = Player::start_engine_with_volume(
     ///     AmbientConfig::default(), 0.0, AmbientEngine::new,
     /// )?;
     /// player.set_volume(0.25);
-    /// # Ok::<(), traceline_ambient::PlaybackError>(())
+    /// # Ok::<(), traceline_score::PlaybackError>(())
     /// ```
     pub fn start_engine_with_volume(
         config: AmbientConfig,

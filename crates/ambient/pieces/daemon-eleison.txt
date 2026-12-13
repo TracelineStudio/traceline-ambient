@@ -162,7 +162,7 @@
 # are their synthesiser and the choir is the string machine.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback,soundfont \
+#   cargo run -p traceline-score --release --features playback,soundfont \
 #       --example play -- \
 #       --piece crates/ambient/pieces/daemon-eleison.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2

@@ -3,7 +3,7 @@ use std::{
     path::{Path, PathBuf},
     time::{Duration, Instant},
 };
-use traceline_ambient::PlaylistRun;
+use traceline_score::PlaylistRun;
 
 const SEED: u64 = 1;
 const BLOCKS: [usize; 6] = [256, 511, 127, 1024, 4096, 73];

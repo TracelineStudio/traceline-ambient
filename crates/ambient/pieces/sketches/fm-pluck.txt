@@ -8,7 +8,7 @@
 # The three sketches of it are fm-keys, fm-bells and fm-pluck.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/sketches/fm-pluck.txt
 #
 # Three settings make the sound, and all three can be changed and saved

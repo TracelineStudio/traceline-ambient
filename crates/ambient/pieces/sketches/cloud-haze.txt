@@ -15,7 +15,7 @@
 # cloud-freeze.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/sketches/cloud-haze.txt
 #
 # Five settings make it, and all can be changed and saved while it

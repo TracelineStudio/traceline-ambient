@@ -13,7 +13,7 @@ décrits dans [`notation.fr.md`](notation.fr.md).
 ## Jouer une playlist
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --playlist crates/ambient/playlists/evening.txt
+cargo run -p traceline-score --release --features playback --example play -- --playlist crates/ambient/playlists/evening.txt
 ```
 
 Chaque entrée joue pendant ses minutes, puis la suivante arrive. À tout
@@ -123,7 +123,7 @@ s'arrête. Le programme de rendu l'écrit en entier, jusqu'à sa fin, sans
 qu'on lui dise sa durée :
 
 ```text
-cargo run -p traceline-ambient --release --example render -- \
+cargo run -p traceline-score --release --example render -- \
     --playlist crates/ambient/playlists/nebula.txt --bits 16 \
     --out target/ambient/album/Nebula.wav
 ```
@@ -139,7 +139,7 @@ crête ne dépasse -1 décibel, et les passages les plus forts sont
 légèrement retenus :
 
 ```text
-cargo run -p traceline-ambient --release --example render -- \
+cargo run -p traceline-score --release --example render -- \
     --playlist crates/ambient/playlists/nebula.txt --bits 16 --finish \
     --out target/ambient/album/Nebula.wav
 ```

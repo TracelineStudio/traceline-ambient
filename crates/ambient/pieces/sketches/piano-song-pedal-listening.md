@@ -20,7 +20,7 @@ From the repository root, choose `grand`, `soft` or `soft-dark` for
 ```sh
 take=grand
 score="crates/ambient/pieces/sketches/piano-song-pedal-$take.txt"
-cargo run --locked -p traceline-ambient --release --features playback \
+cargo run --locked -p traceline-score --release --features playback \
   --example play -- --seed 7 --stereo --piece "$score"
 ```
 
@@ -32,10 +32,10 @@ out=target/ambient/pedal-listening
 mkdir -p "$out"
 for take in grand soft soft-dark; do
   score="crates/ambient/pieces/sketches/piano-song-pedal-$take.txt"
-  cargo run --locked -p traceline-ambient --release --example render -- \
+  cargo run --locked -p traceline-score --release --example render -- \
     --seed 7 --rate 48000 --minutes 0.7875 --piece "$score" \
     --out "$out/$take-stereo.wav"
-  cargo run --locked -p traceline-ambient --release --example render -- \
+  cargo run --locked -p traceline-score --release --example render -- \
     --seed 7 --rate 48000 --minutes 0.7875 --piece "$score" --binaural \
     --out "$out/$take-headphone.wav"
 done

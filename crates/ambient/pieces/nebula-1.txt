@@ -2,7 +2,7 @@
 # machines. Four chords in D minor, two bars each, all the way through.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/nebula-1.txt
 
 format 1

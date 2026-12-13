@@ -7,7 +7,7 @@
 # turns out to have been a dance all along.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/nebula-4.txt
 #
 # Or after the first three parts, as one piece of music:

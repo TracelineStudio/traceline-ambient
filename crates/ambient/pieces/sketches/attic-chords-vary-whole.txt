@@ -16,7 +16,7 @@
 # sixty-four bars at seed 1.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/sketches/attic-chords-vary-whole.txt
 
 format 1

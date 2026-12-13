@@ -1,6 +1,6 @@
 # Roadmap
 
-What `traceline-ambient` is meant to do next. An entry says what is wanted
+What Traceline Score is meant to do next. An entry says what is wanted
 and why, not how. What is built is kept to a line or two, so that what is
 left is read against it; how it was built is in the commits.
 
@@ -150,9 +150,10 @@ Applications folder, with runtime shaders and embedded sounds. Its
 installed window was checked outside the source folder, without playing
 audio; that launch is not a listening check.
 
-On macOS and iPhone, the installed player registers `.tlscore` as a text
-score it can view. The viewer opens one score and waits for Play. Older
-`.tlambient` and score `.txt` files still open by hand. The iPhone reads
+New scores use `.tlscore`. On macOS and iPhone, the installed player
+registers it as a text score it can view. The viewer opens one score and
+waits for Play. Older `.tlambient` and score `.txt` files still open by
+hand. The iPhone reads
 external scores without looking for companion files; bundled score taps
 still play. This changes opening, not the sound of a score. A player
 reader for playlists or packaged albums is still separate work.

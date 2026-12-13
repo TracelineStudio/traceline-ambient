@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::time::{Duration, SystemTime};
-use traceline_ambient::{
+use traceline_score::{
     AmbientConfig, AmbientEngine, Heard, Piece, PlaybackError, Player, VolumeControl,
 };
 
@@ -1249,7 +1249,7 @@ mod tests {
                 score.piece.clone(),
             );
             engine.render(&mut vec![0.0; frame_count as usize * 2]);
-            let position = traceline_ambient::PlaybackPosition {
+            let position = traceline_score::PlaybackPosition {
                 frames: engine.frames_rendered(),
                 place: engine.place(),
             };

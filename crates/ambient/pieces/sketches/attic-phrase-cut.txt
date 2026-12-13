@@ -17,7 +17,7 @@
 # phrase ends: a short chord, often a single bar, before the phrase turns.
 #
 # Play it, at a seed where the first phrase would run over:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/sketches/attic-phrase-cut.txt --seed 24
 
 format 1

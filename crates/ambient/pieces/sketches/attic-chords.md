@@ -202,14 +202,14 @@ track.
 The sketch, on the chords it writes:
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --piece crates/ambient/pieces/sketches/attic-chords-degrees.txt --seed 1
+cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/sketches/attic-chords-degrees.txt --seed 1
 ```
 
 Attic, whose band draws the same chords over its first thirty-two bars at
 that seed, 1:44, and then goes on to others:
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --piece crates/ambient/pieces/attic.txt --seed 1
+cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/attic.txt --seed 1
 ```
 
 The two are not on the same footing bar for bar: the same chords, and

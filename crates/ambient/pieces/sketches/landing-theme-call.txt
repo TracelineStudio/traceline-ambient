@@ -15,7 +15,7 @@
 # each chord, a bar to ask and a bar to answer.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/sketches/landing-theme-call.txt
 
 format 1

@@ -7,9 +7,9 @@
 # « fm-keys » by its two « tine » lines and nothing else.
 #
 # Play it, then the one without:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/sketches/fm-keys-tine.txt
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/sketches/fm-keys.txt
 #
 # « tine » goes from 0, none, to 1. Change it and save while it plays: at

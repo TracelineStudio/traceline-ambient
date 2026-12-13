@@ -4,7 +4,7 @@
 #
 # Make the recording, from the root of the repository:
 #   mkdir -p target/ambient/recordings
-#   cargo run -p traceline-ambient --release --example render -- \
+#   cargo run -p traceline-score --release --example render -- \
 #       --piece crates/ambient/pieces/sketches/recording-break-source.txt \
 #       --from 0:04.2 --minutes 0.09 --bits 16 \
 #       --out target/ambient/recordings/break.wav

@@ -8,7 +8,7 @@
 # tuning-equal, tuning-just, tuning-pythagorean, tuning-septimal.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/sketches/tuning-just.txt
 #
 # The pad is set almost still, « detune 2 », so that what is heard is the

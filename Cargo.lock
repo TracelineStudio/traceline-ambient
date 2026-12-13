@@ -5110,26 +5110,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
-name = "traceline-ambient"
-version = "0.1.0"
-dependencies = [
- "cpal",
- "rustysynth",
-]
-
-[[package]]
 name = "traceline-ambient-android"
 version = "0.1.0"
 dependencies = [
  "jni",
- "traceline-ambient",
+ "traceline-score",
 ]
 
 [[package]]
 name = "traceline-ambient-ios"
 version = "0.1.0"
 dependencies = [
- "traceline-ambient",
+ "traceline-score",
 ]
 
 [[package]]
@@ -5142,9 +5134,17 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
- "traceline-ambient",
+ "traceline-score",
  "unicode-segmentation",
  "url",
+]
+
+[[package]]
+name = "traceline-score"
+version = "0.1.0"
+dependencies = [
+ "cpal",
+ "rustysynth",
 ]
 
 [[package]]

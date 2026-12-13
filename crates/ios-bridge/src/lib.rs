@@ -11,7 +11,7 @@ use std::{
         Arc,
     },
 };
-use traceline_ambient::{AmbientConfig, AmbientEngine, Piece, Playlist, SoundBank};
+use traceline_score::{AmbientConfig, AmbientEngine, Piece, Playlist, SoundBank};
 
 mod sequence;
 #[path = "../../bridge-common/sound.rs"]

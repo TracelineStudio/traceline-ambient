@@ -4,7 +4,7 @@ set -euo pipefail
 if [[ $# -gt 0 ]]; then
     if [[ $# -eq 1 && $1 == --help ]]; then
         echo 'Usage: crates/player/install-macos.sh'
-        echo 'Build and install Traceline Ambient.app in ~/Applications (macOS only).'
+        echo 'Install Traceline Score at ~/Applications/Traceline Ambient.app (macOS only).'
         echo 'Requires Xcode and Rust 1.100.0 through rustup.'
         echo 'Set RUSTUP_TOOLCHAIN to use another installed Rust 1.100 or later.'
         exit 0
@@ -78,7 +78,8 @@ cat > "$bundle/Contents/Info.plist" <<'PLIST'
 <dict>
     <key>CFBundleExecutable</key><string>traceline-player</string>
     <key>CFBundleIdentifier</key><string>org.traceline.ambient.player</string>
-    <key>CFBundleName</key><string>Traceline Ambient</string>
+    <key>CFBundleName</key><string>Traceline Score</string>
+    <key>CFBundleDisplayName</key><string>Traceline Score</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>CFBundleDocumentTypes</key>

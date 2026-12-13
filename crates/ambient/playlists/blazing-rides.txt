@@ -13,13 +13,13 @@
 # one they still play, each instrument on its stand-in.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback,soundfont \
+#   cargo run -p traceline-score --release --features playback,soundfont \
 #       --example play -- \
 #       --playlist crates/ambient/playlists/blazing-rides.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2
 #
 # Or write it to a file, whole, to its end:
-#   cargo run -p traceline-ambient --release --features soundfont \
+#   cargo run -p traceline-score --release --features soundfont \
 #       --example render -- \
 #       --playlist crates/ambient/playlists/blazing-rides.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2 --bits 16 \

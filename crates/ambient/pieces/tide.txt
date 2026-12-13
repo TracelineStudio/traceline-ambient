@@ -5,7 +5,7 @@
 # is picked for a pass, and the play line sometimes lets the tide ebb.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/tide.txt
 
 format 1

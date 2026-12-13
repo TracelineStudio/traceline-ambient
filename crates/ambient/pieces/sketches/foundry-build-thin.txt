@@ -16,7 +16,7 @@
 # the loss is meant. It is kept as what not to do.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/foundry-build-thin.txt
 

@@ -17,7 +17,7 @@ of interleaved Float32 stereo samples. Stop and drain the callback before
 moving the renderer back to the control thread to drop it.
 
 ```rust
-use traceline_ambient::{
+use traceline_score::{
     seed_from_text, Intensity, Scene, SoundEngine, SoundEvent, SoundState,
     Style, Transition,
 };

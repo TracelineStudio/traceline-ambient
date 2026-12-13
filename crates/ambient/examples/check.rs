@@ -6,7 +6,7 @@
 //! lines is in each of its sections, with the clicks of each.
 //!
 //! ```text
-//! cargo run -p traceline-ambient --release --example check -- \
+//! cargo run -p traceline-score --release --example check -- \
 //!     crates/ambient/pieces/*.txt
 //! ```
 //!
@@ -164,17 +164,17 @@
 //! Each row gives the piece at its worst seed, and where to listen:
 //!
 //! ```text
-//! cargo run -p traceline-ambient --release --example render -- \
+//! cargo run -p traceline-score --release --example render -- \
 //!     --piece crates/ambient/pieces/cloister.txt --seed 2 --minutes 4
 //! ```
 
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
-use traceline_ambient::finish::Meter;
-use traceline_ambient::levels::Levels;
-use traceline_ambient::levels::{comes_back, falls, rings, under, Clicks, RUNG_OUT};
-use traceline_ambient::{
+use traceline_score::finish::Meter;
+use traceline_score::levels::Levels;
+use traceline_score::levels::{comes_back, falls, rings, under, Clicks, RUNG_OUT};
+use traceline_score::{
     AmbientConfig, AmbientEngine, Ending, Heard, Held, PartLevel, Passage, Piece, Playlist,
     PlaylistRun, Round, SoundBank, Spatial, Style,
 };

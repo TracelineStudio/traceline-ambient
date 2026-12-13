@@ -12,7 +12,7 @@
 # The author heard it on 2026-12-03 and said it was good.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/voice-soprano-mix.txt
 

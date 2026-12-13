@@ -1,7 +1,7 @@
 //! Builds our bank of sampled instruments from its recipe.
 //!
 //! ```text
-//! cargo run -p traceline-ambient --release --features soundfont --example bank -- \
+//! cargo run -p traceline-score --release --features soundfont --example bank -- \
 //!     crates/ambient/bank/recipe.txt
 //! ```
 //!
@@ -15,8 +15,8 @@
 //! their numbers: what a recipe can take from it.
 
 use std::path::PathBuf;
-use traceline_ambient::bank::{build, Bank, Recipe};
-use traceline_ambient::SoundBank;
+use traceline_score::bank::{build, Bank, Recipe};
+use traceline_score::SoundBank;
 
 fn megabytes(bytes: usize) -> String {
     format!("{:.1} MB", bytes as f64 / 1e6)

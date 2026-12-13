@@ -13,7 +13,7 @@
 # cello was taken, and is in the piece; the horns were not.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback,soundfont \
+#   cargo run -p traceline-score --release --features playback,soundfont \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/daemon-vary-counter.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2

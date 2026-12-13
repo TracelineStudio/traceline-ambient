@@ -12,11 +12,11 @@
 # stand.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --playlist crates/ambient/playlists/nebula.txt
 #
 # Or write it to a file, whole, to its end:
-#   cargo run -p traceline-ambient --release --example render -- \
+#   cargo run -p traceline-score --release --example render -- \
 #       --playlist crates/ambient/playlists/nebula.txt --bits 16 \
 #       --out target/ambient/album/Nebula.wav
 

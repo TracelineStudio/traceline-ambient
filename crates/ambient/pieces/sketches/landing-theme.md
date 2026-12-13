@@ -102,15 +102,15 @@ play intro head-away head full full-away bridge bridge-turn
 Each sketch as the piece would play it:
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --piece crates/ambient/pieces/sketches/landing-theme-call.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/sketches/landing-theme-call.txt
 ```
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --piece crates/ambient/pieces/sketches/landing-theme-line.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/sketches/landing-theme-line.txt
 ```
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --piece crates/ambient/pieces/sketches/landing-theme-riff.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/sketches/landing-theme-riff.txt
 ```
 
 ## What Landing became
@@ -131,7 +131,7 @@ At seed 2 the theme closes open the first time it comes, at 0:12, and at
 home the second, at 1:48. The first 2:15 of Landing at that seed:
 
 ```bash
-cargo run -p traceline-ambient --release --example render -- --piece crates/ambient/pieces/sketches/landing.txt --seed 2 --bits 16 --minutes 2.25 --out target/ambient/sketches/landing.wav
+cargo run -p traceline-score --release --example render -- --piece crates/ambient/pieces/sketches/landing.txt --seed 2 --bits 16 --minutes 2.25 --out target/ambient/sketches/landing.wav
 ```
 
 ## What is not settled

@@ -7,7 +7,7 @@
 # « [sound pad] » below and save, to hear what it does.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/halo.txt
 
 format 1

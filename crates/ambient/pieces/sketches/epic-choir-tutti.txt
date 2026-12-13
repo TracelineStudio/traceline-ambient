@@ -18,7 +18,7 @@
 # not yet the power of a real choir. The piece itself is not changed.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback,soundfont \
+#   cargo run -p traceline-score --release --features playback,soundfont \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/epic-choir-tutti.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2

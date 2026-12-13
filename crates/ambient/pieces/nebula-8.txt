@@ -5,7 +5,7 @@
 # the first theme, which the album has kept away from since its middle.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/nebula-8.txt
 #
 # Or at the end of the album, as one piece of music:

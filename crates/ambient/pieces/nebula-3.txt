@@ -7,7 +7,7 @@
 # at half speed, and the theme with them, in the minor it was written in.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/nebula-3.txt
 #
 # Or after the first two parts, as one piece of music:

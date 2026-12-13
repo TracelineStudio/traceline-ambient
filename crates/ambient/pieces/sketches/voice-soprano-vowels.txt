@@ -10,7 +10,7 @@
 # The author chose this one of the three on 2026-12-03, to go on from.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/voice-soprano-vowels.txt
 

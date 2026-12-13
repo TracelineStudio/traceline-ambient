@@ -19,7 +19,7 @@
 # chord, each time it is played.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/sketches/attic-chords-degrees.txt
 #
 # Change a degree, save, and the band takes the new chord at the bar line.

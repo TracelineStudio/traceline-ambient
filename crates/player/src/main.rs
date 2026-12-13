@@ -14,8 +14,10 @@ use gpui::{
 };
 use session::{Display, State, elapsed};
 use std::{sync::mpsc, time::Duration};
-use traceline_ambient::Heard;
+use traceline_score::Heard;
 use worker::{Command, Worker};
+
+const APP_NAME: &str = "Traceline Score";
 
 gpui::actions!(player, [Quit]);
 
@@ -501,7 +503,7 @@ impl PlayerWindow {
             files: true,
             directories: false,
             multiple: false,
-            prompt: Some("Open a Traceline Ambient score".into()),
+            prompt: Some("Open a score".into()),
         });
         cx.spawn(async move |this, cx| {
             let result = paths.await;
@@ -912,7 +914,7 @@ impl Render for PlayerWindow {
                     .child(
                         div()
                             .font_weight(gpui::FontWeight::BOLD)
-                            .child("Traceline Ambient"),
+                            .child(APP_NAME),
                     )
                     .child(self.button(
                         if self.opening {
@@ -1186,9 +1188,9 @@ fn main() {
             cx.bind_keys([gpui::KeyBinding::new("cmd-q", Quit, None)]);
             cx.on_action(|_: &Quit, cx| cx.quit());
             cx.set_menus(vec![gpui::Menu {
-                name: "Traceline Ambient".into(),
+                name: APP_NAME.into(),
                 disabled: false,
-                items: vec![gpui::MenuItem::action("Quit Traceline Ambient", Quit)],
+                items: vec![gpui::MenuItem::action(format!("Quit {APP_NAME}"), Quit)],
             }]);
         }
         cx.on_window_closed(|cx, _| {
@@ -1204,7 +1206,7 @@ fn main() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(760.), px(720.))),
                 titlebar: Some(gpui::TitlebarOptions {
-                    title: Some("Traceline Ambient".into()),
+                    title: Some(APP_NAME.into()),
                     ..Default::default()
                 }),
                 ..Default::default()

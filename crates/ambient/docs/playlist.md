@@ -10,7 +10,7 @@ are described in [`notation.md`](notation.md).
 ## Playing a playlist
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --playlist crates/ambient/playlists/evening.txt
+cargo run -p traceline-score --release --features playback --example play -- --playlist crates/ambient/playlists/evening.txt
 ```
 
 Each entry plays for its minutes, then the next comes in. At any moment you
@@ -118,7 +118,7 @@ player then says the playlist is over and stops. The renderer writes it
 whole, to its end, without being told how long it is:
 
 ```text
-cargo run -p traceline-ambient --release --example render -- \
+cargo run -p traceline-score --release --example render -- \
     --playlist crates/ambient/playlists/nebula.txt --bits 16 \
     --out target/ambient/album/Nebula.wav
 ```
@@ -132,7 +132,7 @@ the loudness streaming services play at, -14 LUFS, keeps every peak under
 -1 decibel, and leans gently on the loudest passages:
 
 ```text
-cargo run -p traceline-ambient --release --example render -- \
+cargo run -p traceline-score --release --example render -- \
     --playlist crates/ambient/playlists/nebula.txt --bits 16 --finish \
     --out target/ambient/album/Nebula.wav
 ```

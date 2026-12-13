@@ -5,9 +5,9 @@
 # still, and the fifth of D minor is 22 cents narrow.
 #
 # Play it, then the shipped piece, with the same seed:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/sketches/mirage-equal.txt
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/mirage.txt
 
 format 1

@@ -433,11 +433,11 @@ The same piece on the bank's piano and on the table, from the root of the
 repository:
 
 ```bash
-cargo run -p traceline-ambient --release --features playback,soundfont --example play -- --piece crates/ambient/pieces/sketches/piano.txt --soundfont target/ambient/traceline-ambient.sf2 --soundfont target/ambient/traceline-ambient-detailed.sf2
+cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece crates/ambient/pieces/sketches/piano.txt --soundfont target/ambient/traceline-ambient.sf2 --soundfont target/ambient/traceline-ambient-detailed.sf2
 ```
 
 ```bash
-cargo run -p traceline-ambient --release --features playback,soundfont --example play -- --piece crates/ambient/pieces/sketches/piano.txt --piano target/ambient/piano-model/piano.txt
+cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece crates/ambient/pieces/sketches/piano.txt --piano target/ambient/piano-model/piano.txt
 ```
 
 As it starts, `play` says that a piano is played from the measured one.

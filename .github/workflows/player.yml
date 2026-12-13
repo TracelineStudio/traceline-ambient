@@ -27,7 +27,7 @@ jobs:
       - name: Check player formatting
         run: cargo fmt -p traceline-player --check
       - name: Run audio callback tests
-        run: cargo test -p traceline-ambient --locked --features playback --lib playback::tests
+        run: cargo test -p traceline-score --locked --features playback --lib playback::tests
       - name: Run player unit tests
         run: cargo test -p traceline-player --locked
       - name: Lint the player

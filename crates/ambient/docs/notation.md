@@ -41,7 +41,7 @@ accepts those same reading commands.
 ## Playing a piece
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --piece crates/ambient/pieces/nebula-1.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/nebula-1.txt
 ```
 
 The player reads the file again every time it is saved, without a break in
@@ -106,10 +106,11 @@ It plays two bars of a C major chord on the strings, again and again.
 
 ## The file
 
-Use `my-piece.tlscore` to open a score from Finder or Files in the
-installed player. It is plain UTF-8 text with `format 1`; the suffix
-changes neither the notation nor the music, and the player waits for
-Play. Existing `.tlambient` and score `.txt` files still open manually.
+Save a new score as `my-piece.tlscore` in your text editor. This plain
+UTF-8 `format 1` file opens from Finder or Files in the installed player.
+The suffix changes neither the notation nor the music, and the player
+waits for Play. Existing `.tlambient` and score `.txt` files still open
+manually.
 The desktop player's Open dialog and the command-line tools accept any
 suffix. Keep shipped filenames and album references unchanged. Renaming
 or moving a score separates it from the desktop player's listening notes.
@@ -373,7 +374,7 @@ Three matched passages in `pieces/sketches/wind-breeze.txt`,
 Compare them in the mix, then add `--solo wind` to hear the wind alone:
 
 ```bash
-cargo run -p traceline-ambient --release --features playback \
+cargo run -p traceline-score --release --features playback \
     --example play -- \
     --piece crates/ambient/pieces/sketches/wind-breeze.txt
 ```
@@ -2735,7 +2736,7 @@ engine does not ship: it is handed one when it plays, with `--soundfont
 FILE.sf2` on the examples.
 
 ```bash
-cargo run -p traceline-ambient --release --features playback,soundfont --example play -- --piece crates/ambient/pieces/chapel.txt --soundfont path/to/a-bank.sf2
+cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece crates/ambient/pieces/chapel.txt --soundfont path/to/a-bank.sf2
 ```
 
 The names understood are `piano`, `electric-piano`, `harpsichord`, `celesta`, `glockenspiel`, `music-box`, `vibraphone`, `marimba`, `tubular-bells`, `organ`, `accordion`, `guitar`, `steel-guitar`, `double-bass`, `violin`, `viola`, `cello`, `contrabass`, `tremolo-strings`, `pizzicato`, `harp`, `timpani`, `string-section`, `short-strings`, `choir`, `trumpet`, `trombone`, `tuba`, `muted-trumpet`, `horn`, `oboe`, `english-horn`, `bassoon`, `clarinet`, `flute`, `pan-flute`, `warm-pad`, `halo-pad`, `crystal`. Any other instrument of a general bank is
@@ -2781,7 +2782,7 @@ is written the same, `instrument sampled piano`, and plays with or without
 the second bank.
 
 ```bash
-cargo run -p traceline-ambient --release --features playback,soundfont --example play -- --piece path/to/a-piece.txt --soundfont target/ambient/traceline-ambient.sf2 --soundfont target/ambient/traceline-ambient-detailed.sf2
+cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece path/to/a-piece.tlscore --soundfont target/ambient/traceline-ambient.sf2 --soundfont target/ambient/traceline-ambient-detailed.sf2
 ```
 
 Ours is made from `crates/ambient/bank/detailed.txt`, as its first lines say.

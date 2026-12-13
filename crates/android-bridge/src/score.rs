@@ -4,7 +4,7 @@ use jni::{
     sys::{jboolean, jint, jlong},
     EnvUnowned,
 };
-use traceline_ambient::{AmbientConfig, AmbientEngine, Piece};
+use traceline_score::{AmbientConfig, AmbientEngine, Piece};
 
 fn score_handle(raw: jlong) -> *mut AmbientEngine {
     usize::try_from(raw as u64).map_or(std::ptr::null_mut(), |addr| addr as *mut AmbientEngine)

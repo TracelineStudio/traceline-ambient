@@ -16,7 +16,7 @@
 # and what rings dies away.
 #
 # Play it, or go quickly near a time with `--near`:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/four-hours.txt \
 #       --near 190:00

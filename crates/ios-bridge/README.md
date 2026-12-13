@@ -21,7 +21,7 @@ targets installed:
 
 ```sh
 cargo test --locked -p traceline-ambient-ios
-cargo test --locked -p traceline-ambient --test reading_sound -- --nocapture
+cargo test --locked -p traceline-score --test reading_sound -- --nocapture
 cargo build --locked --release -p traceline-ambient-ios
 xcrun --sdk macosx clang -std=c11 -O2 -Wall -Wextra -Werror \
   -I crates/ios-bridge/include crates/ios-bridge/tests/reading_sound.c \

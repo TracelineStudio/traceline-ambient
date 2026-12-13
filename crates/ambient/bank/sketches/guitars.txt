@@ -18,7 +18,7 @@
 #
 # It is laid over our bank, and adds nothing to it any more. To build it, the
 # general bank once fetched by ../fetch.sh:
-#   cargo run -p traceline-ambient --release --features soundfont \
+#   cargo run -p traceline-score --release --features soundfont \
 #       --example bank -- crates/ambient/bank/sketches/guitars.txt \
 #       --out target/ambient/sketches/guitars.sf2
 

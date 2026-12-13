@@ -258,7 +258,7 @@ if __name__ == "__main__":
 
     lines = [
         "measured-piano 1",
-        "# A grand piano as a table of its partials, for traceline-ambient:",
+        "# A grand piano as a table of its partials, for traceline-score:",
         "# play and render take it with --piano. Made by tools/piano-model/table.py.",
         "#",
         "# Measured on the Salamander Grand Piano by Alexander Holm, in the SF2",

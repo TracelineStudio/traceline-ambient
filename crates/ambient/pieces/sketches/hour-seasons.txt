@@ -6,7 +6,7 @@
 # another fullness.
 #
 # Kept as a sketch. Play the hour:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --playlist crates/ambient/pieces/sketches/hour-seasons.playlist
 

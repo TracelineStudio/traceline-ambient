@@ -11,7 +11,7 @@
 # others, and taken: it is in the piece, in both refrains. It plays the first refrain.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback,soundfont \
+#   cargo run -p traceline-score --release --features playback,soundfont \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/daemon-wall-both.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2

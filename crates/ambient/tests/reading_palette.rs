@@ -1,6 +1,6 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
-use traceline_ambient::{AmbientConfig, AmbientEngine, Atmosphere, Heard, Style};
+use traceline_score::{AmbientConfig, AmbientEngine, Atmosphere, Heard, Style};
 
 struct Counted;
 

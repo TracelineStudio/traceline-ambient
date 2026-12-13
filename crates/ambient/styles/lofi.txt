@@ -11,7 +11,7 @@
 # tonic: 2 5 1 is the « two-five-one » of jazz harmony.
 #
 # Change a number and play the file to hear the difference:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/styles/lofi.txt
 
 format 1

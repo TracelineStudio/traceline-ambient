@@ -74,7 +74,7 @@ The second take can be made again from Attic as it is, 26 seconds from
 after it:
 
 ```bash
-cargo run -p traceline-ambient --release --example render -- --piece crates/ambient/pieces/attic.txt --seed 24 --bits 16 --from 0:12.87 --minutes 0.4325 --out target/ambient/sketches/attic-phrase-24-cut.wav
+cargo run -p traceline-score --release --example render -- --piece crates/ambient/pieces/attic.txt --seed 24 --bits 16 --from 0:12.87 --minutes 0.4325 --out target/ambient/sketches/attic-phrase-24-cut.wav
 ```
 
 And the first 2:12, forty bars, for what comes after. A section begins
@@ -84,7 +84,7 @@ pass, and the section after it inside a chord. As it is, it plays its
 eight bars over each of the first three sections.
 
 ```bash
-cargo run -p traceline-ambient --release --example render -- --piece crates/ambient/pieces/attic.txt --seed 24 --bits 16 --minutes 2.2 --out target/ambient/sketches/attic-phrase-24-cut-opening.wav
+cargo run -p traceline-score --release --example render -- --piece crates/ambient/pieces/attic.txt --seed 24 --bits 16 --minutes 2.2 --out target/ambient/sketches/attic-phrase-24-cut-opening.wav
 ```
 
 Two seeds not to judge by. At seed 2 the bass of *cut* happens to rest on
@@ -135,7 +135,7 @@ Bars 69 to 78 of Attic as it is, at its default seed, 32 seconds from
 3:40.44:
 
 ```bash
-cargo run -p traceline-ambient --release --example render -- --piece crates/ambient/pieces/attic.txt --bits 16 --from 3:40.44 --minutes 0.5405 --out target/ambient/sketches/attic-cut-after.wav
+cargo run -p traceline-score --release --example render -- --piece crates/ambient/pieces/attic.txt --bits 16 --from 3:40.44 --minutes 0.5405 --out target/ambient/sketches/attic-cut-after.wav
 ```
 
 ## What is not settled

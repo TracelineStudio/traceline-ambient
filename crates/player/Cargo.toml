@@ -7,12 +7,12 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 publish = false
-description = "A standalone GPUI desktop player for Traceline Ambient scores."
+description = "A standalone GPUI desktop player for Traceline Score files."
 
 [dependencies]
 gpui = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29afc19998b029855ba298326", default-features = false }
 gpui_platform = { git = "https://github.com/zed-industries/zed", rev = "9fa23a0cf0d173f29afc19998b029855ba298326", default-features = false, features = ["font-kit", "x11", "wayland"] }
-traceline-ambient = { path = "../ambient", features = ["playback"] }
+traceline-score = { path = "../ambient", features = ["playback"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

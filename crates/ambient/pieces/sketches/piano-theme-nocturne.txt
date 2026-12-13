@@ -8,7 +8,7 @@
 # Each is a theme and no more: a dozen bars, written on two lines and a
 # pedal, a hand a line. The engine's own piano plays it:
 #
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/sketches/piano-theme-nocturne.txt
 
 format 1

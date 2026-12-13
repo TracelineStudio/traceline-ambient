@@ -1,6 +1,6 @@
-# Traceline Ambient
+# Traceline Score
 
-A tool for making ambient and lofi music in plain text, as a Rust library
+A tool for writing and playing music in plain text, as a Rust library
 and a few command-line tools.
 
 **[Listen to it](https://tracelinewriter.github.io/traceline-ambient-music/)**:
@@ -58,8 +58,8 @@ own.
 
 ## Score filenames
 
-Use `.tlscore` for a score you want to open from Finder or Files in the
-installed player. It is plain UTF-8 text using `format 1`, and opens
+Save new scores as `.tlscore` in your text editor. These plain UTF-8
+`format 1` files open from Finder or Files in the installed player
 without starting playback. Keep existing `.tlambient` and score `.txt`
 filenames; both still work through the player's **Open…** dialog.
 The command-line tools read scores regardless of their suffix.
@@ -125,17 +125,17 @@ repository.
 Play what the engine composes by itself, and change the mood as it plays:
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --seed 7 --atmosphere noir
+cargo run -p traceline-score --release --features playback --example play -- --seed 7 --atmosphere noir
 ```
 
 Play a shipped piece, or a playlist:
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --piece crates/ambient/pieces/nebula-1.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/nebula-1.txt
 ```
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --playlist crates/ambient/playlists/evening.txt
+cargo run -p traceline-score --release --features playback --example play -- --playlist crates/ambient/playlists/evening.txt
 ```
 
 A piece given with `--piece` is read again whenever its file is saved,
@@ -144,7 +144,7 @@ without a break in the sound: change a note, save, listen.
 Render to a file instead of playing:
 
 ```bash
-cargo run -p traceline-ambient --release --example render -- --piece crates/ambient/pieces/nebula-1.txt --minutes 5 --bits 16 --out target/ambient/nebula.wav
+cargo run -p traceline-score --release --example render -- --piece crates/ambient/pieces/nebula-1.txt --minutes 5 --bits 16 --out target/ambient/nebula.wav
 ```
 
 Each tool says what else it takes at the top of its source, under
@@ -191,7 +191,7 @@ crates/ambient/bank/fetch.sh
 ```
 
 ```bash
-cargo run -p traceline-ambient --release --features playback,soundfont --example play -- --piece crates/ambient/pieces/chapel.txt --soundfont target/ambient/traceline-ambient.sf2
+cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece crates/ambient/pieces/chapel.txt --soundfont target/ambient/traceline-ambient.sf2
 ```
 
 `--soundfont` can be given more than once: each bank after the first is
@@ -202,7 +202,7 @@ making the first bank heavier.
 ## As a library
 
 ```rust
-use traceline_ambient::{AmbientConfig, AmbientEngine};
+use traceline_score::{AmbientConfig, AmbientEngine};
 
 let config = AmbientConfig {
     seed: 7,

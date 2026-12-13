@@ -39,5 +39,5 @@ awk '
     fi
 done
 
-cargo run -p traceline-ambient --release --features soundfont --example bank -- \
+cargo run -p traceline-score --release --features soundfont --example bank -- \
     "$recipe" --sources "$sources" ${3:+--out "$3"}

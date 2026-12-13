@@ -81,22 +81,22 @@ then *endings*: 78 seconds from 0:25.85, the three sections after
 `alone`. A section begins every 26 seconds.
 
 ```bash
-cargo run -p traceline-ambient --release --example render -- --piece crates/ambient/pieces/sketches/attic-chords-vary-whole.txt --bits 16 --from 0:25.85 --minutes 1.2973 --out target/ambient/sketches/attic-chords-vary-whole.wav
+cargo run -p traceline-score --release --example render -- --piece crates/ambient/pieces/sketches/attic-chords-vary-whole.txt --bits 16 --from 0:25.85 --minutes 1.2973 --out target/ambient/sketches/attic-chords-vary-whole.wav
 ```
 
 ```bash
-cargo run -p traceline-ambient --release --example render -- --piece crates/ambient/pieces/sketches/attic-chords-vary-endings.txt --bits 16 --from 0:25.85 --minutes 1.2973 --out target/ambient/sketches/attic-chords-vary-endings.wav
+cargo run -p traceline-score --release --example render -- --piece crates/ambient/pieces/sketches/attic-chords-vary-endings.txt --bits 16 --from 0:25.85 --minutes 1.2973 --out target/ambient/sketches/attic-chords-vary-endings.wav
 ```
 
 What a grid that changes is for is heard over more time than that. Each
 sketch, for as long as it is left to play:
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --piece crates/ambient/pieces/sketches/attic-chords-vary-whole.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/sketches/attic-chords-vary-whole.txt
 ```
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --piece crates/ambient/pieces/sketches/attic-chords-vary-endings.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/sketches/attic-chords-vary-endings.txt
 ```
 
 ## What is not settled

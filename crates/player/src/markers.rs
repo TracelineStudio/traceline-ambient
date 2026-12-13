@@ -5,7 +5,7 @@ use std::{
     fs, io,
     path::{Path, PathBuf},
 };
-use traceline_ambient::{Piece, PlaybackPosition};
+use traceline_score::{Piece, PlaybackPosition};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
@@ -83,7 +83,7 @@ impl Marker {
                 .place
                 .and_then(|(section, _)| score.sections.get(section).cloned()),
             step: position.place.map(|(_, step)| step),
-            seed: traceline_ambient::AmbientConfig::default().seed,
+            seed: traceline_score::AmbientConfig::default().seed,
             spatial: "stereo".into(),
             volume,
             title: score.title.clone(),
@@ -124,7 +124,7 @@ impl Marker {
         let path = path.to_string_lossy();
         let command = match word(&path) {
             Some(piece) => format!(
-                "mkdir -p target/ambient && excerpt=$(mktemp -d target/ambient/marker-XXXXXX) && cargo run -p traceline-ambient --release --example render -- --piece {piece} --seed {} --rate {} --from {:.9} --minutes 0.25 --out \"$excerpt/excerpt.wav\"",
+                "mkdir -p target/ambient && excerpt=$(mktemp -d target/ambient/marker-XXXXXX) && cargo run -p traceline-score --release --example render -- --piece {piece} --seed {} --rate {} --from {:.9} --minutes 0.25 --out \"$excerpt/excerpt.wav\"",
                 self.seed,
                 self.rate,
                 self.replay_seconds()

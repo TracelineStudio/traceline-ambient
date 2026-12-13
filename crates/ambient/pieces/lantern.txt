@@ -2,7 +2,7 @@
 # sound that never stops moving. Four chords in A minor, two bars each.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/lantern.txt
 
 format 1

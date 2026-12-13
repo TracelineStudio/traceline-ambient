@@ -4,7 +4,7 @@
 # next one, and the music changes without a cut.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --playlist crates/ambient/playlists/adventure.txt
 #
 # Then type: road, forest, cave, chapel, danger, tavern.

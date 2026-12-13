@@ -5,7 +5,7 @@
 # fills up, and breathes out again.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/attic.txt
 
 format 1

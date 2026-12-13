@@ -35,7 +35,7 @@
 # is left here as it was last heard, and the piece keeps its verse.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback,soundfont \
+#   cargo run -p traceline-score --release --features playback,soundfont \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/daemon-vary-verse.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2

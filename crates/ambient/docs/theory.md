@@ -267,7 +267,7 @@ hear the difference:
 | A motif masked and turned | `pieces/nebula-8.txt` |
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --piece crates/ambient/pieces/sketches/fm-bells.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/sketches/fm-bells.txt
 ```
 
 ## Going further

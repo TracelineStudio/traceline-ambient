@@ -5,7 +5,7 @@
 # The piano of our bank is the general bank's. Laid over it, the second
 # bank brings a detailed one, and the piece is written the same:
 #
-#   cargo run -p traceline-ambient --release --features playback,soundfont \
+#   cargo run -p traceline-score --release --features playback,soundfont \
 #       --example play -- --piece crates/ambient/pieces/sketches/piano.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2
 #

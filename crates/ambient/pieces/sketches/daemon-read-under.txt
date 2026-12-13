@@ -14,7 +14,7 @@
 # the first refrain.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback,soundfont \
+#   cargo run -p traceline-score --release --features playback,soundfont \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/daemon-read-under.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2

@@ -1,4 +1,4 @@
-//! Ambient and lofi music made from plain text.
+//! Music made from plain text.
 //!
 //! A piece is a text file. It can be written note by note and played on
 //! modelled synthesisers, generated as loops that never line up twice, or

@@ -6,7 +6,7 @@
 # « rate » or a « depth » below and save, to hear what it does.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/drift.txt
 
 format 1

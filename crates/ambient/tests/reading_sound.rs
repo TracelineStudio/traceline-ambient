@@ -4,7 +4,7 @@ use std::{
     alloc::{GlobalAlloc, Layout, System},
     cell::Cell,
 };
-use traceline_ambient::{
+use traceline_score::{
     intensity_from_level, seed_from_text, Intensity, Scene, SoundControl, SoundEngine, SoundError,
     SoundEvent, SoundState, Style, Transition,
 };

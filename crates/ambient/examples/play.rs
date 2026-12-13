@@ -2,7 +2,7 @@
 //! fingers.
 //!
 //! ```text
-//! cargo run -p traceline-ambient --release --features playback \
+//! cargo run -p traceline-score --release --features playback \
 //!     --example play -- --seed 7 --atmosphere noir --intensity 0.6
 //! ```
 //!
@@ -94,8 +94,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant, SystemTime};
-use traceline_ambient::finish::{measure, Finish};
-use traceline_ambient::{
+use traceline_score::finish::{measure, Finish};
+use traceline_score::{
     AmbientConfig, AmbientEngine, Atmosphere, Heard, Piece, Player, Playlist, PlaylistRun,
     SoundBank, Spatial, Style,
 };

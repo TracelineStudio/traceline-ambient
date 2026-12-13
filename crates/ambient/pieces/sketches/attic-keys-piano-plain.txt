@@ -8,7 +8,7 @@
 # the keys; what is gained is a piano in tune with itself.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/attic-keys-piano-plain.txt
 

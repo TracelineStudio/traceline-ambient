@@ -1,6 +1,6 @@
-# Traceline Ambient player
+# Traceline Score player
 
-An old-school desktop window for playing local Traceline Ambient scores.
+An old-school desktop window for playing local Traceline Score files.
 The charcoal panel, green display and square controls have no animation or
 flicker. This is a player, not a score editor.
 
@@ -14,7 +14,8 @@ line-numbered error without replacing the open score. The installer does
 not set a default app or register `.tlambient` or `.txt`. Other desktop
 platforms have no file association.
 
-Scores are plain UTF-8 text with the `format 1` notation. **Open…**
+Save new scores as `.tlscore` in your text editor. Scores are plain UTF-8
+text with the `format 1` notation. **Open…**
 accepts `.tlscore`, `.tlambient`, score `.txt` and other suffixes without a
 filter. Keep existing names: renaming or moving a score separates it from
 its saved listening notes. The player does not create, copy or save scores.
@@ -34,7 +35,8 @@ crates/player/install-macos.sh
 ```
 
 This builds a release application and installs it as
-`~/Applications/Traceline Ambient.app`. Open it in Finder, or from any
+`~/Applications/Traceline Ambient.app`, keeping the old filename so a
+reinstall replaces the existing app. Open it in Finder, or from any
 folder with:
 
 ```sh
@@ -255,7 +257,7 @@ case is known not to hold: an old bash started without a UTF-8 locale,
 seen with bash 3.2, takes accented letters for editing keys, so no text
 with accents can be pasted safely there, a marker included.
 
-Notes stay local, separate from score files, in the application's data folder
+Notes stay local, separate from score files, in the original data folder
 (`~/Library/Application Support/Traceline Ambient` on macOS,
 `$XDG_DATA_HOME/traceline-ambient` or `~/.local/share/traceline-ambient` on
 Linux, `%LOCALAPPDATA%/Traceline Ambient` on Windows). The opened score filename

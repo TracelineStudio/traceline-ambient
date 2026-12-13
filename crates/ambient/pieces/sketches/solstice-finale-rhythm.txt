@@ -29,7 +29,7 @@
 #                          procession's drum and a bass under the meeting.
 #
 # Play it, with a SoundFont as for the finale:
-#   cargo run -p traceline-ambient --release --features playback,soundfont \
+#   cargo run -p traceline-score --release --features playback,soundfont \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/solstice-finale-rhythm.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2

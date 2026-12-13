@@ -23,7 +23,7 @@
 #
 # Make the voice first: vocoder-voice.txt says how. Then play it, from
 # the root of the repository:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/vocoder.txt \
 #       --recording voice=target/ambient/recordings/voice.wav

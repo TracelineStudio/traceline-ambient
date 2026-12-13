@@ -56,7 +56,7 @@
 # a line and what stands in for it share one level.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback,soundfont \
+#   cargo run -p traceline-score --release --features playback,soundfont \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/epic-march.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2

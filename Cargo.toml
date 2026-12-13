@@ -30,5 +30,5 @@ opt-level = "s"
 # The engine's tests render minutes of audio: unoptimised they take several
 # minutes, optimised about half of one. Only the optimisation changes: the
 # checks of a test build, on overflow and on `debug_assert`, stay on.
-[profile.test.package.traceline-ambient]
+[profile.test.package.traceline-score]
 opt-level = 3

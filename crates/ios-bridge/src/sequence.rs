@@ -8,7 +8,7 @@ use std::{
     thread::{self, Thread},
     time::Duration,
 };
-use traceline_ambient::{AmbientConfig, AmbientEngine, Deck, Playlist, SoundBank};
+use traceline_score::{AmbientConfig, AmbientEngine, Deck, Playlist, SoundBank};
 
 // Only owning pointers cross the real-time stack when the deck changes parts.
 type Engine = Box<AmbientEngine>;
@@ -86,7 +86,7 @@ pub(super) struct Sequence {
     deck: LiveDeck,
     exchange: Arc<Exchange>,
     parts: Box<[Part]>,
-    end: traceline_ambient::PlaylistEnd,
+    end: traceline_score::PlaylistEnd,
     index: usize,
     since: u64,
     frames: u64,

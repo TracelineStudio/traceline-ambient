@@ -13,7 +13,7 @@
 # that climbs was chosen, and nothing was said of this one.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/foundry-build-gap.txt
 
