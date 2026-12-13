@@ -24,26 +24,26 @@ fn c_path(path: &Path) -> CString {
     CString::new(path.to_str().unwrap()).unwrap()
 }
 
-struct Player(*mut TAPlayer);
+struct Player(*mut TAPlayerV1);
 
 impl Player {
     fn open(score: &Path, fade: u32) -> Self {
         let path = c_path(score);
-        let player = unsafe { ta_player_open(path.as_ptr(), RATE, SEED, fade) };
+        let player = unsafe { ta_player_v1_open(path.as_ptr(), RATE, SEED, fade) };
         assert!(!player.is_null(), "could not open {}", score.display());
         Self(player)
     }
 
     fn running(&self, running: bool) {
-        unsafe { ta_player_set_running(self.0, running) }
+        unsafe { ta_player_v1_set_running(self.0, running) }
     }
 
     fn frames(&self) -> u64 {
-        unsafe { ta_player_frames(self.0) }
+        unsafe { ta_player_v1_frames(self.0) }
     }
 
     fn quiet(&self) -> bool {
-        unsafe { ta_player_is_quiet(self.0) }
+        unsafe { ta_player_v1_is_quiet(self.0) }
     }
 
     fn render(&mut self, frames: usize) -> [Vec<f32>; 2] {
@@ -51,7 +51,7 @@ impl Player {
         let mut right = vec![f32::NAN; frames];
         let count = frames.try_into().unwrap();
         assert!(unsafe {
-            ta_player_render(self.0, left.as_mut_ptr(), right.as_mut_ptr(), count, count)
+            ta_player_v1_render(self.0, left.as_mut_ptr(), right.as_mut_ptr(), count, count)
         });
         [left, right]
     }
@@ -59,7 +59,7 @@ impl Player {
 
 impl Drop for Player {
     fn drop(&mut self) {
-        unsafe { ta_player_destroy(self.0) }
+        unsafe { ta_player_v1_destroy(self.0) }
     }
 }
 
@@ -94,16 +94,16 @@ fn document_playback_uses_the_validated_score_without_reopening_its_file() {
     let mut error = std::ptr::null_mut();
     let score = {
         let text = std::fs::read(scores_dir().join("courtyard.txt")).unwrap();
-        unsafe { ta_score_parse(text.as_ptr(), text.len(), &mut error) }
+        unsafe { ta_player_v1_parse_score(text.as_ptr(), text.len(), &mut error) }
     };
     assert!(error.is_null());
     assert!(!score.is_null());
     assert_eq!(
-        unsafe { CStr::from_ptr(ta_score_title(score)) }.to_bytes(),
+        unsafe { CStr::from_ptr(ta_player_v1_score_title(score)) }.to_bytes(),
         b"Courtyard"
     );
-    let mut player = Player(unsafe { ta_player_from_score(score, RATE, SEED, 0) });
-    unsafe { ta_score_destroy(score) };
+    let mut player = Player(unsafe { ta_player_v1_from_score(score, RATE, SEED, 0) });
+    unsafe { ta_player_v1_score_destroy(score) };
     assert!(!player.0.is_null());
     let count = 4096;
     assert_eq!(player.render(count), [vec![0.0; count], vec![0.0; count]]);
@@ -114,25 +114,6 @@ fn document_playback_uses_the_validated_score_without_reopening_its_file() {
         &direct(&scores_dir().join("courtyard.txt"), count),
     );
     assert_eq!(player.frames(), count as u64);
-}
-
-#[test]
-fn legacy_document_import_does_not_apply_the_embedding_byte_cap() {
-    // The existing C entry point keeps its expansion-only rule; the host
-    // app, not this symbol, decides how many bytes to read from a picker.
-    let mut text = std::fs::read_to_string(scores_dir().join("courtyard.txt")).unwrap();
-    text.push_str("\n# ");
-    text.push_str(&" ".repeat(Piece::MAX_DOCUMENT_BYTES + 1 - text.len()));
-    let score = unsafe { ta_score_parse(text.as_ptr(), text.len(), ptr::null_mut()) };
-    assert!(
-        !score.is_null(),
-        "the legacy symbol accepts the oversized comment"
-    );
-    let title = unsafe { CStr::from_ptr(ta_score_title(score)) }
-        .to_bytes()
-        .to_vec();
-    unsafe { ta_score_destroy(score) };
-    assert_eq!(title, b"Courtyard");
 }
 
 #[test]
@@ -149,13 +130,13 @@ fn document_errors_name_the_parser_line_and_the_missing_companion() {
         ),
     ] {
         let mut error = std::ptr::null_mut();
-        let score = unsafe { ta_score_parse(text.as_ptr(), text.len(), &mut error) };
+        let score = unsafe { ta_player_v1_parse_score(text.as_ptr(), text.len(), &mut error) };
         assert!(score.is_null(), "the document should not be ready to play");
         assert!(!error.is_null());
         let diagnostic = unsafe { CStr::from_ptr(error) }
             .to_string_lossy()
             .into_owned();
-        unsafe { ta_score_error_free(error) };
+        unsafe { ta_player_v1_score_error_free(error) };
         assert!(
             diagnostic.starts_with(&format!("line {line}:")),
             "{diagnostic}"
@@ -289,7 +270,7 @@ fn render_fills_uninitialized_planes() {
         let [left, right] = &mut planes;
         let count = COUNT as u32;
         assert!(unsafe {
-            ta_player_render(
+            ta_player_v1_render(
                 player.0,
                 left.as_mut_ptr().cast(),
                 right.as_mut_ptr().cast(),
@@ -313,12 +294,12 @@ fn render_fills_uninitialized_planes() {
 fn rejects_invalid_rate_and_short_planes() {
     let file = scores_dir().join("courtyard.txt");
     let score = c_path(&file);
-    assert!(unsafe { ta_player_open(score.as_ptr(), 0, SEED, 0) }.is_null());
+    assert!(unsafe { ta_player_v1_open(score.as_ptr(), 0, SEED, 0) }.is_null());
     let player = Player::open(&file, 0);
     player.running(true);
     let mut left = [f32::NAN];
     let mut right = [f32::NAN];
-    assert!(!unsafe { ta_player_render(player.0, left.as_mut_ptr(), right.as_mut_ptr(), 2, 1) });
+    assert!(!unsafe { ta_player_v1_render(player.0, left.as_mut_ptr(), right.as_mut_ptr(), 2, 1) });
     assert!(left[0].is_nan() && right[0].is_nan());
     assert_eq!(player.frames(), 0);
 }
@@ -329,12 +310,12 @@ fn optional_general_bank_changes_only_scores_using_its_programs() {
     // A package must not change scores that do not ask for its programs.
     let bank = std::env::var_os("AMBIENT_IOS_SOUNDFONT").expect("set AMBIENT_IOS_SOUNDFONT");
     let bank = c_path(Path::new(&bank));
-    assert!(unsafe { ta_soundfont_readable(bank.as_ptr()) });
+    assert!(unsafe { ta_player_v1_soundfont_readable(bank.as_ptr()) });
     for (name, uses_bank) in [("chapel", true), ("foundry", true), ("attic", false)] {
         let score = catalog_scores().join(format!("{name}.txt"));
         let path = c_path(&score);
         let with_bank =
-            unsafe { ta_player_open_with_bank(path.as_ptr(), RATE, SEED, 0, bank.as_ptr()) };
+            unsafe { ta_player_v1_open_with_bank(path.as_ptr(), RATE, SEED, 0, bank.as_ptr()) };
         assert!(
             !with_bank.is_null(),
             "{name} should open with the released bank"
@@ -342,11 +323,11 @@ fn optional_general_bank_changes_only_scores_using_its_programs() {
         let mut with_bank = Player(with_bank);
         let mut built_in = Player::open(&score, 0);
         assert_eq!(
-            unsafe { ta_player_uses_bank(with_bank.0) },
+            unsafe { ta_player_v1_uses_bank(with_bank.0) },
             uses_bank,
             "{name}"
         );
-        assert!(!unsafe { ta_player_uses_bank(built_in.0) });
+        assert!(!unsafe { ta_player_v1_uses_bank(built_in.0) });
         with_bank.running(true);
         built_in.running(true);
         let count = RATE as usize * 6;
@@ -371,15 +352,16 @@ fn optional_general_bank_applies_to_an_imported_chapel_score() {
     let score = std::fs::read(catalog_scores().join("chapel.txt")).unwrap();
     let bank = std::env::var_os("AMBIENT_IOS_SOUNDFONT").expect("set AMBIENT_IOS_SOUNDFONT");
     let bank = c_path(Path::new(&bank));
-    let parsed = unsafe { ta_score_parse(score.as_ptr(), score.len(), ptr::null_mut()) };
+    let parsed = unsafe { ta_player_v1_parse_score(score.as_ptr(), score.len(), ptr::null_mut()) };
     assert!(!parsed.is_null());
-    let built_in = unsafe { ta_player_from_score(parsed, RATE, SEED, 0) };
-    let sampled = unsafe { ta_player_from_score_with_bank(parsed, RATE, SEED, 0, bank.as_ptr()) };
-    unsafe { ta_score_destroy(parsed) };
+    let built_in = unsafe { ta_player_v1_from_score(parsed, RATE, SEED, 0) };
+    let sampled =
+        unsafe { ta_player_v1_from_score_with_bank(parsed, RATE, SEED, 0, bank.as_ptr()) };
+    unsafe { ta_player_v1_score_destroy(parsed) };
     assert!(!built_in.is_null() && !sampled.is_null());
     let mut built_in = Player(built_in);
     let mut sampled = Player(sampled);
-    assert!(unsafe { ta_player_uses_bank(sampled.0) });
+    assert!(unsafe { ta_player_v1_uses_bank(sampled.0) });
     built_in.running(true);
     sampled.running(true);
     let count = RATE as usize * 6;
@@ -396,16 +378,16 @@ fn optional_general_bank_survives_the_authored_solstice_handoff() {
     let path = c_path(&playlist_path);
     let bank = std::env::var_os("AMBIENT_IOS_SOUNDFONT").expect("set AMBIENT_IOS_SOUNDFONT");
     let bank = c_path(Path::new(&bank));
-    let playlist = unsafe { ta_playlist_open(path.as_ptr()) };
+    let playlist = unsafe { ta_player_v1_playlist_open(path.as_ptr()) };
     assert!(!playlist.is_null());
-    let built_in = unsafe { ta_player_open_playlist(playlist, RATE, SEED, 0) };
+    let built_in = unsafe { ta_player_v1_open_playlist(playlist, RATE, SEED, 0) };
     let sampled =
-        unsafe { ta_player_open_playlist_with_bank(playlist, RATE, SEED, 0, bank.as_ptr()) };
-    unsafe { ta_playlist_destroy(playlist) };
+        unsafe { ta_player_v1_open_playlist_with_bank(playlist, RATE, SEED, 0, bank.as_ptr()) };
+    unsafe { ta_player_v1_playlist_destroy(playlist) };
     assert!(!built_in.is_null() && !sampled.is_null());
     let mut built_in = Player(built_in);
     let mut sampled = Player(sampled);
-    assert!(unsafe { ta_player_uses_bank(sampled.0) });
+    assert!(unsafe { ta_player_v1_uses_bank(sampled.0) });
     built_in.running(true);
     sampled.running(true);
     let opening = Piece::open(catalog_scores().join("solstice-1.txt")).unwrap();
@@ -421,7 +403,7 @@ fn optional_general_bank_survives_the_authored_solstice_handoff() {
         built_in.render(count);
     }
     for player in [&sampled, &built_in] {
-        let state = unsafe { ta_player_sequence_state(player.0) };
+        let state = unsafe { ta_player_v1_sequence_state(player.0) };
         assert_eq!(
             (state.part, state.status),
             (1, 0),
@@ -478,7 +460,8 @@ fn optional_general_bank_plays_foundry_room_kit_without_other_sampled_parts() {
     let bank = std::env::var_os("AMBIENT_IOS_SOUNDFONT").expect("set AMBIENT_IOS_SOUNDFONT");
     let bank = c_path(Path::new(&bank));
     let path = c_path(&score.0);
-    let sampled = unsafe { ta_player_open_with_bank(path.as_ptr(), RATE, SEED, 0, bank.as_ptr()) };
+    let sampled =
+        unsafe { ta_player_v1_open_with_bank(path.as_ptr(), RATE, SEED, 0, bank.as_ptr()) };
     assert!(!sampled.is_null());
     let mut sampled = Player(sampled);
     let mut built_in = Player::open(&score.0, 0);
@@ -489,7 +472,7 @@ fn optional_general_bank_plays_foundry_room_kit_without_other_sampled_parts() {
         different_pcm(&sampled.render(count), &built_in.render(count)),
         "Foundry's isolated room kick must not sound like its stand-in"
     );
-    assert!(unsafe { ta_player_uses_bank(sampled.0) });
+    assert!(unsafe { ta_player_v1_uses_bank(sampled.0) });
     println!("Foundry room kick: {count} isolated stereo frames differ from the stand-in");
 }
 
@@ -498,8 +481,9 @@ fn built_in_only_score_does_not_open_the_soundfont_file() {
     let score = scores_dir().join("courtyard.txt");
     let path = c_path(&score);
     // A shipped score is readable but not an SF2; parsing it would fail.
-    let prepared = unsafe { ta_player_open_with_bank(path.as_ptr(), RATE, SEED, 0, path.as_ptr()) };
+    let prepared =
+        unsafe { ta_player_v1_open_with_bank(path.as_ptr(), RATE, SEED, 0, path.as_ptr()) };
     assert!(!prepared.is_null());
     let player = Player(prepared);
-    assert!(!unsafe { ta_player_uses_bank(player.0) });
+    assert!(!unsafe { ta_player_v1_uses_bank(player.0) });
 }

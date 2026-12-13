@@ -46,7 +46,8 @@ background playback.
 
 The foreground activity submits transport commands to one worker. That
 worker opens a streaming stereo Float32 `AudioTrack`, creates the score
-at the track's rate, and alternates between rendering a reusable direct
+through the versioned `ScorePlayback` adapter at the track's rate, and
+alternates between rendering a reusable direct
 buffer and writing its pending bytes. Nonblocking writes allow the
 worker to handle commands even when the track's queue is full. Pause
 retains both the track's queued frames and any unwritten part of the
@@ -67,7 +68,7 @@ adb install -r apps/android/app/build/outputs/apk/androidTest/debug/app-debug-an
 The probe opens the credits, checks actual `AudioTrack` state and position,
 compares the PCM accepted by the track across Pause and Stop, and closes
 six playing activities, including a relaunch requested during cleanup.
-It also tests bad JNI buffers and writes two seconds of pre-output PCM.
+It also writes two seconds of pre-output PCM through the versioned worker.
 
 For bit-for-bit comparison with a separate engine-only renderer, run the
 following from the repository root in Bash. `NDK_BIN` is the Android NDK

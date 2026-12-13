@@ -13,6 +13,10 @@ android {
     compileSdk = 36
     ndkVersion = "30.0.16248370"
 
+    sourceSets.named("main") {
+        java.srcDir(repository.dir("crates/android-bridge/java"))
+    }
+
     defaultConfig {
         applicationId = "org.traceline.player"
         minSdk = 23

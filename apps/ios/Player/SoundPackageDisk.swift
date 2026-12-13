@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-import TracelineAmbientBridge
+import TracelinePlayerBridge
 
 struct SoundPackageRelease: Decodable, Sendable {
     struct Asset: Decodable, Sendable {
@@ -127,7 +127,7 @@ actor SoundPackageDisk {
         guard let release else { throw SoundPackageError.storage }
         try verifyBytes(at: stage, asset: release.soundfont)
         try Task.checkCancellation()
-        guard stage.withUnsafeFileSystemRepresentation({ ta_soundfont_readable($0) }) else {
+        guard stage.withUnsafeFileSystemRepresentation({ ta_player_v1_soundfont_readable($0) }) else {
             throw SoundPackageError.unreadable
         }
         return ValidatedStage(file: stage)

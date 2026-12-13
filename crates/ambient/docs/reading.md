@@ -161,7 +161,7 @@ loop. A deck that has not started is prepared from the latest complete
 target. A repeated target does not restart anything. For a scene change,
 the shade glides and the two place signals crossfade; held notes are not
 rewritten. Existing scores may keep using
-`AmbientEngine::with_piece` and the separate `ta_player_*` ABI.
+`AmbientEngine::with_piece` and the separate `ta_player_v1_*` ABI.
 
 `silence` uses a separate 30 ms gain ramp whose reversal starts at its
 current gain. The ramp plays the music until zero, then freezes the deck

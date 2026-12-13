@@ -20,3 +20,8 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: Run engine tests
         run: cargo test -p traceline-score
+      - name: Check native bridge exports
+        run: |
+          cargo build --locked --release -p traceline-ambient-ios -p traceline-ambient-android
+          python3 tools/test-native-exports.py ios target/release/libtraceline_ambient_ios.a
+          python3 tools/test-native-exports.py android target/release/libtraceline_ambient_android.so

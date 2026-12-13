@@ -28,7 +28,7 @@ _Static_assert(ATOMIC_INT_LOCK_FREE == 2, "Render entry must be lock-free");
     TARenderGate *_gate;
 }
 
-- (instancetype)initWithPlayer:(TAPlayer *)player format:(AVAudioFormat *)format {
+- (instancetype)initWithPlayer:(TAPlayerV1 *)player format:(AVAudioFormat *)format {
     self = [super init];
     if (!self) return nil;
 
@@ -61,10 +61,10 @@ _Static_assert(ATOMIC_INT_LOCK_FREE == 2, "Render entry must be lock-free");
             *silence = YES;
             return noErr;
         }
-        bool rendered = ta_player_render(player, left.mData, right.mData, frames, capacity);
+        bool rendered = ta_player_v1_render(player, left.mData, right.mData, frames, capacity);
 #if DEBUG
         if (gate->probe && rendered && (timestamp->mFlags & kAudioTimeStampHostTimeValid) &&
-            ta_player_is_quiet(player)) {
+            ta_player_v1_is_quiet(player)) {
             uint64_t end = timestamp->mHostTime + [AVAudioTime hostTimeForSeconds:frames / rate];
             [gate->probe sourceQuietFrom:end];
         }

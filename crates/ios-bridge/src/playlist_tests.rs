@@ -65,12 +65,12 @@ fn assert_matches_catalog_tree(source: &Path, shipped: &Path) {
     }
 }
 
-struct Metadata(*mut TAPlaylist);
+struct Metadata(*mut TAPlaylistV1);
 
 impl Metadata {
     fn open(path: &Path) -> Self {
         let c_path = CString::new(path.to_str().unwrap()).unwrap();
-        let handle = unsafe { ta_playlist_open(c_path.as_ptr()) };
+        let handle = unsafe { ta_player_v1_playlist_open(c_path.as_ptr()) };
         assert!(!handle.is_null(), "could not open {}", path.display());
         Self(handle)
     }
@@ -78,14 +78,14 @@ impl Metadata {
 
 impl Drop for Metadata {
     fn drop(&mut self) {
-        unsafe { ta_playlist_destroy(self.0) }
+        unsafe { ta_player_v1_playlist_destroy(self.0) }
     }
 }
 
-struct Playing(*mut TAPlayer);
+struct Playing(*mut TAPlayerV1);
 impl Drop for Playing {
     fn drop(&mut self) {
-        unsafe { ta_player_destroy(self.0) }
+        unsafe { ta_player_v1_destroy(self.0) }
     }
 }
 
@@ -120,16 +120,16 @@ fn catalog_reads_the_authored_membership_through_the_bridge() {
             std::fs::read(catalog().join("playlists").join(format!("{name}.txt"))).unwrap()
         );
         let playlist = Metadata::open(&path);
-        assert_eq!(unsafe { ta_playlist_count(playlist.0) }, count);
+        assert_eq!(unsafe { ta_player_v1_playlist_count(playlist.0) }, count);
         for index in 0..count {
-            let part = unsafe { ta_playlist_part_path(playlist.0, index) };
+            let part = unsafe { ta_player_v1_playlist_part_path(playlist.0, index) };
             assert!(!part.is_null());
             let part = unsafe { CStr::from_ptr(part) }.to_str().unwrap();
             let score = format!("../pieces/{name}-{}.txt", index + 1);
             assert_eq!(part, score);
             assert!(path.parent().unwrap().join(part).is_file());
         }
-        assert!(unsafe { ta_playlist_part_path(playlist.0, count) }.is_null());
+        assert!(unsafe { ta_player_v1_playlist_part_path(playlist.0, count) }.is_null());
         println!("{name}: {count} ordered authored score paths resolved");
     }
 }
@@ -151,7 +151,7 @@ fn authored_works_match_offline_pcm_and_finish_at_the_authored_frame() {
         let path = root.join("playlists").join(format!("{name}.txt"));
         let playlist = Playlist::open(&path).unwrap();
         let metadata = Metadata::open(&path);
-        let player = Playing(unsafe { ta_player_open_playlist(metadata.0, rate, SEED, 0) });
+        let player = Playing(unsafe { ta_player_v1_open_playlist(metadata.0, rate, SEED, 0) });
         assert!(!player.0.is_null());
         drop(metadata);
         let base = AmbientConfig {
@@ -182,7 +182,7 @@ fn authored_works_match_offline_pcm_and_finish_at_the_authored_frame() {
         let mut over_budget = 0;
         let mut overlap_blocks = 0;
         let mut current = 0;
-        unsafe { ta_player_set_running(player.0, true) };
+        unsafe { ta_player_v1_set_running(player.0, true) };
         for block in BLOCKS.into_iter().cycle() {
             let index = boundaries.partition_point(|frame| *frame <= position);
             if index == boundaries.len() {
@@ -206,7 +206,7 @@ fn authored_works_match_offline_pcm_and_finish_at_the_authored_frame() {
             let ((rendered, elapsed), moves) = test_heap::measure(|| {
                 let start = Instant::now();
                 let rendered = unsafe {
-                    ta_player_render(
+                    ta_player_v1_render(
                         player.0,
                         left.as_mut_ptr(),
                         right.as_mut_ptr(),
@@ -231,7 +231,7 @@ fn authored_works_match_offline_pcm_and_finish_at_the_authored_frame() {
             let played = boundaries
                 .partition_point(|frame| *frame < stop)
                 .min(boundaries.len() - 1);
-            let state = unsafe { ta_player_sequence_state(player.0) };
+            let state = unsafe { ta_player_v1_sequence_state(player.0) };
             assert_eq!(
                 state.status,
                 u32::from(stop >= end),
@@ -276,13 +276,13 @@ fn authored_works_match_offline_pcm_and_finish_at_the_authored_frame() {
             position += count as u64;
         }
         assert!(offline.is_over());
-        assert_eq!(unsafe { ta_player_frames(player.0) }, end);
-        assert_eq!(unsafe { ta_player_sequence_state(player.0) }.status, 1);
+        assert_eq!(unsafe { ta_player_v1_frames(player.0) }, end);
+        assert_eq!(unsafe { ta_player_v1_sequence_state(player.0) }.status, 1);
         assert!(unsafe {
-            ta_player_render(player.0, left.as_mut_ptr(), right.as_mut_ptr(), 511, 4096)
+            ta_player_v1_render(player.0, left.as_mut_ptr(), right.as_mut_ptr(), 511, 4096)
         });
         assert!(left[..511].iter().chain(&right[..511]).all(|s| *s == 0.0));
-        assert_eq!(unsafe { ta_player_frames(player.0) }, end);
+        assert_eq!(unsafe { ta_player_v1_frames(player.0) }, end);
         assert!(overlap_blocks > 0);
         let boundary = if rate == 48_000 {
             "app rate"
@@ -308,7 +308,7 @@ fn a_missing_preparation_stops_at_the_fixture_handoff_without_skipping() {
     // The fixture plays twelve bars at 80 BPM, less the warm-in and fade.
     let due = 31 * u64::from(base.sample_rate);
     let sequence = Sequence::prepare(&playlist, base, None).unwrap();
-    let player = Playing(TAPlayer::new(
+    let player = Playing(TAPlayerV1::new(
         Source::Playlist(Box::new(sequence)),
         0,
         None,
@@ -316,18 +316,22 @@ fn a_missing_preparation_stops_at_the_fixture_handoff_without_skipping() {
     ));
     let mut left = [0.0; 257];
     let mut right = [0.0; 257];
-    unsafe { ta_player_set_running(player.0, true) };
-    while unsafe { ta_player_frames(player.0) } + 257 <= due {
+    unsafe { ta_player_v1_set_running(player.0, true) };
+    while unsafe { ta_player_v1_frames(player.0) } + 257 <= due {
         assert!(unsafe {
-            ta_player_render(player.0, left.as_mut_ptr(), right.as_mut_ptr(), 257, 257)
+            ta_player_v1_render(player.0, left.as_mut_ptr(), right.as_mut_ptr(), 257, 257)
         });
-        assert_eq!(unsafe { ta_player_sequence_state(player.0) }.status, 0);
+        assert_eq!(unsafe { ta_player_v1_sequence_state(player.0) }.status, 0);
     }
-    assert!(unsafe { ta_player_frames(player.0) } <= due);
-    assert!(unsafe { ta_player_render(player.0, left.as_mut_ptr(), right.as_mut_ptr(), 257, 257) });
-    assert_eq!(unsafe { ta_player_sequence_state(player.0) }.status, 2);
-    assert_eq!(unsafe { ta_player_frames(player.0) }, due);
-    assert!(unsafe { ta_player_render(player.0, left.as_mut_ptr(), right.as_mut_ptr(), 257, 257) });
+    assert!(unsafe { ta_player_v1_frames(player.0) } <= due);
+    assert!(unsafe {
+        ta_player_v1_render(player.0, left.as_mut_ptr(), right.as_mut_ptr(), 257, 257)
+    });
+    assert_eq!(unsafe { ta_player_v1_sequence_state(player.0) }.status, 2);
+    assert_eq!(unsafe { ta_player_v1_frames(player.0) }, due);
+    assert!(unsafe {
+        ta_player_v1_render(player.0, left.as_mut_ptr(), right.as_mut_ptr(), 257, 257)
+    });
     assert_eq!(left, [0.0; 257]);
     assert_eq!(right, [0.0; 257]);
     println!("Morning set: no ready engine, stopped on part one at frame {due} without advancing or substituting audio");

@@ -1,5 +1,5 @@
 import Foundation
-import TracelineAmbientBridge
+import TracelinePlayerBridge
 
 // The Rust score is immutable. Each playback run takes its own copy, and
 // Swift retains this owner through every call that borrows the handle.
@@ -16,19 +16,19 @@ final class LocalScore: @unchecked Sendable {
         let text = try Self.read(url)
         var diagnostic: UnsafeMutablePointer<CChar>?
         let parsed = text.withUnsafeBytes { bytes in
-            ta_score_parse(bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, &diagnostic)
+            ta_player_v1_parse_score(bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, &diagnostic)
         }
-        defer { if let diagnostic { ta_score_error_free(diagnostic) } }
+        defer { if let diagnostic { ta_player_v1_score_error_free(diagnostic) } }
         guard let parsed else {
             let detail = diagnostic.map { String(cString: $0) } ?? "The score could not be read."
             throw OpenError.message(detail)
         }
         handle = parsed
-        let parsedTitle = String(cString: ta_score_title(parsed))
+        let parsedTitle = String(cString: ta_player_v1_score_title(parsed))
         title = parsedTitle.isEmpty ? url.deletingPathExtension().lastPathComponent : parsedTitle
     }
 
-    deinit { ta_score_destroy(handle) }
+    deinit { ta_player_v1_score_destroy(handle) }
 
     private static func read(_ url: URL) throws -> Data {
         let scoped = url.startAccessingSecurityScopedResource()

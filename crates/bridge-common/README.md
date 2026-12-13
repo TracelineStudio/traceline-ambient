@@ -1,12 +1,15 @@
 # Native score playback ABI
 
 Use [TracelineScore.h](TracelineScore.h) to play a prepared, standalone
-score in a host-owned stream. The v1 calls are additive: the existing
-player and reading-transport symbols still do the jobs they did before.
-This interface does not schedule reading events, resolve playlists,
-load SoundFonts, or open audio devices. Use the existing reading API
-when music follows reading state, and the Rust API when you need an
-offline playlist or a preloaded bank.
+score in a host-owned stream. It does not schedule reading events,
+resolve playlists, load SoundFonts, or open audio devices. Use the
+versioned [reading transport][reading] when music follows reading state.
+The [iOS player bridge][player] separately handles the app’s playlists,
+pause fades and SoundFonts. For an offline playlist or a preloaded
+bank, use the Rust API.
+
+[reading]: TracelineReadingV1.h
+[player]: ../ios-bridge/include/TracelinePlayerV1.h
 
 ## Control and audio ownership
 
@@ -51,10 +54,9 @@ and diagnostics contracts.
 ## Keep the callback native
 
 The existing [iOS XCFramework][ios] stages this header and imports it as
-`TracelineScoreBridge`; the legacy Clang module stays separate. Add the
-[Swift owner][swift] to your host. It lends the renderer to a scoped
-stream run; it does not manage routing, interruptions or conversion to
-planar buffers. Keep an owner on control and return from the borrow only
+`TracelineScoreBridge`. Add the [Swift owner][swift] to your host. It
+lends the renderer to a scoped stream run; it does not manage routing,
+interruptions or conversion to planar buffers. Keep an owner on control and return from the borrow only
 after the stream drains.
 
 The existing [Android library][android] exports the same C entry
@@ -84,7 +86,17 @@ target/score-c-host crates/ambient/fixtures/pieces/morning.txt \
   crates/ambient/fixtures/pieces/shared.txt
 ```
 
-The bridge guides list the downstream Swift, Kotlin and legacy checks.
+Check the exported names in each release library against the versioned
+headers and JNI declarations. Pass the built libraries, using `.dylib`
+for the Android bridge on macOS, or `.so` on Linux and Android:
+
+```sh
+cargo build --locked --release -p traceline-ambient-ios -p traceline-ambient-android
+python3 tools/test-native-exports.py ios target/release/libtraceline_ambient_ios.a
+python3 tools/test-native-exports.py android target/release/libtraceline_ambient_android.dylib
+```
+
+The bridge guides list the downstream Swift, Kotlin and reading checks.
 Their render probes do not open the system output or measure physical
 playback. A simulator and a desktop JVM also don't establish callback
 latency on a phone.

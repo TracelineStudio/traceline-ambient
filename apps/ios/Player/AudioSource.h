@@ -1,5 +1,5 @@
 #import <AVFAudio/AVFAudio.h>
-@import TracelineAmbientBridge;
+@import TracelinePlayerBridge;
 
 NS_ASSUME_NONNULL_BEGIN
 
@@ -9,7 +9,7 @@ NS_ASSUME_NONNULL_BEGIN
 
 @interface TAAudioSource : NSObject
 @property(nonatomic, readonly) AVAudioSourceNode *node;
-- (instancetype)initWithPlayer:(TAPlayer *)player format:(AVAudioFormat *)format;
+- (instancetype)initWithPlayer:(TAPlayerV1 *)player format:(AVAudioFormat *)format;
 // Call on the control thread before releasing the player or handing it to a new source.
 - (void)retire;
 #if DEBUG

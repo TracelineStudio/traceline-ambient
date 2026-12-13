@@ -4,7 +4,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 
-#include "TracelineReadingSound.h"
+#include "TracelineReadingV1.h"
 
 #include <assert.h>
 #include <stdbool.h>
@@ -22,25 +22,25 @@
 enum { RATE = 48000, FRAMES = 10000, BLOCK = 128 };
 static const uint8_t seed_text[] = {'A', 0, 0xf0, 0x9f, 0x94, 0x94};
 
-static TASound *reference(void) {
+static TAReadingV1 *reference(void) {
     uint64_t seed;
-    assert(ta_sound_seed_from_utf8(seed_text, sizeof seed_text, &seed) == TA_SOUND_OK);
+    assert(ta_reading_v1_seed_from_utf8(seed_text, sizeof seed_text, &seed) == TA_READING_V1_OK);
     assert(seed == UINT64_C(0xf0280e509d24c019));
-    TASoundState state = {"scifi", "ambient", 3, seed, 0};
-    TASound *sound = ta_sound_create(RATE, &state);
+    TAReadingStateV1 state = {"scifi", "ambient", 3, seed, 0};
+    TAReadingV1 *sound = ta_reading_v1_create(RATE, &state);
     assert(sound);
-    TASoundState next = {"taverne", "lofi", 4, seed + 1, 0};
-    assert(ta_sound_apply_state(sound, &next, "immediate", 2391, NULL) == TA_SOUND_OK);
-    assert(ta_sound_trigger(sound, "cloche", 2391, NULL) == TA_SOUND_OK);
+    TAReadingStateV1 next = {"taverne", "lofi", 4, seed + 1, 0};
+    assert(ta_reading_v1_apply_state(sound, &next, "immediate", 2391, NULL) == TA_READING_V1_OK);
+    assert(ta_reading_v1_trigger(sound, "cloche", 2391, NULL) == TA_READING_V1_OK);
     next.silence = 1;
-    assert(ta_sound_apply_state(sound, &next, "lente", 5631, NULL) == TA_SOUND_OK);
-    assert(ta_sound_trigger(sound, "alarme", 7200, NULL) == TA_SOUND_OK);
+    assert(ta_reading_v1_apply_state(sound, &next, "lente", 5631, NULL) == TA_READING_V1_OK);
+    assert(ta_reading_v1_trigger(sound, "alarme", 7200, NULL) == TA_READING_V1_OK);
     next.silence = 0;
-    assert(ta_sound_apply_state(sound, &next, "phrase", 8000, NULL) == TA_SOUND_OK);
+    assert(ta_reading_v1_apply_state(sound, &next, "phrase", 8000, NULL) == TA_READING_V1_OK);
     return sound;
 }
 
-static size_t render(TASound *sound, float *pcm, uint32_t length, bool mixed) {
+static size_t render(TAReadingV1 *sound, float *pcm, uint32_t length, bool mixed) {
     const uint32_t sizes[] = {7, 61, 19, 127, 4};
     size_t calls = 0;
     for (uint32_t cursor = 0; cursor < length; calls++) {
@@ -50,7 +50,7 @@ static size_t render(TASound *sound, float *pcm, uint32_t length, bool mixed) {
         out[0] = -9.0f;
         out[2 * frames + 1] = -8.0f;
         out[2 * frames + 2] = -7.0f;
-        assert(ta_sound_render(sound, out + 1, frames, frames + 1) == TA_SOUND_OK);
+        assert(ta_reading_v1_render(sound, out + 1, frames, frames + 1) == TA_READING_V1_OK);
         assert(out[0] == -9.0f && out[2 * frames + 1] == -8.0f && out[2 * frames + 2] == -7.0f);
         memcpy(pcm + 2 * cursor, out + 1, 2 * frames * sizeof(float));
         cursor += frames;
@@ -58,25 +58,25 @@ static size_t render(TASound *sound, float *pcm, uint32_t length, bool mixed) {
     return calls;
 }
 
-static void check(TASound *candidate) {
-    TASound *fixed = reference();
+static void check(TAReadingV1 *candidate) {
+    TAReadingV1 *fixed = reference();
     float sentinel[] = {23, 24, 25, 26};
-    assert(ta_sound_render(candidate, sentinel, 2, 1) == TA_SOUND_INVALID);
-    assert(ta_sound_render(candidate, NULL, 0, 0) == TA_SOUND_INVALID);
-    assert(ta_sound_render(NULL, sentinel, 1, 1) == TA_SOUND_INVALID);
+    assert(ta_reading_v1_render(candidate, sentinel, 2, 1) == TA_READING_V1_INVALID);
+    assert(ta_reading_v1_render(candidate, NULL, 0, 0) == TA_READING_V1_INVALID);
+    assert(ta_reading_v1_render(NULL, sentinel, 1, 1) == TA_READING_V1_INVALID);
 #if UINTPTR_MAX == UINT32_MAX
-    assert(ta_sound_render(candidate, sentinel, UINT32_MAX, UINT32_MAX) == TA_SOUND_INVALID);
-    assert(ta_sound_render(candidate, sentinel, UINT32_C(1) << 28, UINT32_C(1) << 28)
-           == TA_SOUND_INVALID);
+    assert(ta_reading_v1_render(candidate, sentinel, UINT32_MAX, UINT32_MAX) == TA_READING_V1_INVALID);
+    assert(ta_reading_v1_render(candidate, sentinel, UINT32_C(1) << 28, UINT32_C(1) << 28)
+           == TA_READING_V1_INVALID);
 #endif
-    assert(ta_sound_render(candidate, sentinel, 0, 2) == TA_SOUND_OK);
+    assert(ta_reading_v1_render(candidate, sentinel, 0, 2) == TA_READING_V1_OK);
     assert(sentinel[0] == 23 && sentinel[1] == 24 && sentinel[2] == 25 && sentinel[3] == 26);
-    assert(ta_sound_next_frame(candidate) == 0);
+    assert(ta_reading_v1_next_frame(candidate) == 0);
 
     float want[2 * FRAMES], got[2 * FRAMES];
     size_t uniform = render(fixed, want, FRAMES, false), varied = render(candidate, got, FRAMES, true);
     assert(memcmp(want, got, sizeof got) == 0);
-    assert(ta_sound_next_frame(candidate) == FRAMES && ta_sound_missed_cues(candidate) == 1);
+    assert(ta_reading_v1_next_frame(candidate) == FRAMES && ta_reading_v1_missed_cues(candidate) == 1);
     for (size_t i = 2 * 7071; i < 2 * 8000; i++) assert(got[i] == 0.0f);
     bool stereo = false;
     for (size_t i = 0; i < 2 * FRAMES; i += 2) {
@@ -84,13 +84,13 @@ static void check(TASound *candidate) {
         stereo |= got[i] != got[i + 1];
     }
     assert(stereo);
-    ta_sound_destroy(fixed);
+    ta_reading_v1_destroy(fixed);
     printf("%zu-bit host: buffer guards held; %d stereo frames, %zu fixed and %zu mixed calls, exact PCM, one suppressed cue\n",
            8 * sizeof(void *), FRAMES, uniform, varied);
     fflush(stdout);
 }
 
-static const TASoundState musical_initial = {
+static const TAReadingStateV1 musical_initial = {
     "scifi", "ambient", 3, UINT64_C(0x97e12fc417cf2010), 0
 };
 enum Mode { IMMEDIATE, PHRASE, SLOW, TRANSITION_COUNT };
@@ -98,19 +98,19 @@ static const char *transitions[TRANSITION_COUNT] = {
     [IMMEDIATE] = "immediate", [PHRASE] = "phrase", [SLOW] = "lente"
 };
 
-static TASound *initial_session(void) {
-    TASound *sound = ta_sound_create(RATE, &musical_initial);
+static TAReadingV1 *initial_session(void) {
+    TAReadingV1 *sound = ta_reading_v1_create(RATE, &musical_initial);
     assert(sound);
     return sound;
 }
 
-static void transition(TASound *sound, enum Mode mode, uint64_t frame) {
-    TASoundState target = musical_initial;
+static void transition(TAReadingV1 *sound, enum Mode mode, uint64_t frame) {
+    TAReadingStateV1 target = musical_initial;
     target.style = "lofi";
     static const char chapter[] = "Le quai de nuit";
-    assert(ta_sound_seed_from_utf8((const uint8_t *)chapter, sizeof chapter - 1,
-                                   &target.seed) == TA_SOUND_OK);
-    assert(ta_sound_apply_state(sound, &target, transitions[mode], frame, NULL) == TA_SOUND_OK);
+    assert(ta_reading_v1_seed_from_utf8((const uint8_t *)chapter, sizeof chapter - 1,
+                                   &target.seed) == TA_READING_V1_OK);
+    assert(ta_reading_v1_apply_state(sound, &target, transitions[mode], frame, NULL) == TA_READING_V1_OK);
 }
 
 static float stereo_step(const float *a, const float *b) {
@@ -124,7 +124,7 @@ static float max_step(const float *pcm, uint32_t from, uint32_t to) {
     return max;
 }
 
-static void check_transition(TASound *candidate, enum Mode mode, uint32_t request) {
+static void check_transition(TAReadingV1 *candidate, enum Mode mode, uint32_t request) {
     // Free ambient has a four-bar control grid at 80 BPM, with no reset of its loops.
     assert(mode >= IMMEDIATE && mode < TRANSITION_COUNT);
     const uint32_t grid = RATE * 12, window = 64;
@@ -135,20 +135,20 @@ static void check_transition(TASound *candidate, enum Mode mode, uint32_t reques
     float *before = malloc(2 * length * sizeof(float));
     float *after = malloc(2 * (duration + window) * sizeof(float));
     assert(got && before && after);
-    TASound *witness = initial_session();
+    TAReadingV1 *witness = initial_session();
     transition(witness, mode, request);
     render(witness, before, length, false);
-    ta_sound_destroy(witness);
+    ta_reading_v1_destroy(witness);
     render(candidate, got, length, true);
     assert(memcmp(before, got, 2 * length * sizeof(float)) == 0);
 
     witness = initial_session();
     render(witness, before, length, false);
-    ta_sound_destroy(witness);
+    ta_reading_v1_destroy(witness);
     witness = initial_session();
     transition(witness, IMMEDIATE, 0);
     render(witness, after, duration + window, false);
-    ta_sound_destroy(witness);
+    ta_reading_v1_destroy(witness);
 
     assert(memcmp(got, before, 2 * (start + 1) * sizeof(float)) == 0);
     assert(memcmp(got + 2 * end, after + 2 * duration, 2 * window * sizeof(float)) == 0);
@@ -178,14 +178,14 @@ JNIEXPORT void JNICALL Java_org_traceline_ambient_ReadingHost_checkRender(
     JNIEnv *env, jclass type, jlong session) {
     (void)env;
     (void)type;
-    check((TASound *)(uintptr_t)(uint64_t)session);
+    check((TAReadingV1 *)(uintptr_t)(uint64_t)session);
 }
 
 JNIEXPORT void JNICALL Java_org_traceline_ambient_ReadingHost_checkTransition(
     JNIEnv *env, jclass type, jlong session, jint mode, jint frame) {
     (void)env;
     (void)type;
-    check_transition((TASound *)(uintptr_t)(uint64_t)session, (enum Mode)mode, (uint32_t)frame);
+    check_transition((TAReadingV1 *)(uintptr_t)(uint64_t)session, (enum Mode)mode, (uint32_t)frame);
 }
 JNIEXPORT jbyteArray JNICALL Java_org_traceline_ambient_ReadingHost_writtenText(
     JNIEnv *env, jclass type) {
@@ -200,27 +200,27 @@ JNIEXPORT void JNICALL Java_org_traceline_ambient_ReadingHost_checkWrittenRender
     JNIEnv *env, jclass type, jlong session, jlong seed) {
     (void)env;
     (void)type;
-    check_written_pcm((TASound *)(uintptr_t)(uint64_t)session, (uint64_t)seed);
+    check_written_pcm((TAReadingV1 *)(uintptr_t)(uint64_t)session, (uint64_t)seed);
 }
 JNIEXPORT void JNICALL Java_org_traceline_ambient_ReadingHost_checkScoreChange(
     JNIEnv *env, jclass type, jlong session, jlong seed) {
     (void)env;
     (void)type;
-    check_score_change((TASound *)(uintptr_t)(uint64_t)session, (uint64_t)seed);
+    check_score_change((TAReadingV1 *)(uintptr_t)(uint64_t)session, (uint64_t)seed);
 }
 #else
 #include "../../bridge-common/reading_budget.h"
 int main(int argc, char **argv) {
     if (run_budget(argc, argv)) return 0;
-    TASound *candidate = reference();
+    TAReadingV1 *candidate = reference();
     check(candidate);
-    ta_sound_destroy(candidate);
+    ta_reading_v1_destroy(candidate);
     for (enum Mode mode = IMMEDIATE; mode < TRANSITION_COUNT; mode++) {
         uint32_t request = 244157;
         candidate = initial_session();
         transition(candidate, mode, request);
         check_transition(candidate, mode, request);
-        ta_sound_destroy(candidate);
+        ta_reading_v1_destroy(candidate);
     }
     check_written_abi(musical_initial);
     return 0;

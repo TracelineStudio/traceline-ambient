@@ -1,5 +1,5 @@
 import Foundation
-import TracelineAmbientBridge
+import TracelinePlayerBridge
 
 struct Score: Equatable, Identifiable, Sendable {
     let id: String
@@ -69,13 +69,13 @@ final class BundledPlaylist: @unchecked Sendable {
 
     init(file: String, scores: [String: Score]) throws {
         guard let url = Bundle.main.url(forResource: file, withExtension: "txt", subdirectory: "playlists"),
-              let opened = url.withUnsafeFileSystemRepresentation({ ta_playlist_open($0) }) else {
+              let opened = url.withUnsafeFileSystemRepresentation({ ta_player_v1_playlist_open($0) }) else {
             throw PlayerError.missingPlaylist
         }
         do {
             let folder = url.deletingLastPathComponent()
-            parts = try (0..<ta_playlist_count(opened)).map { index in
-                guard let path = ta_playlist_part_path(opened, index),
+            parts = try (0..<ta_player_v1_playlist_count(opened)).map { index in
+                guard let path = ta_player_v1_playlist_part_path(opened, index),
                       let relative = String(validatingUTF8: path),
                       let score = scores[folder.appendingPathComponent(relative).standardizedFileURL.path] else {
                     throw PlayerError.missingScore
@@ -83,13 +83,13 @@ final class BundledPlaylist: @unchecked Sendable {
                 return score
             }
         } catch {
-            ta_playlist_destroy(opened)
+            ta_player_v1_playlist_destroy(opened)
             throw error
         }
         handle = opened
     }
 
-    deinit { ta_playlist_destroy(handle) }
+    deinit { ta_player_v1_playlist_destroy(handle) }
 }
 
 struct Work: Identifiable, Equatable, Sendable {

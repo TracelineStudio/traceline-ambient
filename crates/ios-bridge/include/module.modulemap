@@ -1,4 +1,4 @@
-module TracelineAmbientBridge {
-    header "TracelineAmbient.h"
+module TracelinePlayerBridge {
+    header "TracelinePlayerV1.h"
     export *
 }

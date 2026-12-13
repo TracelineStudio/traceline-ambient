@@ -1,8 +1,8 @@
 # Android reading bridge
 
-The app owns the stream. Kotlin calls `org.traceline.ambient.ReadingSound`
+The app owns the stream. Kotlin calls `org.traceline.ambient.ReadingSoundV1`
 from a serialized control thread; the app's native callback calls
-`ta_sound_render` directly on the same session. The reading API has no
+`ta_reading_v1_render` directly on the same session. The reading API has no
 JNI render method. The library has no audio output or Oboe/AAudio
 dependency.
 The [reading transport guide][reading] is the canonical list of eight
@@ -17,45 +17,45 @@ producer. The app loads the text and passes its UTF-8 bytes:
 
 ```kotlin
 try {
-    val score = ReadingSound.parseScore(text.encodeToByteArray(), 7L)
+    val score = ReadingSoundV1.parseScore(text.encodeToByteArray(), 7L)
     try {
-        val accepted = ReadingSound.applyScore(session, score, false,
+        val accepted = ReadingSoundV1.applyScore(session, score, false,
             "phrase", outputFrame)
         // Negative values are the same transport statuses as applyState.
     } finally {
-        ReadingSound.destroyScore(score)
+        ReadingSoundV1.destroyScore(score)
     }
-} catch (error: ReadingSound.ScoreException) {
+} catch (error: ReadingSoundV1.ScoreException) {
     // Report error.line (0 for a whole-score error) and error.message.
 }
 ```
 
 Alternatively `createScore(rate, score, silence)` opens a fresh session.
 Return to a scene with `applyState`. The C callback calls the same
-`ta_sound_render` as before and never calls JNI. An accepted command owns
+`ta_reading_v1_render` as before and never calls JNI. An accepted command owns
 its prepared deck independently of the score handle. Stop and drain
 before destroying the session on control.
 
 ## Control from Kotlin
 
-Package the [Java declaration](java/org/traceline/ambient/ReadingSound.java)
+Package the [Java declaration](java/org/traceline/ambient/ReadingSoundV1.java)
 with the app and preserve its binary class name and native method names
-when shrinking (`-keep class org.traceline.ambient.ReadingSound { *; }`).
+when shrinking (`-keep class org.traceline.ambient.ReadingSoundV1 { *; }`).
 The class loads `libtraceline_ambient_android.so`. The Java declarations
 are directly callable from Kotlin.
 
 ```kotlin
-import org.traceline.ambient.ReadingSound
+import org.traceline.ambient.ReadingSoundV1
 
 // Negotiate the stream first, without starting callbacks.
-val seed = ReadingSound.seedFromUtf8("4f2a91".encodeToByteArray())
-val handle = ReadingSound.create(rateHz, "scifi", "ambient", 3, seed, false)
+val seed = ReadingSoundV1.seedFromUtf8("4f2a91".encodeToByteArray())
+val handle = ReadingSoundV1.create(rateHz, "scifi", "ambient", 3, seed, false)
 check(handle != 0L)
 // Give this handle to the app's native stream context before starting it.
-val frame = ReadingSound.applyState(
-    handle, "taverne", "folk", 4, seed, false, "immediate", ReadingSound.NEXT
+val frame = ReadingSoundV1.applyState(
+    handle, "taverne", "folk", 4, seed, false, "immediate", ReadingSoundV1.NEXT
 )
-if (frame >= 0) ReadingSound.trigger(handle, "cloche", frame)
+if (frame >= 0) ReadingSoundV1.trigger(handle, "cloche", frame)
 ```
 
 | Call | Contract |
@@ -80,12 +80,12 @@ in silence. See the [reading transport guide][reading] for all guarantees.
 
 | JNI result | Corresponding C status | Meaning |
 | --- | --- | --- |
-| ≥ 0 | `TA_SOUND_OK` (0) | Accepted frame. |
-| −1 | `TA_SOUND_INVALID` (−1) | Invalid arguments; includes unknown or null names and frames below −1. |
-| −2 | `TA_SOUND_BUSY` (1) | Target pending or fading, publication contention, or no free deck slot for a replacement in a session that has accepted a score. The request is not queued. |
-| −3 | `TA_SOUND_FULL` (2) | Cue or silence queue full. |
-| −4 | `TA_SOUND_LATE` (3) | Timestamp already claimed or outside the supported clock range. |
-| −5 | `TA_SOUND_OUT_OF_ORDER` (4) | Timestamp precedes an accepted command in its stream. |
+| ≥ 0 | `TA_READING_V1_OK` (0) | Accepted frame. |
+| −1 | `TA_READING_V1_INVALID` (−1) | Invalid arguments; includes unknown or null names and frames below −1. |
+| −2 | `TA_READING_V1_BUSY` (1) | Target pending or fading, publication contention, or no free deck slot for a replacement in a session that has accepted a score. The request is not queued. |
+| −3 | `TA_READING_V1_FULL` (2) | Cue or silence queue full. |
+| −4 | `TA_READING_V1_LATE` (3) | Timestamp already claimed or outside the supported clock range. |
+| −5 | `TA_READING_V1_OUT_OF_ORDER` (4) | Timestamp precedes an accepted command in its stream. |
 
 If both decks are frozen, waiting in silence does not free a slot.
 Resume with the last accepted target, changing only `silence` to `false`.
@@ -107,7 +107,7 @@ and confirm the actual format, channel count and sample rate after open.
 Use that rate at creation. Recreate the session off callback for a
 reconfigured stream; don't render a stereo buffer into another format.
 
-[header]: ../ios-bridge/include/TracelineReadingSound.h
+[header]: ../bridge-common/TracelineReadingV1.h
 
 ```cpp
 // Oboe method on the app's callback class:
@@ -117,7 +117,7 @@ oboe::DataCallbackResult onAudioReady(oboe::AudioStream*, void* audioData,
 aaudio_data_callback_result_t callback(AAudioStream*, void* userData,
                                        void* audioData, int32_t numFrames);
 // Both call the same C ABI:
-int32_t ta_sound_render(TASound*, float* stereo, uint32_t frames,
+int32_t ta_reading_v1_render(TAReadingV1*, float* stereo, uint32_t frames,
                         uint32_t capacity_frames);
 ```
 
@@ -130,7 +130,7 @@ render call and must not alias the session. A successful call writes
 exactly `2 * frames` floats and retains nothing. Zero frames with a
 non-null, aligned pointer is valid. Invalid capacity, null pointers,
 misalignment or sizes that cannot form a Rust slice return
-`TA_SOUND_INVALID` without touching the buffer or advancing the clock.
+`TA_READING_V1_INVALID` without touching the buffer or advancing the clock.
 The bridge cannot verify the storage behind a pointer or a false capacity.
 
 There is one render caller at a time; it can overlap the serialized
@@ -165,7 +165,7 @@ cargo ndk --platform 21 -t arm64-v8a -t armeabi-v7a \
 The bridge can link at API 21. The app must select a stream API available
 on the device; AAudio starts at API 26. Inspect each `.so` with the NDK's
 `llvm-readelf -h --dyn-syms --wide`; look for the matching `Machine`,
-`Java_org_traceline_ambient_ReadingSound_*` and `ta_sound_render`.
+`Java_org_traceline_ambient_ReadingSoundV1_*` and `ta_reading_v1_render`.
 
 ```sh
 cargo test --locked -p traceline-ambient-android
@@ -189,7 +189,7 @@ directory and select the target runtime with `ANDROID_SERIAL`. For ARM64:
 ```sh
 libs=target/ambient/android/jniLibs/arm64-v8a
 "$NDK_BIN/aarch64-linux-android21-clang" -std=c11 -O2 -Wall -Wextra -Werror \
-  -I crates/ios-bridge/include crates/android-bridge/tests/reading_host.c \
+  -I crates/bridge-common crates/android-bridge/tests/reading_host.c \
   -L "$libs" -ltraceline_ambient_android -lm -o "$libs/reading_host"
 probe=$(adb shell mktemp -d /data/local/tmp/reading.XXXXXX | tr -d '\r')
 adb push "$libs/reading_host" "$libs/libtraceline_ambient_android.so" "$probe/"
@@ -201,35 +201,12 @@ For ARMv7, use `armv7a-linux-androideabi21-clang`, `armeabi-v7a` and a
 runtime that supports 32-bit ARM processes. Compilation and export
 inspection are not execution. This reading bridge probe uses no audio
 stream and establishes neither a physical-device callback deadline nor
-acoustic continuity. The score player has its own output check below.
-
-## Score playback in the Android player
-
-The same shared library also exports three separate JNI methods for
-`org.traceline.player.ScoreNative`, used by the [Kotlin player][player].
-These do not open a reading session or change the reading ABI above.
-
-- `create(utf8, rate, seed)` parses a self-contained score at 8000–384000
-  Hz and returns an opaque handle, or `0` for invalid input. `Long` is
-  the seed's full 64-bit bit pattern. Construction may allocate.
-- `render(handle, buffer, frames)` renders from the start of the buffer,
-  irrespective of Java position and limit. Success returns `frames` and
-  writes exactly two interleaved Float32 samples per frame, in native
-  byte order. Invalid handles (`0`), negative counts, non-direct buffers,
-  misalignment and insufficient capacity return `-1` without rendering.
-- `destroy(handle)` frees the handle and returns `true`; `0` returns
-  `false` without doing anything.
-
-Only the owning worker may call these methods on a session. Supply a
-live handle and a writable, aligned `ByteBuffer.allocateDirect` buffer,
-not an alias of the engine or a read-only view. JNI cannot establish the
-lifetime of a nonzero handle or require Java buffer ownership. The
-worker must finish using both before freeing either; the native bridge
-keeps neither a JVM reference nor a pointer to the buffer after return.
-The player's Stop discards this session; Play from stopped creates a
-fresh engine with the same score and seed.
+acoustic continuity. The [Android player][player] uses the standalone worker below and has its
+own audio output check.
 
 [player]: ../../apps/android/README.md
+
+### Reading callback measurements
 
 The standalone native `reading_host` also accepts `--reading-budget
 SCENARIO BLOCK [lines|strings]`. Run `scene`, `score`, `scene-scene`, `scene-score` and

@@ -1,6 +1,5 @@
 //! JNI control and native stereo rendering for host-owned audio streams.
 
-mod score;
 mod score_playback;
 
 #[path = "../../bridge-common/score.rs"]
@@ -22,10 +21,10 @@ use jni::{
 };
 use std::{ffi::CString, ptr};
 
-fn handle(raw: jlong) -> *mut TASound {
+fn handle(raw: jlong) -> *mut TAReadingV1 {
     usize::try_from(raw as u64)
         .ok()
-        .map_or(ptr::null_mut(), |addr| addr as *mut TASound)
+        .map_or(ptr::null_mut(), |addr| addr as *mut TAReadingV1)
 }
 
 fn name(env: &Env<'_>, value: JString<'_>) -> Result<Option<CString>> {
@@ -41,8 +40,8 @@ fn state(
     intensity: jint,
     seed: jlong,
     silence: jboolean,
-) -> TASoundState {
-    TASoundState {
+) -> TAReadingStateV1 {
+    TAReadingStateV1 {
         scene: scene.as_ptr(),
         style: style.as_ptr(),
         intensity,
@@ -67,7 +66,7 @@ fn accepted_or_error(status: jint, frame: u64) -> jlong {
 // As with C, only a live handle may be used, one serialized producer may
 // control it, and destruction requires exclusive ownership after draining.
 #[no_mangle]
-extern "system" fn Java_org_traceline_ambient_ReadingSound_create<'a>(
+extern "system" fn Java_org_traceline_ambient_ReadingSoundV1_create<'a>(
     mut env: EnvUnowned<'a>,
     _class: JClass<'a>,
     rate: jint,
@@ -82,13 +81,13 @@ extern "system" fn Java_org_traceline_ambient_ReadingSound_create<'a>(
             return Ok(0);
         };
         let raw = state(&scene, &style, intensity, seed, silence);
-        Ok(unsafe { ta_sound_create(rate as u32, &raw) } as usize as jlong)
+        Ok(unsafe { ta_reading_v1_create(rate as u32, &raw) } as usize as jlong)
     })
     .resolve::<ThrowRuntimeExAndDefault>()
 }
 
 #[no_mangle]
-extern "system" fn Java_org_traceline_ambient_ReadingSound_applyState<'a>(
+extern "system" fn Java_org_traceline_ambient_ReadingSoundV1_applyState<'a>(
     mut env: EnvUnowned<'a>,
     _class: JClass<'a>,
     session: jlong,
@@ -112,7 +111,7 @@ extern "system" fn Java_org_traceline_ambient_ReadingSound_applyState<'a>(
         let raw = state(&scene, &style, intensity, seed, silence);
         let mut accepted = 0;
         let status = unsafe {
-            ta_sound_apply_state(
+            ta_reading_v1_apply_state(
                 handle(session),
                 &raw,
                 transition.as_ptr(),
@@ -126,7 +125,7 @@ extern "system" fn Java_org_traceline_ambient_ReadingSound_applyState<'a>(
 }
 
 #[no_mangle]
-extern "system" fn Java_org_traceline_ambient_ReadingSound_trigger<'a>(
+extern "system" fn Java_org_traceline_ambient_ReadingSoundV1_trigger<'a>(
     mut env: EnvUnowned<'a>,
     _class: JClass<'a>,
     session: jlong,
@@ -142,7 +141,7 @@ extern "system" fn Java_org_traceline_ambient_ReadingSound_trigger<'a>(
         }
         let mut accepted = 0;
         let status = unsafe {
-            ta_sound_trigger(handle(session), event.as_ptr(), frame as u64, &mut accepted)
+            ta_reading_v1_trigger(handle(session), event.as_ptr(), frame as u64, &mut accepted)
         };
         Ok(accepted_or_error(status, accepted))
     })
@@ -150,25 +149,25 @@ extern "system" fn Java_org_traceline_ambient_ReadingSound_trigger<'a>(
 }
 
 #[no_mangle]
-extern "system" fn Java_org_traceline_ambient_ReadingSound_nextFrame(
+extern "system" fn Java_org_traceline_ambient_ReadingSoundV1_nextFrame(
     _env: EnvUnowned<'_>,
     _class: JClass<'_>,
     session: jlong,
 ) -> jlong {
-    unsafe { ta_sound_next_frame(handle(session)) as jlong }
+    unsafe { ta_reading_v1_next_frame(handle(session)) as jlong }
 }
 
 #[no_mangle]
-extern "system" fn Java_org_traceline_ambient_ReadingSound_missedCues(
+extern "system" fn Java_org_traceline_ambient_ReadingSoundV1_missedCues(
     _env: EnvUnowned<'_>,
     _class: JClass<'_>,
     session: jlong,
 ) -> jlong {
-    unsafe { ta_sound_missed_cues(handle(session)) as jlong }
+    unsafe { ta_reading_v1_missed_cues(handle(session)) as jlong }
 }
 
 #[no_mangle]
-extern "system" fn Java_org_traceline_ambient_ReadingSound_seedFromUtf8<'a>(
+extern "system" fn Java_org_traceline_ambient_ReadingSoundV1_seedFromUtf8<'a>(
     mut env: EnvUnowned<'a>,
     _class: JClass<'a>,
     bytes: JByteArray<'a>,
@@ -177,7 +176,7 @@ extern "system" fn Java_org_traceline_ambient_ReadingSound_seedFromUtf8<'a>(
         let mut seed = 0;
         if bytes.is_null() || {
             let utf8 = env.convert_byte_array(bytes)?;
-            unsafe { ta_sound_seed_from_utf8(utf8.as_ptr(), utf8.len(), &mut seed) != OK }
+            unsafe { ta_reading_v1_seed_from_utf8(utf8.as_ptr(), utf8.len(), &mut seed) != OK }
         } {
             env.throw_new(
                 jni_str!("java/lang/IllegalArgumentException"),
@@ -190,31 +189,31 @@ extern "system" fn Java_org_traceline_ambient_ReadingSound_seedFromUtf8<'a>(
 }
 
 #[no_mangle]
-extern "system" fn Java_org_traceline_ambient_ReadingSound_intensityFromLevel(
+extern "system" fn Java_org_traceline_ambient_ReadingSoundV1_intensityFromLevel(
     _env: EnvUnowned<'_>,
     _class: JClass<'_>,
     level: jint,
 ) -> jfloat {
     let mut value = -1.0;
-    unsafe { ta_sound_intensity_from_level(level, &mut value) };
+    unsafe { ta_reading_v1_intensity_from_level(level, &mut value) };
     value
 }
 
 #[no_mangle]
-extern "system" fn Java_org_traceline_ambient_ReadingSound_destroy(
+extern "system" fn Java_org_traceline_ambient_ReadingSoundV1_destroy(
     _env: EnvUnowned<'_>,
     _class: JClass<'_>,
     session: jlong,
 ) {
-    unsafe { ta_sound_destroy(handle(session)) }
+    unsafe { ta_reading_v1_destroy(handle(session)) }
 }
 
-fn score_handle(raw: jlong) -> *mut TASoundScore {
-    usize::try_from(raw as u64).map_or(ptr::null_mut(), |addr| addr as *mut TASoundScore)
+fn score_handle(raw: jlong) -> *mut TAReadingScoreV1 {
+    usize::try_from(raw as u64).map_or(ptr::null_mut(), |addr| addr as *mut TAReadingScoreV1)
 }
 
 #[no_mangle]
-extern "system" fn Java_org_traceline_ambient_ReadingSound_parseScoreNative<'a>(
+extern "system" fn Java_org_traceline_ambient_ReadingSoundV1_parseScoreNative<'a>(
     mut env: EnvUnowned<'a>,
     _class: JClass<'a>,
     bytes: JByteArray<'a>,
@@ -236,7 +235,7 @@ extern "system" fn Java_org_traceline_ambient_ReadingSound_parseScoreNative<'a>(
         let mut score = ptr::null_mut();
         // The Java wrapper gives this call exclusive access to a fresh direct buffer.
         let status = unsafe {
-            ta_sound_score_parse(
+            ta_reading_v1_score_parse(
                 utf8.as_ptr(),
                 len,
                 seed as u64,
@@ -256,16 +255,16 @@ extern "system" fn Java_org_traceline_ambient_ReadingSound_parseScoreNative<'a>(
 }
 
 #[no_mangle]
-extern "system" fn Java_org_traceline_ambient_ReadingSound_destroyScore(
+extern "system" fn Java_org_traceline_ambient_ReadingSoundV1_destroyScore(
     _env: EnvUnowned<'_>,
     _class: JClass<'_>,
     score: jlong,
 ) {
-    unsafe { ta_sound_score_destroy(score_handle(score)) }
+    unsafe { ta_reading_v1_score_destroy(score_handle(score)) }
 }
 
 #[no_mangle]
-extern "system" fn Java_org_traceline_ambient_ReadingSound_createScore(
+extern "system" fn Java_org_traceline_ambient_ReadingSoundV1_createScore(
     _env: EnvUnowned<'_>,
     _class: JClass<'_>,
     rate: jint,
@@ -273,13 +272,13 @@ extern "system" fn Java_org_traceline_ambient_ReadingSound_createScore(
     silence: jboolean,
 ) -> jlong {
     unsafe {
-        ta_sound_create_score(rate as u32, score_handle(score), u32::from(silence)) as usize
+        ta_reading_v1_create_score(rate as u32, score_handle(score), u32::from(silence)) as usize
             as jlong
     }
 }
 
 #[no_mangle]
-extern "system" fn Java_org_traceline_ambient_ReadingSound_applyScore<'a>(
+extern "system" fn Java_org_traceline_ambient_ReadingSoundV1_applyScore<'a>(
     mut env: EnvUnowned<'a>,
     _class: JClass<'a>,
     session: jlong,
@@ -297,7 +296,7 @@ extern "system" fn Java_org_traceline_ambient_ReadingSound_applyScore<'a>(
         }
         let mut accepted = 0;
         let status = unsafe {
-            ta_sound_apply_score(
+            ta_reading_v1_apply_score(
                 handle(session),
                 score_handle(score),
                 u32::from(silence),
