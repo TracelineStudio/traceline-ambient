@@ -35,14 +35,15 @@ sections, takes or repeats expand it, even below 1 MiB. The error names
 where to simplify it. The player reads the granted file in place and
 keeps the parsed score in memory, not in the bundled list or a library.
 
-Open **Settings** from the toolbar. **Sample credits** lists the sources
-and licences for the built-in sounds. Beside it, **Sound package** offers
-the optional [general SoundFont][sound-package]. The size is shown in
-exact bytes before Download. The transfer needs Wi-Fi and the app in the
-foreground; leaving the app stops it. Cancel and Retry do not affect
-playback. Package credits are bundled and work even without the download.
-There is no account or detailed piano download. The built-in piano works
-without a package.
+Open **Settings** from the toolbar gear. Under **Audio**, **Sound package**
+(“Optional recorded instruments”) offers the optional
+[general SoundFont][sound-package]. Under **About**, **Sample credits**
+lists the sources and licences for the built-in sounds. The package size
+is shown in exact bytes before Download. The transfer needs Wi-Fi and the
+app in the foreground; leaving the app stops it. Cancel and Retry do not
+affect playback. Package credits are bundled and work even without the
+download. There is no account or detailed piano download. The built-in
+piano works without a package.
 
 A verified package stays on the iPhone across launches and works offline.
 The Sound package sheet shows what is installed and what the current run is
@@ -202,14 +203,13 @@ saved package.
   ```sh
   cargo test -p traceline-ambient-ios authored_works_match_offline_pcm_and_finish_at_the_authored_frame -- --ignored --nocapture
   ```
-- To run the transport, grouped library, whole-work and credits journeys,
-  use Product > Test
-  on an arm64 iPhone Simulator, or run the command below. The Debug test
-  build observes real mixer PCM after a score tap or Play, and correlates
-  quiet PCM with each source fade. The loop journey checks that each
-  Infinitary piano score keeps playing past its first cycle. The
-  whole-work journey takes the full runtime of Blazing Rides. The probe
-  is not part of the Release build.
+- To run the transport, grouped library, whole-work and Settings journeys,
+  use Product > Test on an arm64 iPhone Simulator, or run the command below.
+  The Debug test build observes real mixer PCM after a score tap or Play
+  and correlates quiet PCM with each source fade. The loop journey checks
+  that each Infinitary piano score keeps playing past its first cycle.
+  The whole-work journey takes the full runtime of Blazing Rides. The
+  probe is not part of the Release build.
 
   ```sh
   xcodebuild -project apps/ios/TracelineAmbient.xcodeproj \

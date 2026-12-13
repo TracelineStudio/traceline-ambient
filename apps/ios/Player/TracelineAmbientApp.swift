@@ -224,10 +224,23 @@ private struct SettingsView: View {
 
     var body: some View {
         List {
-            NavigationLink("Sample credits") { CreditsView() }
-                .accessibilityIdentifier("credits")
-            Button("Sound package") { showsPackage = true }
+            Section("Audio") {
+                Button {
+                    showsPackage = true
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Sound package")
+                        Text("Optional recorded instruments")
+                            .font(.subheadline)
+                            .foregroundStyle(Color.primary)
+                    }
+                }
                 .accessibilityIdentifier("sound-package")
+            }
+            Section("About") {
+                NavigationLink("Sample credits") { CreditsView() }
+                    .accessibilityIdentifier("credits")
+            }
         }
         .navigationTitle("Settings")
         .sheet(isPresented: $showsPackage) {
