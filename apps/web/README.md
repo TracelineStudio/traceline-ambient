@@ -30,9 +30,11 @@ not `file://`.
   prepares for the actual context rate with seed 1 and stereo output.
   The processor constructor runs in the worklet, not the page, so this
   setup happens before the new node is connected and outside `process`.
-- The node connects only after preparation acknowledges success. A
-  missing companion, malformed score or setup error leaves it unconnected.
-  The example does not accept external banks or load user scores.
+- The node connects only after preparation acknowledges success. The page
+  then sends a start message; earlier pulls leave the renderer at frame
+  zero. A missing companion, malformed score or setup error leaves the
+  node unconnected. The example does not accept external banks or load
+  user scores.
 - The processor caches one Float32 view of Rust's interleaved stereo
   scratch buffer after preparation. In `process`, it reads the supplied
   channel lengths and uses calls of at most 256 frames, copying into two
@@ -47,9 +49,10 @@ not `file://`.
 
 `node apps/web/checks/blocks.cjs` runs the staged worklet and WASM with
 Attic at varied callback lengths, including lengths over the scratch
-capacity. It compares exact PCM with a fixed-length schedule and checks
-that the memory and view stay unchanged. It does not choose the browser's
-actual callback sizes.
+capacity. It checks that pulls before start do not advance the engine,
+then compares exact PCM with a fixed-length schedule and checks that the
+memory and view stay unchanged. It does not choose the browser's actual
+callback sizes.
 
 The local browser journey requires Node.js and Playwright's Chromium and
 WebKit builds. For example, install the runner outside this project:

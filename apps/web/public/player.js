@@ -80,6 +80,7 @@ play.addEventListener("click", async () => {
             if (!current.abort.signal.aborted) void retire(current, "The audio worklet stopped unexpectedly.");
         }, { once: true });
         node.connect(context.destination);
+        node.port.postMessage("start");
         show("Playing Attic", false, true);
     } catch (error) {
         if (!current) show(`Could not play Attic: ${error.message}`, true, false);

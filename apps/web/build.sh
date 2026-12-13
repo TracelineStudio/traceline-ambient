@@ -6,8 +6,8 @@ build=target/ambient/web-build
 site=target/ambient/web
 cargo build --locked --release --manifest-path apps/web/Cargo.toml \
     --target wasm32-unknown-unknown --target-dir "$build"
-python3 tools/score-pack.py
-catalog=target/ambient/score-pack
+catalog=target/ambient/web-catalog
+python3 tools/score-pack.py --output "$catalog"
 
 mkdir -p "$site"/credits/{lofi,piano,music}
 cp apps/web/public/{index.html,player.js,score-worklet.js} "$site/"

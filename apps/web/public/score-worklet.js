@@ -11,18 +11,25 @@ class ScoreProcessor extends AudioWorkletProcessor {
         if (!wasm.score_prepare(sampleRate)) {
             const diagnostic = new Uint8Array(wasm.memory.buffer,
                 wasm.score_error_ptr(), wasm.score_error_len());
-            this.port.postMessage({ diagnostic });
+            this.port.postMessage({ diagnostic: diagnostic.slice() });
             return;
         }
         // Preparation can move linear memory. Cache the view only after it ends.
         this.capacity = wasm.score_capacity();
         this.stereo = new Float32Array(wasm.memory.buffer, wasm.score_output(), 2 * this.capacity);
         this.render = wasm.score_render;
+        this.started = false;
+        // A running context can pull an unconnected node before the page
+        // has attached it to the destination.
+        this.port.onmessage = ({ data }) => {
+            if (data === "start") this.started = true;
+        };
         this.port.postMessage({ ready: true });
     }
 
     process(_inputs, outputs) {
         if (!this.render) return false;
+        if (!this.started) return true;
         const bus = outputs[0];
         const left = bus?.[0];
         const right = bus?.[1];

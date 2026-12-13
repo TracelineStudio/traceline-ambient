@@ -92,7 +92,7 @@ async function check(name, engine, url) {
             assert.equal(graph.slice(0, -1).every(({ state }) => state === "closed"), true);
             const active = graph.at(-1);
             assert.equal(active.gesture, true);
-            assert.equal(active.connectedAfterReady, true);
+            assert.equal(active.connectedAfterReady, true, "destination connected before worklet readiness");
             assert.equal(active.outputs, 1);
             console.log(`${name} ${browser.version()} play ${count}: ${active.rate} Hz, stereo peak ${peak.join(", ")}; trusted gesture; prepared before connection.`);
             if (count === 1) await capture("playing");
