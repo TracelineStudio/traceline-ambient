@@ -7,13 +7,13 @@
   },
   "soundfont": {
     "name": "traceline-ambient.sf2",
-    "url": "https://github.com/TracelineWriter/traceline-ambient/releases/download/soundfont-v0.1.0/traceline-ambient.sf2",
+    "url": "https://github.com/TracelineStudio/traceline-score/releases/download/soundfont-v0.1.0/traceline-ambient.sf2",
     "bytes": 144473860,
     "sha256": "97ba5ee85e625cb9c91a0fd34d97e49aa750dab6111823084df63330f9312a84"
   },
   "notices": {
     "name": "traceline-ambient.notices.txt",
-    "url": "https://github.com/TracelineWriter/traceline-ambient/releases/download/soundfont-v0.1.0/traceline-ambient.notices.txt",
+    "url": "https://github.com/TracelineStudio/traceline-score/releases/download/soundfont-v0.1.0/traceline-ambient.notices.txt",
     "bytes": 4278,
     "sha256": "9e440086847308bc42a2e244c8854fe19b52fbc6dfd96f692a0c6dbc2dd8fb0c"
   }

@@ -3,7 +3,7 @@
 A tool for writing and playing music in plain text, as a Rust library
 and a few command-line tools.
 
-**[Listen to it](https://tracelinewriter.github.io/traceline-ambient-music/)**:
+**[Listen to it](https://tracelinestudio.github.io/traceline-score-music/)**:
 an album and seven pieces rendered by the engine, played in the browser,
 each beside the text it is written in.
 
@@ -151,9 +151,9 @@ Each tool says what else it takes at the top of its source, under
 `crates/ambient/examples/`.
 
 To hear the shipped pieces without building anything, the
-[music page](https://tracelinewriter.github.io/traceline-ambient-music/)
+[music page](https://tracelinestudio.github.io/traceline-score-music/)
 plays them, and
-[traceline-ambient-music](https://github.com/TracelineWriter/traceline-ambient-music)
+[traceline-score-music](https://github.com/TracelineStudio/traceline-score-music)
 has the files, in FLAC, with how each was rendered.
 
 ## Writing a piece
