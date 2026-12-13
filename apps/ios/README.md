@@ -55,7 +55,7 @@ built-in sounds. The same rule applies to imported scores and to all
 parts of a whole work. If the file is missing or damaged, playback still
 works with built-in sounds.
 
-[sound-package]: https://github.com/TracelineWriter/traceline-ambient/releases/tag/soundfont-v0.1.0
+[sound-package]: https://github.com/TracelineStudio/traceline-score/releases/tag/soundfont-v0.1.0
 
 ## Build on an Apple silicon Mac
 
