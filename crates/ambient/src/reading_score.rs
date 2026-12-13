@@ -18,12 +18,19 @@ pub(crate) const VERSIONS: usize = 4;
 const MARKS: usize = 256;
 const STARTS: usize = 20;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ScoreTexture {
+    Lines,
+    Strings,
+}
+
 /// Validated format 1 text and a fixed seed, reusable at any output rate.
 #[derive(Debug, Clone)]
 pub struct ReadingScore {
     text: Arc<str>,
     pub(crate) piece: Arc<Piece>,
     pub(crate) seed: u64,
+    pub(crate) texture: ScoreTexture,
 }
 
 impl ReadingScore {
@@ -38,10 +45,12 @@ impl ReadingScore {
                 message: "a reading score has at most 64 KiB of text: shorten the score or split it into pieces".into(),
             });
         }
+        let (piece, texture) = Piece::read_for_reading(text)?;
         Ok(Self {
             text: Arc::from(text),
-            piece: Arc::new(Piece::read_for_reading(text)?),
+            piece: Arc::new(piece),
             seed,
+            texture,
         })
     }
 }
@@ -63,6 +72,14 @@ pub(crate) struct Texture {
 }
 
 impl Texture {
+    pub(crate) fn finish(self) -> ScoreTexture {
+        if self.strings {
+            ScoreTexture::Strings
+        } else {
+            ScoreTexture::Lines
+        }
+    }
+
     pub(crate) fn include(&mut self, section: &Section) -> Result<(), &'static str> {
         for mark in section
             .tracks

@@ -27,6 +27,7 @@ use crate::piece::{
     Vowel, Wave, WindProfile,
 };
 use crate::piece::{PAN_LEAD, PAN_LEAD2, PAN_SEQUENCE, PAN_SEQUENCE2};
+use crate::reading_score::ScoreTexture;
 use crate::rng::Rng;
 use crate::sample::Sample;
 use crate::soundfont::SoundBank;
@@ -3842,13 +3843,6 @@ impl Stage {
 /// drums, which is where the records get their width too.
 const STEREO_BREADTH: (f32, f32) = (-6.5, 2.6);
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum VoiceGroups {
-    Both,
-    Lines,
-    Strings,
-}
-
 /// What the machines add to one frame.
 pub(crate) struct MachinesFrame {
     /// Straight to the listener.
@@ -3967,7 +3961,7 @@ pub(crate) struct Machines {
     mix_goal: Mix,
     mix_glide: f32,
     fixed_mix: bool,
-    voice_groups: VoiceGroups,
+    reading_texture: Option<ScoreTexture>,
     /// The equaliser of each of [`EQS`], a filter a side, and the hertz
     /// each was last set to.
     eqs: [[Filter; 2]; EQS],
@@ -4077,7 +4071,7 @@ impl Machines {
             mix_goal: Mix::of(sounds),
             mix_glide: smoothing(MIX_GLIDE_SECONDS, rate),
             fixed_mix: false,
-            voice_groups: VoiceGroups::Both,
+            reading_texture: None,
             eqs: std::array::from_fn(|index| {
                 let hertz = Mix::of(sounds).eq_hertz[index];
                 [0, 1].map(|_| Filter::new(hertz, EQ_WIDTH, rate))
@@ -4130,12 +4124,8 @@ impl Machines {
     }
 
     /// A validated reading score cannot play both groups or curve its mix.
-    pub(crate) fn use_reading_texture(&mut self, strings: bool) {
-        self.voice_groups = if strings {
-            VoiceGroups::Strings
-        } else {
-            VoiceGroups::Lines
-        };
+    pub(crate) fn use_reading_texture(&mut self, texture: ScoreTexture) {
+        self.reading_texture = Some(texture);
         self.fixed_mix = true;
     }
 
@@ -4539,7 +4529,7 @@ impl Machines {
         }
         let dt = dt as f32;
         self.brightness = brightness;
-        if self.voice_groups != VoiceGroups::Lines {
+        if self.reading_texture != Some(ScoreTexture::Lines) {
             self.phaser.control(dt);
             self.pad_tone.set(
                 self.pad_tone_hertz * (0.45 + 1.1 * brightness),
@@ -4581,7 +4571,7 @@ impl Machines {
     /// One frame of the machines.
     pub(crate) fn tick(&mut self) -> MachinesFrame {
         self.into += self.step_turn;
-        let pad = if self.voice_groups == VoiceGroups::Lines {
+        let pad = if self.reading_texture == Some(ScoreTexture::Lines) {
             (0.0, 0.0)
         } else {
             let mut strings = 0.0f32;
@@ -4711,7 +4701,7 @@ impl Machines {
         };
         // And after it, each through its equaliser.
         let [eq_sequence, eq_bass, eq_lead, eq_sequence2, eq_lead2, ..] = &mut self.eqs;
-        let (sequence, lead, bass) = if self.voice_groups == VoiceGroups::Strings {
+        let (sequence, lead, bass) = if self.reading_texture == Some(ScoreTexture::Strings) {
             (0.0, 0.0, 0.0)
         } else {
             let sequence = worn(0, spoken(0, self.sequence.tick(tone)));

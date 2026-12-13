@@ -21,11 +21,12 @@ use crate::machines::{
 };
 use crate::outboard::PartPlayer;
 use crate::piece::{
-    Aim, DrumKit, Event, Home, Layer, Like, Patch, Piece, Played, Playhead, Sounds, What, CHORD,
+    Aim, DrumKit, Event, Home, Layer, Like, Patch, Piece, Played, Playhead, Sounds, CHORD,
 };
 use crate::piece::{DULLS, THINS};
 use crate::place::{PlaceFade, PlaceSound};
 use crate::reading;
+use crate::reading_score::{ReadingScore, ScoreTexture};
 use crate::reverb::{Early, Reverb, Shimmer};
 use crate::rng::Rng;
 use crate::score::{self, LoopVoiceSpec, Score};
@@ -1087,7 +1088,7 @@ impl AmbientEngine {
     /// Casts the piece. Every allocation the engine will ever make happens
     /// here.
     pub fn new(config: AmbientConfig) -> Self {
-        Self::build(config, None, None, false)
+        Self::build(config, None, None, None)
     }
 
     /// Plays a piece read from a file. A written piece brings its own
@@ -1096,19 +1097,19 @@ impl AmbientEngine {
     /// engine ships with. Either way the atmosphere still sets its place,
     /// its space and its brightness, and the seed what is left to chance.
     pub fn with_piece(config: AmbientConfig, piece: Piece) -> Self {
-        Self::build(config, Some(piece), None, false)
+        Self::build(config, Some(piece), None, None)
     }
 
-    pub(crate) fn with_reading_piece(rate: u32, seed: u64, piece: Piece) -> Self {
+    pub(crate) fn with_reading_piece(rate: u32, score: &ReadingScore) -> Self {
         Self::build(
             AmbientConfig {
                 sample_rate: rate,
-                seed,
+                seed: score.seed,
                 ..AmbientConfig::default()
             },
-            Some(piece),
+            Some((*score.piece).clone()),
             None,
-            true,
+            Some(score.texture),
         )
     }
 
@@ -1117,15 +1118,16 @@ impl AmbientEngine {
     /// a bank, or at a sample rate the bank cannot be played at, such a
     /// part falls back on the nearest of the engine's own instruments.
     pub fn with_bank(config: AmbientConfig, piece: Option<Piece>, bank: &SoundBank) -> Self {
-        Self::build(config, piece, Some(bank), false)
+        Self::build(config, piece, Some(bank), None)
     }
 
     fn build(
         config: AmbientConfig,
         piece: Option<Piece>,
         bank: Option<&SoundBank>,
-        reading_score: bool,
+        texture: Option<ScoreTexture>,
     ) -> Self {
+        let reading_score = texture.is_some();
         // A generated piece is the ambient style with a score of its own.
         // A written piece with parts keeps its machines and has loops and
         // a drone beside them.
@@ -1448,17 +1450,8 @@ impl AmbientEngine {
                             .sampled_kit_of(drum)
                             .is_some_and(|kit| soundfont::kit_played(kit, bank, sample_rate))
                     }));
-                    if reading_score {
-                        let strings = piece
-                            .sections
-                            .iter()
-                            .flat_map(|section| &section.tracks)
-                            .flat_map(|line| &line.versions)
-                            .flat_map(|track| &track.marks)
-                            .any(
-                                |mark| matches!(mark.what, What::Chord { count, .. } if count > 0),
-                            );
-                        machines.use_reading_texture(strings);
+                    if let Some(texture) = texture {
+                        machines.use_reading_texture(texture);
                     }
                     machines.start_wind_profile(piece.wind_profile);
                     machines.set_tuning(tuning, &piece.sounds);

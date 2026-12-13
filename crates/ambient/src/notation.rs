@@ -3495,20 +3495,25 @@ impl Piece {
             false,
             |name| companion(name).map(Cow::Borrowed),
             ParseBudget(Some(DOCUMENT_ITEMS)),
-            false,
+            None,
         )
     }
 
-    pub(crate) fn read_for_reading(text: &str) -> Result<Self, PieceError> {
-        Self::read_budgeted(
+    pub(crate) fn read_for_reading(
+        text: &str,
+    ) -> Result<(Self, crate::reading_score::ScoreTexture), PieceError> {
+        use crate::reading_score as profile;
+        let mut texture = profile::Texture::default();
+        let piece = Self::read_budgeted(
             text,
             false,
             |_| {
                 Err("reading scores cannot use an album: put its motifs and sounds in the score and remove the album line".into())
             },
-            ParseBudget(Some(crate::reading_score::EXPANSION)),
-            true,
-        )
+            ParseBudget(Some(profile::EXPANSION)),
+            Some(&mut texture),
+        )?;
+        Ok((piece, texture.finish()))
     }
 
     /// Returns the companion named by the text without opening any file.
@@ -3553,7 +3558,7 @@ impl Piece {
             shipped,
             |name| album(name).map(Cow::Owned),
             ParseBudget(None),
-            false,
+            None,
         )
     }
 
@@ -3562,9 +3567,10 @@ impl Piece {
         shipped: bool,
         album: impl Fn(&str) -> Result<Cow<'a, str>, String>,
         mut budget: ParseBudget,
-        reading: bool,
+        texture: Option<&mut crate::reading_score::Texture>,
     ) -> Result<Self, PieceError> {
         use crate::reading_score as profile;
+        let reading = texture.is_some();
         let mut title = String::new();
         let mut wind_profile = None;
         let mut tempo = 100.0f64;
@@ -4946,11 +4952,10 @@ impl Piece {
             }
         }
         piece.breathe();
-        if reading {
+        if let Some(texture) = texture {
             if piece.sections.is_empty() {
                 return Err(PieceError { line: 0, message: "a reading score needs a section: add one, such as [intro], with bars and written tracks".into() });
             }
-            let mut texture = profile::Texture::default();
             for (section, &line) in piece.sections.iter().zip(&section_lines) {
                 profile::check_section(section).map_err(|why| PieceError {
                     line,
@@ -4998,7 +5003,7 @@ mod tests {
                 false,
                 |_| unreachable!(),
                 ParseBudget(Some(limit)),
-                false,
+                None,
             )
             .unwrap_err();
             assert_eq!(error.line, line, "{text}");

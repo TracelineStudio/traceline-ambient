@@ -655,9 +655,7 @@ fn build(state: &ReadingState, rate: u32) -> Box<AmbientEngine> {
             intensity: intensity.as_unit(),
             ..AmbientConfig::default()
         }),
-        SoundSource::Score(score) => {
-            AmbientEngine::with_reading_piece(rate, score.seed, (*score.piece).clone())
-        }
+        SoundSource::Score(score) => AmbientEngine::with_reading_piece(rate, score),
     })
 }
 
