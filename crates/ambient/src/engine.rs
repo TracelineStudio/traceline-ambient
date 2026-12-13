@@ -21,7 +21,7 @@ use crate::machines::{
 };
 use crate::outboard::PartPlayer;
 use crate::piece::{
-    Aim, DrumKit, Event, Home, Layer, Like, Patch, Piece, Played, Playhead, Sounds, CHORD,
+    Aim, DrumKit, Event, Home, Layer, Like, Patch, Piece, Played, Playhead, Sounds, What, CHORD,
 };
 use crate::piece::{DULLS, THINS};
 use crate::place::{PlaceFade, PlaceSound};
@@ -774,6 +774,7 @@ const STROKES: usize = 16;
 
 struct Written {
     piece: Piece,
+    reading_score: bool,
     playhead: Playhead,
     machines: Machines,
     /// For each line, in the order of [`Layer::EVERY`], the instrument
@@ -1448,9 +1449,16 @@ impl AmbientEngine {
                             .is_some_and(|kit| soundfont::kit_played(kit, bank, sample_rate))
                     }));
                     if reading_score {
-                        // The reading profile allows only LFO rate and depth curves;
-                        // neither changes the mix or its EQ frequencies.
-                        machines.keep_mix();
+                        let strings = piece
+                            .sections
+                            .iter()
+                            .flat_map(|section| &section.tracks)
+                            .flat_map(|line| &line.versions)
+                            .flat_map(|track| &track.marks)
+                            .any(
+                                |mark| matches!(mark.what, What::Chord { count, .. } if count > 0),
+                            );
+                        machines.use_reading_texture(strings);
                     }
                     machines.start_wind_profile(piece.wind_profile);
                     machines.set_tuning(tuning, &piece.sounds);
@@ -1465,6 +1473,7 @@ impl AmbientEngine {
                 next_step: 0.0,
                 step_frames: 0.0,
                 curved: false,
+                reading_score,
                 piece,
             })
             .map(|mut written| {
@@ -2237,14 +2246,18 @@ impl AmbientEngine {
                     }
                 }
                 if sounded {
-                    written.machines.set_sounds(&sounds);
-                    for (line, layer) in written.lines.iter_mut().zip(Layer::EVERY) {
-                        if let Some(line) = line {
-                            line.set(sounds.patch(layer));
+                    if written.reading_score {
+                        written.machines.set_modulation(&sounds);
+                    } else {
+                        written.machines.set_sounds(&sounds);
+                        for (line, layer) in written.lines.iter_mut().zip(Layer::EVERY) {
+                            if let Some(line) = line {
+                                line.set(sounds.patch(layer));
+                            }
                         }
-                    }
-                    if let Some(chords) = &mut written.chords {
-                        chords.set_chords(&sounds);
+                        if let Some(chords) = &mut written.chords {
+                            chords.set_chords(&sounds);
+                        }
                     }
                     written.curved = !curves.is_empty();
                 } else {

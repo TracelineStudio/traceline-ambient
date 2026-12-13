@@ -3842,6 +3842,13 @@ impl Stage {
 /// drums, which is where the records get their width too.
 const STEREO_BREADTH: (f32, f32) = (-6.5, 2.6);
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum VoiceGroups {
+    Both,
+    Lines,
+    Strings,
+}
+
 /// What the machines add to one frame.
 pub(crate) struct MachinesFrame {
     /// Straight to the listener.
@@ -3960,6 +3967,7 @@ pub(crate) struct Machines {
     mix_goal: Mix,
     mix_glide: f32,
     fixed_mix: bool,
+    voice_groups: VoiceGroups,
     /// The equaliser of each of [`EQS`], a filter a side, and the hertz
     /// each was last set to.
     eqs: [[Filter; 2]; EQS],
@@ -4069,6 +4077,7 @@ impl Machines {
             mix_goal: Mix::of(sounds),
             mix_glide: smoothing(MIX_GLIDE_SECONDS, rate),
             fixed_mix: false,
+            voice_groups: VoiceGroups::Both,
             eqs: std::array::from_fn(|index| {
                 let hertz = Mix::of(sounds).eq_hertz[index];
                 [0, 1].map(|_| Filter::new(hertz, EQ_WIDTH, rate))
@@ -4120,7 +4129,13 @@ impl Machines {
         self.widen.more()
     }
 
-    pub(crate) fn keep_mix(&mut self) {
+    /// A validated reading score cannot play both groups or curve its mix.
+    pub(crate) fn use_reading_texture(&mut self, strings: bool) {
+        self.voice_groups = if strings {
+            VoiceGroups::Strings
+        } else {
+            VoiceGroups::Lines
+        };
         self.fixed_mix = true;
     }
 
@@ -4143,6 +4158,24 @@ impl Machines {
     /// this they play in plain stereo, which is what loudspeakers want.
     pub(crate) fn for_headphones(&mut self) {
         self.stage = Some(Stage::new(self.pans, f64::from(self.sample_rate)));
+    }
+
+    /// Rate and depth do not change tuning, envelopes, or oscillator phase.
+    pub(crate) fn set_modulation(&mut self, sounds: &Sounds) {
+        for (mono, layer) in [
+            &mut self.sequence,
+            &mut self.bass,
+            &mut self.lead,
+            &mut self.sequence2,
+            &mut self.lead2,
+        ]
+        .into_iter()
+        .zip(Layer::ALL)
+        {
+            let patch = sounds.patch(layer);
+            mono.patch.rate = patch.rate;
+            mono.patch.depth = patch.depth;
+        }
     }
 
     /// Changes how the machines are set, while they play. Notes already
@@ -4506,12 +4539,14 @@ impl Machines {
         }
         let dt = dt as f32;
         self.brightness = brightness;
-        self.phaser.control(dt);
-        self.pad_tone.set(
-            self.pad_tone_hertz * (0.45 + 1.1 * brightness),
-            0.7,
-            self.sample_rate,
-        );
+        if self.voice_groups != VoiceGroups::Lines {
+            self.phaser.control(dt);
+            self.pad_tone.set(
+                self.pad_tone_hertz * (0.45 + 1.1 * brightness),
+                0.7,
+                self.sample_rate,
+            );
+        }
         // The wind rises and falls over several seconds, and its pitch
         // wanders as it does.
         self.wind_level += (self.wind_goal - self.wind_level) * (dt / 5.0).min(1.0);
@@ -4546,29 +4581,33 @@ impl Machines {
     /// One frame of the machines.
     pub(crate) fn tick(&mut self) -> MachinesFrame {
         self.into += self.step_turn;
-        let mut strings = 0.0f32;
-        for voice in &mut self.pad {
-            let rate = if voice.target > voice.level {
-                self.pad_rise
-            } else {
-                self.pad_fall
-            };
-            voice.level += (voice.target - voice.level) * rate;
-            if voice.level < 1e-5 {
-                voice.level = 0.0;
-                continue;
+        let pad = if self.voice_groups == VoiceGroups::Lines {
+            (0.0, 0.0)
+        } else {
+            let mut strings = 0.0f32;
+            for voice in &mut self.pad {
+                let rate = if voice.target > voice.level {
+                    self.pad_rise
+                } else {
+                    self.pad_fall
+                };
+                voice.level += (voice.target - voice.level) * rate;
+                if voice.level < 1e-5 {
+                    voice.level = 0.0;
+                    continue;
+                }
+                let wave = voice.saws[0].tick(voice.steps[0])
+                    + voice.saws[1].tick(voice.steps[1])
+                    + 0.4 * voice.saws[2].tick(voice.steps[2]);
+                strings += wave * voice.level;
             }
-            let wave = voice.saws[0].tick(voice.steps[0])
-                + voice.saws[1].tick(voice.steps[1])
-                + 0.4 * voice.saws[2].tick(voice.steps[2]);
-            strings += wave * voice.level;
-        }
-        let strings = self.pad_tone.tick(0.2 * strings).low;
-        // With a vowel, the string machine is a choir: the same crowd
-        // of sawtooths through a mouth, before the ensemble spreads it.
-        let strings = self.pad_mouth.tick(strings);
-        let (left, right) = self.ensemble.tick(strings);
-        let pad = self.phaser.tick(left, right);
+            let strings = self.pad_tone.tick(0.2 * strings).low;
+            // With a vowel, the string machine is a choir: the same crowd
+            // of sawtooths through a mouth, before the ensemble spreads it.
+            let strings = self.pad_mouth.tick(strings);
+            let (left, right) = self.ensemble.tick(strings);
+            self.phaser.tick(left, right)
+        };
         if !self.fixed_mix {
             let goal = if self.heard.is_all() {
                 self.mix_goal
@@ -4672,15 +4711,20 @@ impl Machines {
         };
         // And after it, each through its equaliser.
         let [eq_sequence, eq_bass, eq_lead, eq_sequence2, eq_lead2, ..] = &mut self.eqs;
-        let sequence = worn(0, spoken(0, self.sequence.tick(tone)));
-        let sequence = equalised(&mut eq_sequence[0], sequence, mix.eq[0]);
-        let sequence = gives(0) * SEQUENCE_LEVEL * mix.sequence * sequence;
-        let lead = worn(2, spoken(2, self.lead.tick(tone)));
-        let lead = equalised(&mut eq_lead[0], lead, mix.eq[2]);
-        let lead = gives(2) * LEAD_LEVEL * mix.lead * lead;
-        let bass = worn(1, spoken(1, self.bass.tick(1.0)));
-        let bass = equalised(&mut eq_bass[0], bass, mix.eq[1]);
-        let bass = gives(1) * BASS_LEVEL * mix.bass * bass;
+        let (sequence, lead, bass) = if self.voice_groups == VoiceGroups::Strings {
+            (0.0, 0.0, 0.0)
+        } else {
+            let sequence = worn(0, spoken(0, self.sequence.tick(tone)));
+            let sequence = equalised(&mut eq_sequence[0], sequence, mix.eq[0]);
+            let sequence = gives(0) * SEQUENCE_LEVEL * mix.sequence * sequence;
+            let lead = worn(2, spoken(2, self.lead.tick(tone)));
+            let lead = equalised(&mut eq_lead[0], lead, mix.eq[2]);
+            let lead = gives(2) * LEAD_LEVEL * mix.lead * lead;
+            let bass = worn(1, spoken(1, self.bass.tick(1.0)));
+            let bass = equalised(&mut eq_bass[0], bass, mix.eq[1]);
+            let bass = gives(1) * BASS_LEVEL * mix.bass * bass;
+            (sequence, lead, bass)
+        };
         // The lead is all but in the middle, a shade to the right, and
         // the sequence leans left without being left there; the echo
         // answers each from the other side, which is where the width

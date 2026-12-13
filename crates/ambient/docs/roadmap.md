@@ -47,8 +47,11 @@ Last gone through on 2026-11-28, against the commits of that day.
   The [cue sketches] offer matched takes. The reading profile's timing
   probes measure callback work, not how transitions sound. The first
   mobile run exceeded the relative p99 budget on iPhone despite no
-  missed callbacks. The reduced texture profile still needs physical
-  qualification; Android has not been measured.
+  missed callbacks. The reduced texture profile still exceeded the
+  relative budget for fades at 128 frames. The renderer now skips the
+  unused voice group and updates modulation without rebuilding patches;
+  the new path still needs physical qualification. Android has not been
+  measured.
 - **About two hundred tests**, run by hand: see the last entry.
 
 [cue sketches]: ../pieces/sketches/reading-cues.md
