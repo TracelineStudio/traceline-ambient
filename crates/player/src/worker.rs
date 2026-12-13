@@ -555,7 +555,7 @@ mod tests {
         std::fs::write(&blocked, b"not a directory").unwrap();
         let mut worker = Worker::start_with_store(Store::at(blocked)).unwrap();
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../ambient/pieces/nebula-7.txt")
+            .join("../ambient/fixtures/pieces/morning.txt")
             .canonicalize()
             .unwrap();
         worker.send(Command::open(path.clone())).unwrap();
@@ -712,7 +712,7 @@ mod tests {
         let scratch = crate::marker_tests::Scratch::new();
         let mut worker = Worker::start_with_store(Store::at(scratch.0.join("notes"))).unwrap();
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../ambient/pieces/nebula-7.txt")
+            .join("../ambient/fixtures/pieces/morning.txt")
             .canonicalize()
             .unwrap();
         worker.send(Command::open(path.clone())).unwrap();
@@ -764,7 +764,7 @@ mod tests {
         let scratch = crate::marker_tests::Scratch::new();
         let mut worker = Worker::start_with_store(Store::at(scratch.0.join("data"))).unwrap();
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../ambient/pieces/nebula-7.txt")
+            .join("../ambient/fixtures/pieces/morning.txt")
             .canonicalize()
             .unwrap();
         worker.send(Command::open(path.clone())).unwrap();
@@ -869,7 +869,7 @@ mod tests {
         std::fs::write(&blocked, b"not a directory").unwrap();
         let mut worker = Worker::start_with_store(Store::at(blocked)).unwrap();
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../ambient/pieces/nebula-7.txt")
+            .join("../ambient/fixtures/pieces/morning.txt")
             .canonicalize()
             .unwrap();
         worker.send(Command::open(path.clone())).unwrap();
@@ -972,7 +972,7 @@ mod tests {
         let scratch = crate::marker_tests::Scratch::new();
         let mut worker = Worker::start_with_store(Store::at(scratch.0.join("notes"))).unwrap();
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../ambient/pieces/nebula-7.txt")
+            .join("../ambient/fixtures/pieces/morning.txt")
             .canonicalize()
             .unwrap();
         worker.send(Command::open(path.clone())).unwrap();
@@ -1039,7 +1039,7 @@ mod tests {
         std::fs::write(&blocked, b"not a directory").unwrap();
         let mut worker = Worker::start_with_store(Store::at(blocked)).unwrap();
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../ambient/pieces/nebula-7.txt")
+            .join("../ambient/fixtures/pieces/morning.txt")
             .canonicalize()
             .unwrap();
         worker.send(Command::open(path.clone())).unwrap();
@@ -1086,7 +1086,7 @@ mod tests {
         let scratch = crate::marker_tests::Scratch::new();
         let mut worker = Worker::start_with_store(Store::at(scratch.0.join("notes"))).unwrap();
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../ambient/pieces/nebula-7.txt")
+            .join("../ambient/fixtures/pieces/morning.txt")
             .canonicalize()
             .unwrap();
         worker.send(Command::open(path.clone())).unwrap();
@@ -1114,13 +1114,14 @@ mod tests {
     fn saved_score_is_read_again_and_a_wrong_one_keeps_the_last_good_version() {
         let scratch = crate::marker_tests::Scratch::new();
         let mut worker = Worker::start_with_store(Store::at(scratch.0.join("notes"))).unwrap();
-        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../ambient/pieces/attic.txt");
+        let source = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../ambient/fixtures/pieces/courtyard.txt");
         let text = std::fs::read_to_string(source).unwrap();
-        let path = scratch.0.join("attic.txt");
+        let path = scratch.0.join("courtyard.txt");
         std::fs::write(&path, &text).unwrap();
         worker.send(Command::open(path.clone())).unwrap();
         let ready = until(&worker, |display| display.state == State::Ready);
-        assert_eq!(ready.title, "Attic");
+        assert_eq!(ready.title, "Courtyard");
         let revision = worker.send(Command::Loop(Some(1))).unwrap();
         let looped = until(&worker, |display| display.revision >= revision);
         assert_eq!(looped.looped, Some(1));
@@ -1130,16 +1131,20 @@ mod tests {
             file.set_modified(SystemTime::now() + Duration::from_secs(seconds))
                 .unwrap();
         };
-        std::fs::write(&path, text.replacen("title Attic", "title Attic, saved", 1)).unwrap();
+        std::fs::write(
+            &path,
+            text.replacen("title Courtyard", "title Courtyard, saved", 1),
+        )
+        .unwrap();
         later(2);
         let reloaded = until(&worker, |display| display.reloads == 1);
-        assert_eq!(reloaded.title, "Attic, saved");
+        assert_eq!(reloaded.title, "Courtyard, saved");
         assert_eq!(reloaded.state, State::Ready);
         assert_eq!(reloaded.looped, Some(1));
         std::fs::write(&path, text.replacen("format 1", "format 999", 1)).unwrap();
         later(4);
         let wrong = until(&worker, |display| display.error.is_some());
-        assert_eq!(wrong.title, "Attic, saved");
+        assert_eq!(wrong.title, "Courtyard, saved");
         assert_eq!(wrong.reloads, 1);
         let error = wrong.error.unwrap();
         assert!(
@@ -1149,7 +1154,7 @@ mod tests {
         std::fs::write(&path, &text).unwrap();
         later(6);
         let fixed = until(&worker, |display| display.reloads == 2);
-        assert_eq!(fixed.title, "Attic");
+        assert_eq!(fixed.title, "Courtyard");
         assert_eq!(fixed.error, None);
         let revision = worker.send(Command::Loop(Some(99))).unwrap();
         let refused = until(&worker, |display| display.revision >= revision);
@@ -1161,7 +1166,7 @@ mod tests {
     fn synchronous_quit_drains_notes_but_cannot_overcome_failed_storage() {
         let scratch = crate::marker_tests::Scratch::new();
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../ambient/pieces/nebula-7.txt")
+            .join("../ambient/fixtures/pieces/morning.txt")
             .canonicalize()
             .unwrap();
         let score = Score::read(&path).unwrap();
@@ -1224,7 +1229,7 @@ mod tests {
         let scratch = crate::marker_tests::Scratch::new();
         let mut worker = Worker::start_with_store(Store::at(scratch.0.join("notes"))).unwrap();
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../ambient/pieces/nebula-7.txt")
+            .join("../ambient/fixtures/pieces/morning.txt")
             .canonicalize()
             .unwrap();
         worker.send(Command::open(path.clone())).unwrap();
@@ -1321,7 +1326,7 @@ mod tests {
         let scratch = crate::marker_tests::Scratch::new();
         let mut worker = Worker::start_with_store(Store::at(scratch.0.join("notes"))).unwrap();
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../ambient/pieces/nebula-7.txt")
+            .join("../ambient/fixtures/pieces/morning.txt")
             .canonicalize()
             .unwrap();
         worker.send(Command::open(path.clone())).unwrap();
@@ -1429,12 +1434,12 @@ mod tests {
         let _output = OUTPUT.lock().unwrap();
         let scratch = crate::marker_tests::Scratch::new();
         let mut worker = Worker::start_with_store(Store::at(scratch.0.join("notes"))).unwrap();
-        let pieces = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../ambient/pieces");
+        let pieces = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../ambient/fixtures/pieces");
         worker
-            .send(Command::open(pieces.join("nebula-7.txt")))
+            .send(Command::open(pieces.join("morning.txt")))
             .unwrap();
         let ready = until(&worker, |display| display.state == State::Ready);
-        assert_eq!(ready.title, "Nebula VII");
+        assert_eq!(ready.title, "Morning window");
         assert_eq!(ready.seconds, 0);
         worker.send(Command::Play).unwrap();
         let playing = until(&worker, |display| {
@@ -1451,10 +1456,10 @@ mod tests {
         window.refresh_playback(playing.clone());
         assert_eq!(window.volume, 35);
         worker
-            .send(Command::open(pieces.join("nebula-7.txt/missing.txt")))
+            .send(Command::open(pieces.join("morning.txt/missing.txt")))
             .unwrap();
         let failed = until(&worker, |display| display.error.is_some());
-        assert_eq!(failed.title, "Nebula VII");
+        assert_eq!(failed.title, "Morning window");
         assert_eq!(failed.state, State::Playing);
         worker.send(Command::Stop).unwrap();
         let stopped = until(&worker, |display| display.state == State::Stopped);
@@ -1465,9 +1470,9 @@ mod tests {
         assert_eq!(restarted.seconds, 0);
         assert_eq!(restarted.volume, 35);
         worker
-            .send(Command::open(pieces.join("chapel.txt")))
+            .send(Command::open(pieces.join("strings.txt")))
             .unwrap();
-        let replaced = until(&worker, |display| display.title == "Chapel");
+        let replaced = until(&worker, |display| display.title == "String loft");
         assert_eq!(replaced.state, State::Ready);
         assert_eq!(replaced.seconds, 0);
         assert_eq!(replaced.volume, 35);

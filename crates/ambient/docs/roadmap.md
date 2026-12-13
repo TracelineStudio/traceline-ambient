@@ -38,7 +38,7 @@ Last gone through on 2026-11-28, against the commits of that day.
   pattern under free ambient. Folk uses spaced plucked arpeggios in major
   modes unless Action takes precedence. Pulse uses a straight synthetic
   bass and a quiet rhythm box. Matched renders measure timing and levels;
-  the [sketches](../pieces/sketches/reading-palette.md) are not yet choices
+  the [sketches](../examples/scores/reading-palette.md) are not yet choices
   by ear.
 - **The [reading transport](reading.md)** schedules scenes, written
   synthesis scores and cues by output frame. The app supplies score text;
@@ -56,7 +56,7 @@ Last gone through on 2026-11-28, against the commits of that day.
   measured.
 - **About two hundred tests**, run by hand: see the last entry.
 
-[cue sketches]: ../pieces/sketches/reading-cues.md
+[cue sketches]: ../examples/scores/reading-cues.md
 
 What a day of listening settled, and should not be undone without an ear:
 
@@ -292,7 +292,7 @@ What is left:
   `pieces/landing.txt`, on the author's word and under the title the
   sketches had: the same music, to the bit, as the 1:48 that was heard.
   It is kept as a sketch since 2026-12-02, on the author's word again,
-  as `pieces/sketches/landing.txt`: the same file but for its header.
+  as `sketches/landing.txt`: the same file but for its header.
   `check` does not mark it: 5.2 dB. Not heard: Landing past its first
   chorus, at another seed, or at another tempo than the three sketches
   shared. No playlist plays it.
@@ -577,7 +577,7 @@ What is left:
   the line as written holds the same two notes, one in Nebula V and one
   in Nebula VI. The counts are measured. The two Nebula takes are
   written out to be heard, in
-  `pieces/sketches/check-harmony-horizon.txt` and `-joy.txt`, and
+  `sketches/check-harmony-horizon.txt` and `-joy.txt`, and
   `check-harmony.md` beside them has the counts, with three other things
   `check` could say and why they were left.
 
@@ -731,7 +731,7 @@ What is left:
   because it carries three signs only; how it is played is said beside
   it, as « laid back » is at the top of a score.
 
-[pedal song sketches]: ../pieces/sketches/piano-song-pedal-listening.md
+[pedal song sketches]: https://github.com/TracelineStudio/traceline-score-music/blob/c3cc3eac0d56b634d95b11770dda4d815e846df8/sketches/piano-song-pedal-listening.md
 
 ## Music that marches and rises
 
@@ -762,7 +762,7 @@ heard only where a line says so:
   no longer written out.
 - **The bank's string section made to speak on a short note.** Three
   instruments were made to choose from: `bank/sketches/short-strings.txt`
-  makes them and `pieces/sketches/epic-short-strings.txt` plays them one
+  makes them and `sketches/epic-short-strings.txt` plays them one
   after the other, against the section as the bank has it. **The author
   kept the second on 2026-11-30, by ear**: its notes start where the
   recording has risen to half the level it holds. What was read from
@@ -882,7 +882,7 @@ heard only where a line says so:
   its motifs. Every pitch of the section is moved, what it takes with
   `like` as well, and its mode is not. Every piece and sketch there was
   renders as it did, to the bit, on a hundred and fifty-one renders.
-  `pieces/sketches/epic-lift.txt` plays the end of the piece as it is
+  `sketches/epic-lift.txt` plays the end of the piece as it is
   and then with its second pair of themes and its close a tone higher,
   two sections of two lines each: **the author heard it on 2026-12-01
   and said the lift holds**, then asked for it in the piece. The last
@@ -907,7 +907,7 @@ heard only where a line says so:
   section. Every piece and sketch there was renders as it did, to the
   bit, on a hundred and seventy-seven renders: where no tempo moves,
   each line that turns a tempo into time is the one it was.
-  `pieces/sketches/epic-broaden.txt` plays the end of « Blazing
+  `sketches/epic-broaden.txt` plays the end of « Blazing
   Rides » as it is, and then with the last two bars of its second pair
   slowing from 104 to 80 and its close at 80: **the author heard it on
   2026-12-02 and said the broadening holds**. The piece itself is not
@@ -940,7 +940,7 @@ heard only where a line says so:
   trial without it left the choir 10 dB over under the last chord,
   where a curve moves the strings' level. Every piece and sketch there
   was renders as it did, to the bit, on two hundred and seven renders.
-  `pieces/sketches/epic-choir-tutti.txt` is the end of the piece with
+  `sketches/epic-choir-tutti.txt` is the end of the piece with
   one block more, and no level in it: **the author heard it on
   2026-12-02, after the same ending as the piece has it, and said the
   recorded choir is better and holds in the tutti**, though it has not
@@ -1271,7 +1271,7 @@ so:
   A fifth of a second after its stroke the gated snare is 15 dB under
   the usual one, which is still dying: it is shut.
 
-  Two sketches differ only in the kit, `pieces/sketches/kit-hard.txt`
+  Two sketches differ only in the kit, `sketches/kit-hard.txt`
   and `kit-gated.txt`: four bars of the drums alone, not driven, then
   the same four under a driven bass and a wall of fifths. With the
   band in, the whole is as loud on `hard` as on the usual box and
@@ -1322,7 +1322,7 @@ so:
   what it is with the line at rest, to the sample; and the render is
   the same whatever the size of the blocks asked for.
 
-  A sketch, `pieces/sketches/recording-break.txt`, as the author chose
+  A sketch, `crates/ambient/examples/scores/recording-break.txt`, as the author chose
   for a first sound to try it on: two bars of the engine's own drums,
   rendered to a file by `recording-break-source.txt`, with nothing to
   fetch and no licence to read. It plays them as made, then their first
@@ -1375,7 +1375,7 @@ so:
   section; and the render is the same whatever the size of the blocks
   asked for.
 
-  A sketch, `pieces/sketches/vocoder.txt`: a phrase of two bars on a
+  A sketch, `sketches/vocoder.txt`: a phrase of two bars on a
   wall of seven sawtooths, as written, through the voice, half through
   it, in six bands, in thirty-two, and followed over a seventh of a
   second. No recording of a voice exists yet: its voice is the engine's
@@ -1421,7 +1421,7 @@ so:
   Measured, in tests: a slice is the part of the recording it names,
   frame for frame, and a note that names none is silent; read
   backwards, a note starts where it would have been let go and comes
-  back, at whatever pace. A sketch, `pieces/sketches/recording-slices.txt`,
+  back, at whatever pace. A sketch, `crates/ambient/examples/scores/recording-slices.txt`,
   on the two bars of the first step cut into sixteen: the slices in
   order, another beat made of them, that beat with every second slice
   turned round, and the two bars backwards on one note. Measured on
@@ -1508,7 +1508,7 @@ not tried, and no ear asked for it.
   and loses three quarters of its top, and thinned under 1500 Hz the
   other way round; the section after it is the piece whole again, to
   the sample; and the render is the same whatever the size of the
-  blocks asked for. A sketch, `pieces/sketches/cut-thin.txt`: one
+  blocks asked for. A sketch, `sketches/cut-thin.txt`: one
   groove four bars at a time, as down a telephone, as from the next
   room, opening, and whole. Measured on it: the telephone has 22 dB
   less under 250 Hz and 17 dB less over 4 kHz than the whole, and is
@@ -1545,7 +1545,7 @@ not tried, and no ear asked for it.
   slice that follows says the first half of the same beat; the bar
   after is the piece as it is, to the sample; and no frame of a change
   jumps further than half as much again as the music does. A sketch,
-  `pieces/sketches/cut-again.txt`: a groove as it is, then with a fill
+  `sketches/cut-again.txt`: a groove as it is, then with a fill
   made of its second beat said again and halved, then climbing, a
   beat said four times, half of it eight and a quarter of it sixteen.
   Measured on it: each slice is the stretch it should be, within the
@@ -1578,7 +1578,7 @@ not tried, and no ear asked for it.
   section after it is what the piece would have been, to the sample;
   the echoes go on too, but what they would have sent to the room was
   not sent, and the room after them is not what it was. A sketch,
-  `pieces/sketches/cut-room.txt`: a groove with its drums and its
+  `sketches/cut-room.txt`: a groove with its drums and its
   line far in the room, as it is, then with both shut, then with both
   let back through four bars. Measured on it: shut, the passage is
   0.2 dB quieter in all, the room and the echoes being a small part
@@ -1953,7 +1953,7 @@ Built since, on 2026-12-01, and heard once:
   drum. What a body may now say is how far above its pitch it starts; a
   body that says nothing is played as it was, and every piece and sketch
   renders as it did, to the bit. Three sketches differ only in the skin,
-  `pieces/sketches/brut-tom.txt`, `brut-tom-taut.txt` and
+  `sketches/brut-tom.txt`, `brut-tom-taut.txt` and
   `brut-tom-deep.txt`. **Heard by the author on 2026-12-01**, the three
   one after the other: all three stay, and the deep one is the choice
   for this music, not a verdict on the others. Their levels are set by
@@ -1975,7 +1975,7 @@ Built since, on 2026-12-01, and heard once:
   long a crash; a snare on a line has a room the kick has not, and
   rolls. A body that says nothing draws no noise: every piece and
   sketch renders as it did, to the bit. Four sketches,
-  `pieces/sketches/brut-snare.txt`, `brut-snare-deep.txt`,
+  `sketches/brut-snare.txt`, `brut-snare-deep.txt`,
   `brut-cymbal.txt` and `brut-cymbal-wash.txt`. **Heard by the author
   on 2026-12-01**, each pair one after the other: `snare` and `cymbal`
   are the choice for this music, and the four stay. Nothing was said of
@@ -2435,7 +2435,7 @@ played that passage of Lantern on 2026-12-03, as it is and then with
 its strings dug, at the same loudness, and chose them dug: Lantern is
 the first piece to use it, and is 0.4 dB quieter for it there, the
 level not being made up in the piece. A sketch is in
-`pieces/sketches/eq.txt`.
+`sketches/eq.txt`.
 Left: more than one bell, a shelf for the top or the bottom, and the
 drums, which have none.
 
@@ -2671,7 +2671,7 @@ stops emptied: the four lines of « layers-both » and the two pads of
 « pads-both », each of three sketches the author chose among on
 2026-12-02, heard in the piece and kept on 2026-12-03; and a recorded
 guitar muted by the palm on the riff, `chug`, chosen on 2026-12-03
-among three, `pieces/sketches/foundry-guitar-chug.txt`, `-wall`
+among three, `sketches/foundry-guitar-chug.txt`, `-wall`
 and `-both`, the other two heard as sounding good but too messy.
 With the guitar « open » was heard as messy, then three ways at one
 level: the pad driven as one sound leaves « open » and stays in the
@@ -2735,7 +2735,7 @@ down, wherever it had a fill. Not heard: the whole piece with them.
 Proposed on 2026-12-04, three sketches of Foundry's riff and its
 « open » with the guitar placed, where it stood in the middle with
 the bass, the kick and the sequence:
-`pieces/sketches/foundry-guitar-placed.txt`, one guitar to the
+`sketches/foundry-guitar-placed.txt`, one guitar to the
 left, across from the small square; `-sides`, two guitars, the
 muted one to the left and another recording, the overdrive, to the
 right; `-octave`, the muted guitar twice, as written to the left
@@ -3011,7 +3011,7 @@ The first part walks the album's four chords. Its bass is a line where
 the album's keeps to the root, and its strings hold the notes two chords
 share where the album moves one shape from root to root. Chosen by ear
 on 2026-11-30, on the theme, among three sketches and over the chords as
-the album has them: `pieces/sketches/nebula-round-walk.txt`, with
+the album has them: `sketches/nebula-round-walk.txt`, with
 `-plain`, `-held` and `-colour` beside it. Two things in the part were
 not in the sketches, and are not heard: the same strings under its
 sections without a rhythm, and the bass played `varied`, as the ground
@@ -3072,7 +3072,7 @@ eighth turns into the phrase that follows. Two strokes of the snare end
 the section before the theme, and one of the bass drum begins the one
 after it, where the rhythm stops. Chosen by ear on 2026-11-30 among
 three sketches of the theme and over the beat as it was:
-`pieces/sketches/nebula-beat-turn.txt`, with `-plain`, `-two` and
+`sketches/nebula-beat-turn.txt`, with `-plain`, `-two` and
 `-grow` beside it. In the sketch nothing is `varied`; in the part the
 lead, the sequence and the bass are, as they were, and the drums leave
 them alone. Measured over four and a half minutes with seed 1: without
@@ -3100,7 +3100,7 @@ a phrase leans on its highest note, lets its short note pass softly and
 comes to rest softly, but for the fourth, which is left open; the second
 time the weight goes to the notes the melody climbs to. Chosen by ear on
 2026-11-30 among three sketches of the theme and over the melody played
-level: `pieces/sketches/nebula-phrase-marked.txt`, with `-plain`,
+level: `sketches/nebula-phrase-marked.txt`, with `-plain`,
 `-hand` and `-breath` beside it. In the sketch the first time through is
 as written. In the part it is `varied`, as it was: a take depends on the
 strengths of the notes it is made from, so the takes of the marked lines
@@ -3140,7 +3140,7 @@ back on the bar. It is four phrases of two bars, sung twice, and every
 one of the eight begins on the first beat of a bar, the beat its chord
 begins on: the melody, the chords, the bass and the drums all come round
 together. Three sketches of where the phrases fall are kept beside the
-theme as it is: `pieces/sketches/nebula-eight-upbeat.txt`, `-long` and
+theme as it is: `sketches/nebula-eight-upbeat.txt`, `-long` and
 `-short`, with `-plain`. The author chose `upbeat` by ear on 2026-12-01,
 the same melody note for note with each phrase begun on the third beat
 of the bar before its chord, and the part played it. Heard there on an
@@ -3169,7 +3169,7 @@ half a bar, it keeps to the beats: four notes of the pulse where it had
 eight, the album's `pace`. In a bar where the melody holds, it plays the
 pulse whole. Chosen by ear on 2026-12-02 among three sketches of the
 sequence and over the pulse in every bar:
-`pieces/sketches/nebula-pulse-answer.txt`, with `-rests` and `-led`
+`sketches/nebula-pulse-answer.txt`, with `-rests` and `-led`
 beside it and `nebula-eight-plain.txt` as the reference. In the sketches
 nothing is `varied`. In the part the whole bars of the pulse are, as
 they were, and the bars on the beats are as written: heard by the author
@@ -3248,7 +3248,7 @@ What is left:
 - **It is thirty minutes of fifteen.** Each part is played twice because
   each is short; the repeats are varied, not new. Sections to write, by
   sketches chosen by ear, in the shortest parts: I, VI and VII. For VII,
-  [two eight-bar sketches](../pieces/sketches/nebula-vii.md) are written
+  [two eight-bar sketches](https://github.com/TracelineStudio/traceline-score-music/blob/c3cc3eac0d56b634d95b11770dda4d815e846df8/sketches/nebula-vii.md) are written
   and rendered, not yet judged by ear: A changes the chords under the far
   air, B answers its rests. The original and its two passages stay as they
   are until a sketch is chosen.
@@ -3321,7 +3321,7 @@ What is left:
   was not heard apart.
   Its harmony turned on four chords, E, F, E and D minor, in every
   section that had any. The same day two passages that leave them were
-  sketched, `pieces/sketches/mirage-away-a.txt` and `-b.txt`, and heard
+  sketched, `sketches/mirage-away-a.txt` and `-b.txt`, and heard
   between two turns of the road as it was before that figure: eight bars
   held on F were taken over eight in A minor, and put after the solo,
   before the road comes back. Heard as a sketch only: the piece as a
@@ -3752,7 +3752,7 @@ Solstice.
 
 Three sketches play the same eight bars, a line climbing from D5 to D6
 and growing by curves on its level, its filter and its waver:
-`pieces/sketches/voice-soprano-bare.txt`, the mouth as it was,
+`sketches/voice-soprano-bare.txt`, the mouth as it was,
 `voice-soprano.txt`, a soprano with a drift, and
 `voice-soprano-vowels.txt`, the same from « u » to « o » to « a ». The
 voice alone rises by 14 dB from the first bar to the last in each, the
@@ -3810,7 +3810,7 @@ it is within a few decibels of the sawtooth it replaces, at the top of
 a soprano too. The eight shipped pieces above and the six sketches
 already heard render as they did, to the bit.
 
-`pieces/sketches/voice-cords.txt` is `voice-low-soprano.txt`, the one
+`sketches/voice-cords.txt` is `voice-low-soprano.txt`, the one
 the author would rather have, on this wave: same notes, vowels and
 singer, the filter left open and its curve taken away. Measured on the
 voice alone, as first built: within 2 dB of the other bar by bar, and
@@ -3966,7 +3966,7 @@ them, with its orchestra, so roughly: eight high Cs in a row come one
 every 195 ms, each sounds about 125 ms, two thirds of its time, with
 45 to 65 ms of silence. Nothing of this is in the engine: it is how
 the notes are written and how fast the sound lets go.
-`pieces/sketches/voice-detached.txt` writes a line so, the voice
+`sketches/voice-detached.txt` writes a line so, the voice
 letting go in 0.012 s; measured on the voice alone its notes sound
 114 ms, one every 195, and fall 66 dB between two. One thing the
 engine already does that matters here: a voice links any note that
@@ -4312,7 +4312,7 @@ not measured: the singers at A5 and above, and how they pass from E5
 to G5.
 
 **How a note begins, measured and heard** (2026-12-06). On
-`pieces/sketches/voice-night.txt`, the first half of an aria of 1791
+`sketches/voice-night.txt`, the first half of an aria of 1791
 on « a », the low start was heard as a flute's. Heard in turn on its
 first twelve bars: each syllable let go before the next, better;
 sung harder, since softer it had 9 dB less near 3 kHz than singers
@@ -4393,7 +4393,7 @@ little more the one before (0.32); its level does not either (0.18).
 What this does not say: only a breath 8 dB over the room is found, so
 the level is that of the loudest, and nothing was checked by ear to
 be a breath; the phrases are 4 to 9 s long, none short.
-`pieces/sketches/voice-breath.txt` first had them written by hand as
+`sketches/voice-breath.txt` first had them written by hand as
 a line of noise through a mouth, 0.2 s, ended 0.1 s before the note.
 Heard 20 dB under the phrase: too discreet. Heard 12 dB under: the
 author would rather keep the first.
@@ -4536,7 +4536,7 @@ line plays are still what this row asks for.
 - **A tuning.** Built, and heard once on its sketches (2026-11-29),
   where `pythagorean` was found very good; the two others were not
   judged. Cloister was put in it the same day, and is kept as it was in
-  `pieces/sketches/cloister-equal.txt`, to be heard beside. Heard then
+  `sketches/cloister-equal.txt`, to be heard beside. Heard then
   on two more pieces against themselves: Shore was found good in it and
   keeps it; Nebula VII was preferred as it was, on the keyboard's steps,
   and stays there, though each of its four chords has a pure fifth in
@@ -4544,7 +4544,7 @@ line plays are still what this row asks for.
   takes. Mirage was heard in three and took `just`, the first piece to:
   it narrows the wide step of its scale, as that music is sung, and
   leaves the fifth of its D minor 22 cents narrow; it is kept as it was
-  in `pieces/sketches/mirage-equal.txt`. `tuning`, a line of the piece,
+  in `sketches/mirage-equal.txt`. `tuning`, a line of the piece,
   puts the twelve notes on ratios
   built on one note: `just`, `pythagorean`, `septimal`. Whatever makes
   its own sound follows it; a
@@ -4575,7 +4575,7 @@ line plays are still what this row asks for.
   line. The bells and the pluck were heard after, and found good: all four
   sketches are kept, and no shipped piece has the wave yet. A piece is being
   written for it, under a working title (2026-11-29):
-  `pieces/sketches/veranda.txt`, with what it is made of in
+  `sketches/veranda.txt`, with what it is made of in
   `veranda-album.txt`. Its ground, keys, bass and a recorded kit, sat and
   struck as `feel-loose` and `touch-hand` are, was found good by ear. Of four
   melodies proposed over it, the sparest, « the sigh », was preferred; of
@@ -4697,7 +4697,7 @@ line plays are still what this row asks for.
   a piece.
 
   A piece made of it and of the table wave, under the working title
-  Tidewater, `pieces/sketches/tidewater.txt`. A round of four chords
+  Tidewater, `sketches/tidewater.txt`. A round of four chords
   in a just tuning on D, all four of them pure in it, on a pad whose
   place in its table travels; over the round's last bar the cloud's
   memory is held, and for the next eight the pad is silent and the
@@ -4720,7 +4720,7 @@ line plays are still what this row asks for.
   instrument plays, set by the same five settings of its sound and
   following the same curves. Pieces that ask for none render as they
   did, to the bit, checked on twenty-six renders, two of them with
-  the bank. Two sketches, `pieces/sketches/cloud-viola.txt` and
+  the bank. Two sketches, `sketches/cloud-viola.txt` and
   `cloud-harp.txt`: a viola with a haze, then its last notes held
   alone; and a harp whose last chord is held as grains under a viola.
   Measured with the bank: the viola's cloud alone, brought up, is

@@ -257,17 +257,17 @@ hear the difference:
 | --- | --- |
 | Loops that never line up twice | `styles/ambient.txt` |
 | A band from tables: two-five-one, swing, worn tape | `styles/lofi.txt` |
-| FM: bells, then keys with a tine | `pieces/sketches/fm-bells.txt`, `fm-keys-tine.txt` |
-| Struck instruments made from their modes | `pieces/sketches/struck.txt` |
-| One piece in four tunings | `pieces/sketches/tuning-equal.txt`, `-just`, `-pythagorean`, `-septimal` |
-| A groove sat four ways against the grid | `pieces/sketches/feel-straight.txt`, `-snare`, `-bass`, `-loose` |
-| A hand uneven in strength | `pieces/sketches/touch-hand.txt` |
-| The pump | `pieces/sketches/pump.txt` |
-| The shimmer | `pieces/sketches/shimmer.txt` |
+| FM: bells, then keys with a tine | `sketches/fm-bells.txt`, `fm-keys-tine.txt` |
+| Struck instruments made from their modes | `sketches/struck.txt` |
+| One piece in four tunings | `sketches/tuning-equal.txt`, `-just`, `-pythagorean`, `-septimal` |
+| A groove sat four ways against the grid | `sketches/feel-straight.txt`, `-snare`, `-bass`, `-loose` |
+| A hand uneven in strength | `sketches/touch-hand.txt` |
+| The pump | `sketches/pump.txt` |
+| The shimmer | `sketches/shimmer.txt` |
 | A motif masked and turned | `pieces/nebula-8.txt` |
 
 ```bash
-cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/sketches/fm-bells.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece target/ambient/score-pack/sketches/fm-bells.txt
 ```
 
 ## Going further

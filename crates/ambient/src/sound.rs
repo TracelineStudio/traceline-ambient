@@ -990,16 +990,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_deck_retired_while_claiming_credit_is_recycled_before_replacement() {
-        const SHAPES: &str = include_str!("../pieces/shapes.txt");
-        const DRIFT: &str = include_str!("../pieces/drift.txt");
+    #[ignore = "requires the verified score pack"]
+    fn catalog_a_deck_retired_while_claiming_credit_is_recycled_before_replacement() {
+        let pieces = crate::catalog_root().join("pieces");
+        let shapes = std::fs::read_to_string(pieces.join("shapes.txt")).unwrap();
+        let drift = std::fs::read_to_string(pieces.join("drift.txt")).unwrap();
         let written = |text, seed, silence| ReadingState {
             source: SoundSource::Score(ReadingScore::parse(text, seed).unwrap()),
             silence,
         };
-        let initial = written(SHAPES, 7, true);
-        let waiting = written(DRIFT, 7, true);
-        let awake = written(DRIFT, 7, false);
+        let initial = written(&shapes, 7, true);
+        let waiting = written(&drift, 7, true);
+        let awake = written(&drift, 7, false);
         let (mut control, mut audio) =
             SoundEngine::prepare_reading(8_000, initial.clone()).unwrap();
         let (mut witness, mut unchanged) =
@@ -1018,7 +1020,7 @@ mod tests {
         }
         assert_eq!(control.resident, 2);
         assert_eq!(
-            control.apply_reading_state_at(2_000, &written(DRIFT, 8, true), Transition::Immediate),
+            control.apply_reading_state_at(2_000, &written(&drift, 8, true), Transition::Immediate),
             Err(SoundError::Busy)
         );
         assert_eq!(
@@ -1035,7 +1037,7 @@ mod tests {
             send.send((audio, prefix)).unwrap();
         }));
         control
-            .apply_reading_state_at(2_000, &written(DRIFT, 8, true), Transition::Immediate)
+            .apply_reading_state_at(2_000, &written(&drift, 8, true), Transition::Immediate)
             .unwrap();
         assert_eq!(control.resident, 2);
         assert!(control

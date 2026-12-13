@@ -34,8 +34,10 @@
 //!   together.
 
 use crate::notation::PieceError;
-use crate::{AmbientConfig, AmbientEngine, Atmosphere, Ending, Piece, SoundBank, Style};
-use std::{borrow::BorrowMut, path::Path};
+use crate::{
+    AmbientConfig, AmbientEngine, Atmosphere, Ending, Piece, RenderSpec, SoundBank, Style,
+};
+use std::{borrow::BorrowMut, fmt, path::Path};
 
 /// The version of the playlist format this engine reads.
 const FORMAT: u32 = 1;
@@ -121,6 +123,59 @@ pub struct Playlist {
     varies: bool,
 }
 
+/// A playlist whose file entries have all been supplied and checked.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResolvedPlaylist(Playlist);
+
+impl ResolvedPlaylist {
+    /// Starts rendering offline. Crossings can allocate and free engines;
+    /// do not use this runner in an audio callback.
+    pub fn start_offline<'a>(
+        &'a self,
+        spec: RenderSpec,
+        bank: Option<&'a SoundBank>,
+    ) -> PlaylistRun<'a> {
+        PlaylistRun::new(&self.0, spec.config(), bank)
+    }
+}
+
+/// A playlist file reference could not be resolved to a usable piece.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PlaylistResolveError {
+    /// Zero-based index of the failing entry.
+    pub index: usize,
+    /// Name of the failing entry.
+    pub entry: String,
+    /// Reference as written in the playlist, without resolving it to a path.
+    pub reference: String,
+    /// Diagnostic from the resolver or the playlist's validation.
+    pub source: PieceError,
+}
+
+impl fmt::Display for PlaylistResolveError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "entry « {} »: {}: {}",
+            self.entry, self.reference, self.source
+        )
+    }
+}
+
+impl std::error::Error for PlaylistResolveError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(&self.source)
+    }
+}
+
+const NEEDS_MINUTES: &str = "has no sections, so no end to count passes to: give the entry minutes";
+
+impl Entry {
+    fn needs_minutes(&self, piece: &Piece) -> bool {
+        self.passes.is_some() && piece.pass_seconds(1).is_none()
+    }
+}
+
 fn number<T: std::str::FromStr>(text: &str, what: &str) -> Result<T, String> {
     text.parse()
         .map_err(|_| format!("« {text} » is not {what}"))
@@ -135,9 +190,9 @@ fn within(value: f64, low: f64, high: f64, what: &str) -> Result<f64, String> {
 }
 
 impl Playlist {
-    /// Reads a playlist from its text. The piece files it names are not
-    /// read yet: see [`Playlist::load`]. The error says which line is
-    /// wrong and why.
+    /// Reads a playlist from its text. Supply the named scores through
+    /// [`Self::resolve`], or load them from files with [`Self::load`]. A
+    /// parse error says which line is wrong and why.
     pub fn parse(text: &str) -> Result<Self, PieceError> {
         let mut title = String::new();
         let mut fade = FADE_SECONDS;
@@ -359,6 +414,40 @@ impl Playlist {
         })
     }
 
+    /// Supplies every file entry through the host's lookup before any
+    /// rendering can start. The lookup sees each reference as written, in
+    /// order, and is not called for generated styles. It returns an owned
+    /// piece or a diagnostic (`line: 0` for lookup failures).
+    ///
+    /// This method never opens a file. It stops at the first failing entry
+    /// and returns no partially resolved playlist. Even previously loaded
+    /// file entries are resolved through the supplied lookup.
+    pub fn resolve(
+        mut self,
+        mut lookup: impl FnMut(&str) -> Result<Piece, PieceError>,
+    ) -> Result<ResolvedPlaylist, PlaylistResolveError> {
+        for (index, entry) in self.entries.iter_mut().enumerate() {
+            let Source::File(reference) = &entry.source else {
+                continue;
+            };
+            let at_entry = |source| PlaylistResolveError {
+                index,
+                entry: entry.name.clone(),
+                reference: reference.clone(),
+                source,
+            };
+            let piece = lookup(reference).map_err(at_entry)?;
+            if entry.needs_minutes(&piece) {
+                return Err(at_entry(PieceError {
+                    line: 0,
+                    message: format!("the score {NEEDS_MINUTES}"),
+                }));
+            }
+            entry.piece = Some(piece);
+        }
+        Ok(ResolvedPlaylist(self))
+    }
+
     /// Reads the piece files the entries name, from `folder`. A file
     /// that is missing or wrong is refused with its entry's name, before
     /// anything is played.
@@ -371,9 +460,9 @@ impl Playlist {
             let piece = Piece::open(&path).map_err(|error| {
                 format!("entry « {} »: {}: {error}", entry.name, path.display())
             })?;
-            if entry.passes.is_some() && piece.pass_seconds(1).is_none() {
+            if entry.needs_minutes(&piece) {
                 return Err(format!(
-                    "entry « {} »: {} has no sections, so no end to count passes to: give the entry minutes",
+                    "entry « {} »: {} {NEEDS_MINUTES}",
                     entry.name,
                     path.display()
                 ));
@@ -891,6 +980,9 @@ impl<'a> PlaylistRun<'a> {
             .end_frames(self.index, self.came_in, self.deck.sample_rate())
     }
 
+    /// Legacy offline constructor. File entries must already be loaded
+    /// to play their scores; unresolved ones use the generated engine.
+    /// For host-resolved input, use [`ResolvedPlaylist::start_offline`].
     pub fn new(playlist: &'a Playlist, base: AmbientConfig, bank: Option<&'a SoundBank>) -> Self {
         Self {
             deck: Deck::new(playlist.engine(0, base, bank)),
@@ -916,8 +1008,9 @@ impl<'a> PlaylistRun<'a> {
         self.deck.sample_rate()
     }
 
-    /// Fills `out` with interleaved stereo frames, moving on to the next
-    /// entry when the one playing has had its minutes.
+    /// Fills `out` with interleaved Float32 stereo, moving on at each
+    /// entry's transition. Offline only: crossings can prepare, allocate
+    /// and drop engines. For live playback use a prepared [`Deck`].
     pub fn render(&mut self, out: &mut [f32]) {
         let rate = self.deck.sample_rate();
         let mut out = out;
@@ -943,13 +1036,13 @@ impl<'a> PlaylistRun<'a> {
             }
             // Up to the moment the next entry is due, so that the change
             // falls on the same frame however the buffer is cut.
-            let until = match due.saturating_sub(self.since) {
+            let available = (out.len() / 2) as u64;
+            let frames = match due.saturating_sub(self.since) {
                 // Nothing follows, or the deck is busy: no change to wait
                 // for.
-                0 => usize::MAX,
-                frames => frames as usize,
-            };
-            let frames = (out.len() / 2).min(until);
+                0 => available,
+                until => until.min(available),
+            } as usize;
             if frames == 0 {
                 // A lone trailing sample: silence, as an engine gives.
                 out.fill(0.0);
@@ -1149,36 +1242,32 @@ mod tests {
     }
 
     #[test]
-    fn the_second_album_plays_its_three_parts_once_each() {
-        let album = Playlist::open(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/playlists/solstice.txt"
-        ))
-        .expect("Solstice");
+    #[ignore = "requires the verified score pack"]
+    fn catalog_the_second_album_plays_its_three_parts_once_each() {
+        let album =
+            Playlist::open(crate::catalog_root().join("playlists/solstice.txt")).expect("Solstice");
         assert_eq!(album.len(), 3);
         assert!((0..album.len()).all(|index| album.entries[index].passes == Some(1)));
     }
 
     #[test]
-    fn the_piece_in_four_parts_plays_each_once() {
-        let piece = Playlist::open(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/playlists/blazing-rides.txt"
-        ))
-        .expect("Blazing Rides");
+    #[ignore = "requires the verified score pack"]
+    fn catalog_the_piece_in_four_parts_plays_each_once() {
+        let piece = Playlist::open(crate::catalog_root().join("playlists/blazing-rides.txt"))
+            .expect("Blazing Rides");
         assert_eq!(piece.len(), 4);
         assert!((0..piece.len()).all(|index| piece.entries[index].passes == Some(1)));
     }
 
     #[test]
-    fn an_entry_counted_in_passes_is_left_as_its_piece_ends() {
-        let album = Playlist::open(concat!(env!("CARGO_MANIFEST_DIR"), "/playlists/nebula.txt"))
-            .expect("the album");
+    #[ignore = "requires the verified score pack"]
+    fn catalog_an_entry_counted_in_passes_is_left_as_its_piece_ends() {
+        let album =
+            Playlist::open(crate::catalog_root().join("playlists/nebula.txt")).expect("the album");
         // Nebula: a dawn of eight bars and an air of sixteen heard once,
         // then thirty-two bars that come round, at 104 to the minute.
         let bar = 16.0 * 15.0 / 104.0;
-        let piece =
-            Piece::open(concat!(env!("CARGO_MANIFEST_DIR"), "/pieces/nebula-1.txt")).unwrap();
+        let piece = Piece::open(crate::catalog_root().join("pieces/nebula-1.txt")).unwrap();
         assert!((piece.pass_seconds(1).unwrap() - 56.0 * bar).abs() < 1e-9);
         assert!((piece.pass_seconds(2).unwrap() - 88.0 * bar).abs() < 1e-9);
         // The first entry is left so that the fade to the second ends
@@ -1191,6 +1280,19 @@ mod tests {
         // Every part of the album ends on a section quiet enough to be
         // left over: none is cut by the clock.
         assert!((0..album.len()).all(|index| album.entries[index].passes == Some(2)));
+    }
+
+    #[test]
+    fn a_relative_score_plays_one_pass_before_the_next_entry() {
+        // TRA-156: retain the pass and relative-path contract without the catalog.
+        let list = Playlist::open(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/fixtures/playlists/morning.txt"
+        ))
+        .unwrap();
+        assert_eq!(list.len(), 2);
+        // Twelve bars at 80, minus the three-second warm-in and two-second fade.
+        assert!((list.seconds(0) - 31.0).abs() < 1e-9);
         // Passes and minutes are two ways to leave, and a style has no
         // end to count to.
         let both = Playlist::parse("[a]\npiece a.txt\nminutes 3\npasses 2").unwrap_err();
@@ -1263,18 +1365,31 @@ mod tests {
     }
 
     #[test]
-    fn the_shipped_playlists_and_the_example_of_the_reference_are_accepted() {
-        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/playlists");
-        for (file, title, entries) in [
-            ("evening.txt", "An evening of writing", 6),
-            ("adventure.txt", "An adventure", 6),
-        ] {
-            // Read with the pieces they name: none is missing or wrong.
-            let playlist = Playlist::open(format!("{folder}/{file}"))
-                .unwrap_or_else(|error| panic!("{file}: {error}"));
-            assert_eq!(playlist.title(), title);
-            assert_eq!(playlist.len(), entries);
+    #[ignore = "requires the verified score pack"]
+    fn catalog_playlists_resolve_all_relative_score_paths() {
+        let folder = crate::catalog_root().join("playlists");
+        let mut count = 0;
+        for entry in folder.read_dir().unwrap() {
+            let path = entry.unwrap().path();
+            let playlist =
+                Playlist::open(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            match path.file_name().unwrap().to_str().unwrap() {
+                "evening.txt" => assert_eq!(
+                    (playlist.title(), playlist.len()),
+                    ("An evening of writing", 6)
+                ),
+                "adventure.txt" => {
+                    assert_eq!((playlist.title(), playlist.len()), ("An adventure", 6))
+                }
+                _ => assert!(!playlist.is_empty()),
+            }
+            count += 1;
         }
+        assert_eq!(count, 10, "TRA-156: all v1 catalog playlists are checked");
+    }
+
+    #[test]
+    fn the_playlist_example_is_accepted_in_both_languages() {
         // The reference shows the same playlist in both languages.
         let example = |document: &str| -> String {
             let from = document.find("```text\nformat 1").expect("an example") + 8;

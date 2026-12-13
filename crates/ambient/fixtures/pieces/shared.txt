@@ -1,0 +1,4 @@
+format 1
+
+[motif greeting]
+a4:4 d5:4 f5:4 e5:4

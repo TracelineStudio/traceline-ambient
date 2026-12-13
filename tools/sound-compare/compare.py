@@ -14,7 +14,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
-PIECES = Path("crates/ambient/pieces")
+LEGACY_PIECES = Path("crates/ambient")
+PACK = Path("target/catalog")
 RATE, CHANNELS, MINUTES = 48_000, 2, 3
 WINDOW, CLIP = 5, 15
 FRAME_BYTES = CHANNELS * 4
@@ -34,12 +35,14 @@ def digest(data):
 
 
 def score_inputs(tree, slug):
-    candidates = [PIECES / f"{slug}{ext}" for ext in (".tlscore", ".tlambient", ".txt")]
+    root = PACK if (tree / PACK).is_dir() else LEGACY_PIECES
+    candidates = [root / "pieces" / f"{slug}{ext}" for ext in (".tlscore", ".tlambient", ".txt")]
     if slug == "foundry":
-        candidates.append(PIECES / "sketches/foundry.txt")
+        sketches = root / "sketches" if root == PACK else root / "pieces/sketches"
+        candidates.append(sketches / "foundry.txt")
     score = next((path for path in candidates if (tree / path).is_file()), None)
     if score is None:
-        raise ValueError(f"no tracked score for {slug}")
+        raise ValueError(f"no score for {slug} in the revision or its pinned catalog")
     data = (tree / score).read_bytes()
     inputs = {"score": {"path": score.as_posix(), "sha256": digest(data)}, "album": None}
     # Match the notation loader: only an album line before the first block
@@ -141,6 +144,10 @@ def snapshot(revision, tree, toolchain, host):
     tree.mkdir()
     subprocess.run(["tar", "-xf", archive, "-C", tree], check=True)
     archive.unlink()
+    pack_tool = tree / "tools/score-pack.py"
+    if pack_tool.is_file():
+        subprocess.run([sys.executable, pack_tool, "--output", tree / PACK],
+                       cwd=tree, check=True)
     target = tree / "target"
     subprocess.run(["cargo", f"+{toolchain}", "build", "--locked", "--release",
                     "--no-default-features", "--manifest-path", "crates/ambient/Cargo.toml",

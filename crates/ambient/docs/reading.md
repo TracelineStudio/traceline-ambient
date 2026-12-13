@@ -240,5 +240,5 @@ on a phone or e-ink reader. A timing result is not a listening judgment.
 
 See the [iOS bridge checks](../../ios-bridge/README.md), the
 [Android JNI and native callback guide](../../android-bridge/README.md),
-and the [matched cue sketches](../pieces/sketches/reading-cues.md) for
+and the [matched cue sketches](../examples/scores/reading-cues.md) for
 reproduction.

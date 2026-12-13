@@ -574,7 +574,12 @@ fn concurrent_publication_replays_the_accepted_frames_without_callback_heap() {
         seed: seed_from_text("Chapitre huit"),
         ..state()
     }));
-    check_concurrent_publication(written(SHAPES, 7));
+}
+
+#[test]
+#[ignore = "requires the verified score pack"]
+fn catalog_concurrent_score_publication_replays_the_accepted_frames_without_callback_heap() {
+    check_concurrent_publication(written(&shapes(), 7));
 }
 
 fn check_concurrent_publication(next: ReadingState) {
@@ -731,8 +736,18 @@ fn a_muted_scene_overlap_cannot_cut_the_next_audible_scene_change() {
     );
 }
 
-const SHAPES: &str = include_str!("../pieces/shapes.txt");
-const DRIFT: &str = include_str!("../pieces/drift.txt");
+fn catalog_score(file: &str) -> String {
+    let root = std::env::var_os("AMBIENT_SCORE_PACK")
+        .expect("set AMBIENT_SCORE_PACK to the verified pack from tools/score-pack.py");
+    std::fs::read_to_string(std::path::Path::new(&root).join("pieces").join(file)).unwrap()
+}
+
+fn shapes() -> String {
+    catalog_score("shapes.txt")
+}
+fn drift() -> String {
+    catalog_score("drift.txt")
+}
 
 fn written(text: &str, seed: u64) -> ReadingState {
     ReadingState {
@@ -742,11 +757,12 @@ fn written(text: &str, seed: u64) -> ReadingState {
 }
 
 #[test]
-fn score_transitions_use_the_outgoing_clock_and_only_one_fade() {
+#[ignore = "requires the verified score pack"]
+fn catalog_score_transitions_use_the_outgoing_clock_and_only_one_fade() {
     let rate = 8_000;
     let scene = ReadingState::from(state());
-    let shapes = written(SHAPES, 7);
-    let drift = written(DRIFT, 7);
+    let shapes = written(&shapes(), 7);
+    let drift = written(&drift(), 7);
     for (from, to, phrase, four_bars) in [
         (&scene, &shapes, 96_000, 96_000),
         (&shapes, &drift, 80_000, 80_000),
@@ -822,11 +838,12 @@ fn score_transitions_use_the_outgoing_clock_and_only_one_fade() {
 }
 
 #[test]
-fn score_identity_uses_exact_text_and_fixed_seed() {
-    let start = written(SHAPES, 7);
-    let equivalent = written(SHAPES, 7);
-    let changed_seed = written(SHAPES, 8);
-    let changed_text = written(&format!("{SHAPES}\n# Revised by the author"), 7);
+#[ignore = "requires the verified score pack"]
+fn catalog_score_identity_uses_exact_text_and_fixed_seed() {
+    let start = written(&shapes(), 7);
+    let equivalent = written(&shapes(), 7);
+    let changed_seed = written(&shapes(), 8);
+    let changed_text = written(&format!("{}\n# Revised by the author", shapes()), 7);
     let (mut control, mut live) = SoundEngine::prepare_reading(8_000, start.clone()).unwrap();
     let (_, mut reference) = SoundEngine::prepare_reading(8_000, start).unwrap();
     render(&mut live, 2_000);
@@ -855,10 +872,11 @@ fn score_identity_uses_exact_text_and_fixed_seed() {
 }
 
 #[test]
-fn written_music_and_overlap_resume_at_the_same_position_with_cues_separate() {
+#[ignore = "requires the verified score pack"]
+fn catalog_written_music_and_overlap_resume_at_the_same_position_with_cues_separate() {
     let rate = 8_000;
-    let shapes = written(SHAPES, 7);
-    let drift = written(DRIFT, 9);
+    let shapes = written(&shapes(), 7);
+    let drift = written(&drift(), 9);
     for overlap in [false, true] {
         let (mut control, audio) = SoundEngine::prepare_reading(rate, shapes.clone()).unwrap();
         let (mut witness, mut reference) =
@@ -1063,12 +1081,13 @@ fn scene_pcm_transcript() {
 }
 
 #[test]
-fn score_phrase_uses_section_entry_and_lente_keeps_starting_tempo() {
+#[ignore = "requires the verified score pack"]
+fn catalog_score_phrase_uses_section_entry_and_lente_keeps_starting_tempo() {
     let source = written(
         "format 1\ntitle Shapes at two tempos\nkey a minor\nplay square both\nloop both\n[square]\nbars 1\ntempo 120\nsequence: a3:4 e4:4 a4:4 c5:4\n[both]\nbars 2\ntempo 60\nbass: a2:8 e3:8\n",
         7,
     );
-    let to = written(DRIFT, 7);
+    let to = written(&drift(), 7);
     let next = ReadingState::from(state());
     for (mode, request, start, end) in [
         (Transition::Phrase, 8_000, 16_000, 18_000),
@@ -1101,9 +1120,10 @@ fn score_phrase_uses_section_entry_and_lente_keeps_starting_tempo() {
 }
 
 #[test]
-fn muted_score_cancellation_and_busy_rejection_leave_the_transport_intact() {
-    let shapes = written(SHAPES, 7);
-    let drift = written(DRIFT, 7);
+#[ignore = "requires the verified score pack"]
+fn catalog_muted_score_cancellation_and_busy_rejection_leave_the_transport_intact() {
+    let shapes = written(&shapes(), 7);
+    let drift = written(&drift(), 7);
     for fading in [false, true] {
         let (mut candidate, mut audio) =
             SoundEngine::prepare_reading(8_000, shapes.clone()).unwrap();
@@ -1154,7 +1174,14 @@ fn muted_score_cancellation_and_busy_rejection_leave_the_transport_intact() {
             &render(&mut unchanged, 2_000)
         ));
         // Separately parsed handles still identify the currently playing deck.
-        let resume = written(if fading { DRIFT } else { SHAPES }, 7);
+        let resume = written(
+            &if fading {
+                catalog_score("drift.txt")
+            } else {
+                catalog_score("shapes.txt")
+            },
+            7,
+        );
         for control in [&mut candidate, &mut witness] {
             control
                 .apply_reading_state_at(5_000, &resume, Transition::Immediate)

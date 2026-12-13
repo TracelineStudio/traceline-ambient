@@ -34,6 +34,9 @@ use crate::soundfont::{self, RecordedDrum, SoundBank};
 use crate::spatial::{Orbit, Pair};
 use crate::tuning::Tuning;
 use crate::voice::{midi_to_hz, LoopVoice, Sustained};
+use std::{fmt, mem::MaybeUninit, ops::RangeInclusive};
+
+const SAMPLE_RATES: RangeInclusive<u32> = 8_000..=384_000;
 
 /// Frames between two updates of the slow state. Counted from the first
 /// frame ever rendered, never from the start of a block, which is what
@@ -820,6 +823,81 @@ pub enum Spatial {
     Binaural,
 }
 
+/// What the host negotiated for a score renderer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RenderSpec {
+    sample_rate: u32,
+    seed: u64,
+    spatial: Spatial,
+}
+
+/// The host requested a sample rate the score renderer does not support.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RenderSpecError {
+    /// Requested frames per second.
+    pub sample_rate: u32,
+}
+
+impl fmt::Display for RenderSpecError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "sample rate {} Hz is not supported: use {}–{} Hz",
+            self.sample_rate,
+            SAMPLE_RATES.start(),
+            SAMPLE_RATES.end()
+        )
+    }
+}
+
+impl std::error::Error for RenderSpecError {}
+
+impl RenderSpec {
+    /// Validates the output rate in Hz without clamping or allocating.
+    pub fn new(sample_rate: u32, seed: u64, spatial: Spatial) -> Result<Self, RenderSpecError> {
+        if !SAMPLE_RATES.contains(&sample_rate) {
+            return Err(RenderSpecError { sample_rate });
+        }
+        Ok(Self {
+            sample_rate,
+            seed,
+            spatial,
+        })
+    }
+
+    /// Negotiated output frames per second.
+    pub fn sample_rate(self) -> u32 {
+        self.sample_rate
+    }
+
+    /// The exact 64-bit seed, without narrowing or hashing.
+    pub fn seed(self) -> u64 {
+        self.seed
+    }
+
+    /// Fixed stereo placement or binaural placement for headphones.
+    pub fn spatial(self) -> Spatial {
+        self.spatial
+    }
+
+    pub(crate) fn config(self) -> AmbientConfig {
+        AmbientConfig {
+            sample_rate: self.sample_rate,
+            seed: self.seed,
+            spatial: self.spatial,
+            ..AmbientConfig::default()
+        }
+    }
+}
+
+impl TryFrom<(u32, u64, Spatial)> for RenderSpec {
+    type Error = RenderSpecError;
+
+    fn try_from((sample_rate, seed, spatial): (u32, u64, Spatial)) -> Result<Self, Self::Error> {
+        Self::new(sample_rate, seed, spatial)
+    }
+}
+
 /// What defines a piece.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AmbientConfig {
@@ -1085,6 +1163,28 @@ pub struct PartLevel {
 }
 
 impl AmbientEngine {
+    /// Prepares an owned score renderer on the control thread, using an
+    /// optional preloaded bank. No file is opened, and the renderer does
+    /// not borrow the score text or the bank.
+    ///
+    /// Pass a validated [`RenderSpec`] or `(rate_hz, seed, spatial)` to
+    /// validate the rate in the same call. Conversion errors are returned
+    /// before building the engine. As with the legacy constructors, this
+    /// allocates and does not recover from allocator failure. Missing
+    /// instruments use the usual fallbacks; see [`Piece::players`].
+    pub fn prepare_piece<S: TryInto<RenderSpec>>(
+        spec: S,
+        piece: Piece,
+        bank: Option<&SoundBank>,
+    ) -> Result<Self, S::Error> {
+        Ok(Self::build(
+            spec.try_into()?.config(),
+            Some(piece),
+            bank,
+            None,
+        ))
+    }
+
     /// Casts the piece. Every allocation the engine will ever make happens
     /// here.
     pub fn new(config: AmbientConfig) -> Self {
@@ -1175,7 +1275,11 @@ impl AmbientEngine {
             ),
             None => (Score::ambient(), None, config.style),
         };
-        let sample_rate = f64::from(config.sample_rate.clamp(8_000, 384_000));
+        let sample_rate = f64::from(
+            config
+                .sample_rate
+                .clamp(*SAMPLE_RATES.start(), *SAMPLE_RATES.end()),
+        );
         // Whether everything is placed around the listener, for headphones.
         let binaural = config.spatial == Spatial::Binaural;
         let mut rng = Rng::new(config.seed);
@@ -2140,19 +2244,32 @@ impl AmbientEngine {
         self.heard_moving = moving;
     }
 
-    /// Fills `out` with interleaved stereo frames (left, right) in
-    /// `[-1, 1]`. Never allocates, locks or blocks. A trailing odd sample
-    /// is set to silence.
+    /// Fills caller-owned interleaved Float32 stereo (left, right), in
+    /// `[-1, 1]`, at [`Self::sample_rate`] frames per second. The output
+    /// is borrowed only for this call. Never allocates, frees, locks or
+    /// blocks. A trailing odd sample is silenced without rendering a frame.
     pub fn render(&mut self, out: &mut [f32]) {
-        let mut frames = out.chunks_exact_mut(2);
-        for frame in &mut frames {
+        self.render_into(out, |sample, value| *sample = value);
+    }
+
+    /// Like [`Self::render`] for storage that does not yet hold valid floats.
+    /// Writes every element, including a trailing odd sample.
+    pub fn render_uninit(&mut self, out: &mut [MaybeUninit<f32>]) {
+        self.render_into(out, |sample, value| {
+            sample.write(value);
+        });
+    }
+
+    fn render_into<T>(&mut self, out: &mut [T], write: impl Fn(&mut T, f32)) {
+        let (stereo, spare) = out.as_chunks_mut::<2>();
+        for [left, right] in stereo {
             let live = self.next_frame();
-            let (left, right) = self.said_again(live);
-            frame[0] = left;
-            frame[1] = right;
+            let (l, r) = self.said_again(live);
+            write(left, l);
+            write(right, r);
         }
-        for sample in frames.into_remainder() {
-            *sample = 0.0;
+        if let Some(sample) = spare.first_mut() {
+            write(sample, 0.0);
         }
     }
 
@@ -3594,7 +3711,7 @@ mod tests {
     fn wind_profiles_keep_classic_blocks_mute_and_reload_contracts() {
         // The accepted wind plan requires classic compatibility and the same
         // routing and reload contract for each new colour, in both placements.
-        let sketch = include_str!("../pieces/sketches/wind-breeze.txt");
+        let sketch = include_str!("../fixtures/pieces/wind.txt");
         let omitted = sketch.replace("wind-profile breeze\n", "");
         for spatial in [Spatial::Stereo, Spatial::Binaural] {
             let play = |text: &str, block: usize, heard: Heard, reload: bool| {
@@ -5274,24 +5391,13 @@ mod tests {
             notes.collect::<Vec<_>>().join(" ")
         };
 
-        for (file, text, seed) in [
-            (
-                "solstice-1.txt",
-                include_str!("../pieces/solstice-1.txt"),
-                1,
-            ),
-            (
-                "solstice-2.txt",
-                include_str!("../pieces/solstice-2.txt"),
-                2,
-            ),
-            (
-                "solstice-3.txt",
-                include_str!("../pieces/solstice-3.txt"),
-                3,
-            ),
+        for (file, seed) in [
+            ("solstice-1.txt", 1),
+            ("solstice-2.txt", 2),
+            ("solstice-3.txt", 3),
         ] {
-            let piece = Piece::parse(text).unwrap_or_else(|error| panic!("{file}: {error}"));
+            let piece = Piece::open(crate::catalog_root().join("pieces").join(file))
+                .unwrap_or_else(|error| panic!("{file}: {error}"));
             let seconds = piece.pass_seconds(1).expect("a piece with sections");
             let config = AmbientConfig {
                 seed,

@@ -1,0 +1,18 @@
+format 1
+title Wind at the window
+tempo 96
+wind-profile breeze
+
+[sound lead]
+wave sine
+level 0.21
+
+[porch]
+bars 4
+wind: 0.6 > 0.6
+lead: e4:4 g4:4 -:8
+
+[garden]
+bars 4
+wind: 0.6 > 0.3
+lead: b4:4 g4:4 e4:8

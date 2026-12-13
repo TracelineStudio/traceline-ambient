@@ -9,8 +9,12 @@ are described in [`notation.md`](notation.md).
 
 ## Playing a playlist
 
+Stage the [pinned music catalog][catalog] before playing its playlists.
+
+[catalog]: ../../../README.md#music-catalog
+
 ```bash
-cargo run -p traceline-score --release --features playback --example play -- --playlist crates/ambient/playlists/evening.txt
+cargo run -p traceline-score --release --features playback --example play -- --playlist target/ambient/score-pack/playlists/evening.txt
 ```
 
 Each entry plays for its minutes, then the next comes in. At any moment you
@@ -119,7 +123,7 @@ whole, to its end, without being told how long it is:
 
 ```text
 cargo run -p traceline-score --release --example render -- \
-    --playlist crates/ambient/playlists/nebula.txt --bits 16 \
+    --playlist target/ambient/score-pack/playlists/nebula.txt --bits 16 \
     --out target/ambient/album/Nebula.wav
 ```
 
@@ -133,7 +137,7 @@ the loudness streaming services play at, -14 LUFS, keeps every peak under
 
 ```text
 cargo run -p traceline-score --release --example render -- \
-    --playlist crates/ambient/playlists/nebula.txt --bits 16 --finish \
+    --playlist target/ambient/score-pack/playlists/nebula.txt --bits 16 --finish \
     --out target/ambient/album/Nebula.wav
 ```
 
@@ -210,7 +214,7 @@ A playlist is also a set of scenes. Give each entry the name of a place or a
 moment, a long `minutes` so that nothing changes by itself, `repeat no`, and
 `vary no` so that each place keeps its music:
 the game master types a name and the music follows the table.
-[`playlists/adventure.txt`](../playlists/adventure.txt) is written that way.
+[`playlists/adventure.txt`](https://github.com/TracelineStudio/traceline-score-music/blob/c3cc3eac0d56b634d95b11770dda4d815e846df8/playlists/adventure.txt) is written that way.
 
 ## What playlists cannot do yet
 

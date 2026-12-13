@@ -177,12 +177,13 @@ impl FinderFiles {
             Some(Err(error)) => Some(Err(error)),
             None => None,
         };
-        let piece = Piece::parse_document(&self.text, |name| match &companion {
-            Some(Ok(text)) => Ok(text.as_str()),
-            Some(Err(error)) => Err(format!("the album « {name} » cannot be read: {error}")),
-            None => Err(format!("the companion « {name} » is missing")),
-        })
-        .map_err(|error| LoadError::Invalid(error.to_string()))?;
+        let piece =
+            Piece::parse_document_with_expansion_limit(&self.text, |name| match &companion {
+                Some(Ok(text)) => Ok(text.as_str()),
+                Some(Err(error)) => Err(format!("the album « {name} » cannot be read: {error}")),
+                None => Err(format!("the companion « {name} » is missing")),
+            })
+            .map_err(|error| LoadError::Invalid(error.to_string()))?;
         let sources = std::iter::once(self.text.as_bytes()).chain(
             companion
                 .as_ref()

@@ -1,0 +1,13 @@
+format 1
+title String loft
+key c minor
+
+[part cello]
+instrument sampled cello or flute
+loops 2
+register c3 g4
+level 0.19
+loop 17 21
+hold 2 4
+attack 0.3 0.7
+release 1 1.8

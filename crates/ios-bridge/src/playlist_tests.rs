@@ -13,12 +13,16 @@ const WORKS: [(&str, usize, u32); 3] = [
     ("blazing-rides", 4, 1),
 ];
 
-pub(super) fn authored() -> PathBuf {
-    std::env::var_os("AMBIENT_IOS_BUNDLE").map_or_else(source_root, PathBuf::from)
+pub(super) fn catalog() -> PathBuf {
+    std::env::var_os("AMBIENT_SCORE_PACK")
+        .expect("set AMBIENT_SCORE_PACK to the verified pack from tools/score-pack.py")
+        .into()
 }
 
-fn source_root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../ambient")
+pub(super) fn authored() -> PathBuf {
+    std::env::var_os("AMBIENT_IOS_BUNDLE")
+        .expect("set AMBIENT_IOS_BUNDLE to an unsigned app or the staged iOS catalog")
+        .into()
 }
 
 fn file_names(dir: &Path) -> Vec<String> {
@@ -34,24 +38,31 @@ fn file_names(dir: &Path) -> Vec<String> {
 }
 
 pub(super) fn check_score_inventory(root: &Path) {
-    let expected: Vec<_> = file_names(&source_root().join("pieces"))
-        .into_iter()
-        .filter(|name| {
-            matches!(
-                Path::new(name).extension().and_then(|ext| ext.to_str()),
-                Some("tlscore" | "tlambient" | "txt")
-            )
-        })
-        .collect();
-    assert_eq!(
-        file_names(&root.join("pieces")),
-        expected,
-        "shipped score and shared notation inventory"
-    );
+    let source = catalog().join("pieces");
+    let shipped = root.join("pieces");
+    assert_matches_catalog_tree(&source, &shipped);
     assert!(
-        !root.join("pieces/sketches").exists(),
+        !shipped.join("sketches").exists(),
         "sketches are not shipped"
     );
+}
+
+fn assert_matches_catalog_tree(source: &Path, shipped: &Path) {
+    assert_eq!(file_names(source), file_names(shipped));
+    for entry in source.read_dir().unwrap() {
+        let entry = entry.unwrap();
+        let destination = shipped.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            assert_matches_catalog_tree(&entry.path(), &destination);
+        } else {
+            assert_eq!(
+                std::fs::read(entry.path()).unwrap(),
+                std::fs::read(&destination).unwrap(),
+                "catalog bytes in {}",
+                destination.display()
+            );
+        }
+    }
 }
 
 struct Metadata(*mut TAPlaylist);
@@ -79,11 +90,12 @@ impl Drop for Playing {
 }
 
 #[test]
+#[ignore = "requires the verified score pack and staged iOS resources"]
 fn catalog_reads_the_authored_membership_through_the_bridge() {
     // The iOS release plan groups 8/3/4 score IDs without treating shared
     // notation or the separately released Nebula, the run as parts.
     let root = authored();
-    if std::env::var_os("AMBIENT_IOS_BUNDLE").is_some() {
+    {
         let mut playlists: Vec<_> = WORKS
             .iter()
             .map(|(name, _, _)| format!("{name}.txt"))
@@ -95,8 +107,18 @@ fn catalog_reads_the_authored_membership_through_the_bridge() {
             "shipped playlist inventory"
         );
     }
+    for name in ["CREDITS.md", "LICENSE"] {
+        assert_eq!(
+            std::fs::read(root.join("MusicCredits").join(name)).unwrap(),
+            std::fs::read(catalog().join(name)).unwrap()
+        );
+    }
     for (name, count, _) in WORKS {
         let path = root.join("playlists").join(format!("{name}.txt"));
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            std::fs::read(catalog().join("playlists").join(format!("{name}.txt"))).unwrap()
+        );
         let playlist = Metadata::open(&path);
         assert_eq!(unsafe { ta_playlist_count(playlist.0) }, count);
         for index in 0..count {
@@ -273,18 +295,18 @@ fn authored_works_match_offline_pcm_and_finish_at_the_authored_frame() {
 }
 
 #[test]
-fn a_missing_preparation_stops_at_the_authored_handoff_without_skipping() {
+fn a_missing_preparation_stops_at_the_fixture_handoff_without_skipping() {
     // TRA-56: when preparation misses a deadline, report it rather than
     // starting the wrong part or advancing the clock through missing music.
-    let root = authored();
-    let playlist = Playlist::open(root.join("playlists/blazing-rides.txt")).unwrap();
+    let root = super::tests::fixture_root();
+    let playlist = Playlist::open(root.join("playlists/morning.txt")).unwrap();
     let base = AmbientConfig {
         sample_rate: 8_000,
         seed: SEED,
         ..AmbientConfig::default()
     };
-    let first = Piece::open(root.join("pieces/blazing-rides-1.txt")).unwrap();
-    let due = ((first.pass_seconds(1).unwrap() - 3.0 - 12.0) * f64::from(base.sample_rate)) as u64;
+    // The fixture plays twelve bars at 80 BPM, less the warm-in and fade.
+    let due = 31 * u64::from(base.sample_rate);
     let sequence = Sequence::prepare(&playlist, base, None).unwrap();
     let player = Playing(TAPlayer::new(
         Source::Playlist(Box::new(sequence)),
@@ -308,5 +330,5 @@ fn a_missing_preparation_stops_at_the_authored_handoff_without_skipping() {
     assert!(unsafe { ta_player_render(player.0, left.as_mut_ptr(), right.as_mut_ptr(), 257, 257) });
     assert_eq!(left, [0.0; 257]);
     assert_eq!(right, [0.0; 257]);
-    println!("Blazing Rides: no ready engine, stopped on part one at frame {due} without advancing or substituting audio");
+    println!("Morning set: no ready engine, stopped on part one at frame {due} without advancing or substituting audio");
 }

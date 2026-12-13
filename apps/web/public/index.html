@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Attic · Traceline Score</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: 1rem/1.5 system-ui, sans-serif; margin: 0; }
+    main { max-width: 32rem; margin: 8vh auto; padding: 1.5rem; }
+    h1 { font-size: 2.5rem; margin-block: 0 .4rem; }
+    button { font: inherit; padding: .5rem 1rem; margin-inline-end: .4rem; }
+    details { margin-top: 2rem; }
+    .label { font-size: .9rem; margin-block: 0; }
+  </style>
+  <script type="module" src="player.js"></script>
+</head>
+<body>
+  <main>
+    <p class="label">Traceline Score · Local browser example</p>
+    <h1>Attic</h1>
+    <p>The Rust engine plays this score live in your browser.</p>
+    <button id="play" disabled>Play</button>
+    <button id="stop" disabled>Stop</button>
+    <p id="status" role="status">Loading the score and engine…</p>
+    <details>
+      <summary>Credits and licences</summary>
+      <ul>
+        <li><a href="credits/music/CREDITS.md">Attic score credits</a> and
+          <a href="credits/music/LICENSE">music licence</a></li>
+        <li><a href="credits/lofi/README.md">Lofi sample credits</a>, including
+          Rhodes samples based on jRhodes3d by Jeffrey Learman and drums from
+          Virtuosity Drums by Versilian Studios</li>
+        <li><a href="credits/piano/README.md">Piano table credits</a>, drawn from
+          Salamander Grand Piano by Alexander Holm</li>
+        <li><a href="credits/NOTICE">Engine notices</a> and
+          <a href="credits/LICENSE">engine licence</a></li>
+      </ul>
+    </details>
+  </main>
+</body>
+</html>

@@ -7,7 +7,7 @@
 //!
 //! ```text
 //! cargo run -p traceline-score --release --example check -- \
-//!     crates/ambient/pieces/*.txt
+//!     target/ambient/score-pack/pieces/*.txt
 //! ```
 //!
 //! With no file it checks the two styles the engine composes by itself.
@@ -165,7 +165,7 @@
 //!
 //! ```text
 //! cargo run -p traceline-score --release --example render -- \
-//!     --piece crates/ambient/pieces/cloister.txt --seed 2 --minutes 4
+//!     --piece target/ambient/score-pack/pieces/cloister.txt --seed 2 --minutes 4
 //! ```
 
 use std::process::ExitCode;

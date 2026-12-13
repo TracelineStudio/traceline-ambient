@@ -1,5 +1,8 @@
 # Traceline Score
 
+Traceline Score is an engine for embedding and playing music in any app,
+from endless ambient pieces to fully written scores.
+
 A tool for writing and playing music in plain text, as a Rust library
 and a few command-line tools.
 
@@ -54,7 +57,13 @@ own.
   and a low fire. Action adds a tense drum pattern to free ambient loops.
 - **Reading styles**: Folk spaces out plucked strings, and Pulse keeps
   time with a synthetic bass and a quiet rhythm box. Both are generated
-  without new recordings. See the [matched sketches](crates/ambient/pieces/sketches/reading-palette.md).
+  without new recordings. See the [matched sketches](crates/ambient/examples/scores/reading-palette.md).
+
+## Use the Rust library
+
+The [embedding guide](crates/ambient/docs/embedding.md) covers prepared
+scores, reading sessions and offline playlists. The host owns the audio
+stream and supplies text and assets to the engine.
 
 ## Score filenames
 
@@ -128,14 +137,14 @@ Play what the engine composes by itself, and change the mood as it plays:
 cargo run -p traceline-score --release --features playback --example play -- --seed 7 --atmosphere noir
 ```
 
-Play a shipped piece, or a playlist:
+Stage the [music catalog](#music-catalog), then play a score or playlist:
 
 ```bash
-cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/nebula-1.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece target/ambient/score-pack/pieces/nebula-1.txt
 ```
 
 ```bash
-cargo run -p traceline-score --release --features playback --example play -- --playlist crates/ambient/playlists/evening.txt
+cargo run -p traceline-score --release --features playback --example play -- --playlist target/ambient/score-pack/playlists/evening.txt
 ```
 
 A piece given with `--piece` is read again whenever its file is saved,
@@ -144,7 +153,7 @@ without a break in the sound: change a note, save, listen.
 Render to a file instead of playing:
 
 ```bash
-cargo run -p traceline-score --release --example render -- --piece crates/ambient/pieces/nebula-1.txt --minutes 5 --bits 16 --out target/ambient/nebula.wav
+cargo run -p traceline-score --release --example render -- --piece target/ambient/score-pack/pieces/nebula-1.txt --minutes 5 --bits 16 --out target/ambient/nebula.wav
 ```
 
 Each tool says what else it takes at the top of its source, under
@@ -156,6 +165,24 @@ plays them, and
 [traceline-score-music](https://github.com/TracelineStudio/traceline-score-music)
 has the files, in FLAC, with how each was rendered.
 
+## Music catalog
+
+The [music catalog](https://github.com/TracelineStudio/traceline-score-music)
+keeps the scores, playlists, composition sketches, credits and FLAC releases.
+From the repository root, stage the verified catalog used in the examples:
+
+```sh
+python3 tools/score-pack.py
+```
+
+This checks a SHA-256 pin before writing `target/ambient/score-pack/`.
+The first run downloads the archive; later runs can verify the cached
+archive offline. Keep the pack's `pieces/`, `playlists/` and `sketches/`
+paths intact and retain `LICENSE` and `CREDITS.md` when redistributing it.
+The engine and desktop tests use local Apache-2.0 fixtures and need no
+pack. The mobile build scripts use the same pin and embed the scores,
+companions and credits they need; installed apps do not fetch music.
+
 ## Writing a piece
 
 A piece is a text file. The whole of the format is in
@@ -165,9 +192,6 @@ enough for a person, or a language model given that text, to write a piece
 the engine accepts. Playlists are in
 [`playlist.md`](crates/ambient/docs/playlist.md)
 ([en français](crates/ambient/docs/playlist.fr.md)).
-
-The shipped pieces are in `crates/ambient/pieces/`, and sketches kept for
-trying one thing at a time in `crates/ambient/pieces/sketches/`.
 
 Where the settings come from, the ideas of electronic music the engine
 rests on and what of each is built, is in
@@ -191,7 +215,7 @@ crates/ambient/bank/fetch.sh
 ```
 
 ```bash
-cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece crates/ambient/pieces/chapel.txt --soundfont target/ambient/traceline-ambient.sf2
+cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece target/ambient/score-pack/pieces/chapel.txt --soundfont target/ambient/traceline-ambient.sf2
 ```
 
 `--soundfont` can be given more than once: each bank after the first is
@@ -263,8 +287,10 @@ stable.
 
 ## Licence
 
-Apache License 2.0: see [`LICENSE`](LICENSE). The pieces and playlists are
-under it too.
+The engine, technical examples and local score fixtures use the Apache
+License 2.0: see [`LICENSE`](LICENSE). The separate music catalog is
+distributed under CC BY 4.0 with its own credits. The migration does not
+change licenses already granted for earlier releases.
 
 The recordings the engine ships, an electric piano and a drum kit for the
 lofi style, keep their own licences (CC BY 4.0 and CC0). They are named in

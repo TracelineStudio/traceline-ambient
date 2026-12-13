@@ -9,7 +9,8 @@ full notices. No sound bank, network connection or account is needed.
 
 ## Build and play
 
-On macOS or Linux, install JDK 21, the Android SDK Platform 36, Build
+On macOS or Linux, install Python 3, JDK 21, the Android SDK Platform 36,
+Build
 Tools 36.0.0, NDK `30.0.16248370` and Android Platform Tools. Set
 `ANDROID_HOME` to the SDK and `JAVA_HOME` to the JDK. From the repository
 root:
@@ -22,9 +23,11 @@ apps/android/gradlew -p apps/android --no-daemon :app:assembleDebug
 
 This selects a separate Android preferences directory for the local debug
 key. The wrapper checks the pinned Gradle distribution checksum. The
-pinned Android Gradle plugin supplies Kotlin; Gradle packages the score
-and credits from their canonical repository files and cross-compiles the
-shared Rust library without optional playback or SoundFont features.
+pinned Android Gradle plugin supplies Kotlin. Gradle verifies the pinned
+CC BY 4.0 pack and bundles Attic and its `MusicCredits/`, plus the engine
+and instrument notices. This fetch is build-time only. Gradle also
+cross-compiles the shared Rust library without optional playback or
+SoundFont features.
 
 The APK is `apps/android/app/build/outputs/apk/debug/app-debug.apk`.
 To hear it, select a disposable ARM64 Android emulator with
@@ -76,7 +79,7 @@ LLVM prebuilt `bin` directory on the build host:
   export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK_BIN/aarch64-linux-android23-clang"
   cargo build --locked --release --target aarch64-linux-android \
     -p traceline-ambient-android --example attic_pcm
-  mkdir -p target/ambient
+  python3 tools/score-pack.py
   out=$(mktemp -d target/ambient/android-proof.XXXXXX)
   adb shell run-as org.traceline.player rm -f files/attic-jni.f32le
   adb shell am instrument -w -r org.traceline.player.test/org.traceline.player.PlayerProbe \
@@ -86,7 +89,7 @@ LLVM prebuilt `bin` directory on the build host:
   probe=$(adb shell mktemp -d /data/local/tmp/attic.XXXXXX | tr -d '\r')
   trap 'adb shell rm -rf "$probe"' EXIT
   adb push target/aarch64-linux-android/release/examples/attic_pcm \
-    crates/ambient/pieces/attic.txt "$probe/"
+    target/ambient/score-pack/pieces/attic.txt "$probe/"
   adb shell chmod 700 "$probe/attic_pcm"
   adb shell -T "$probe/attic_pcm" "$probe/attic.txt" 48000 1 2 > "$out/rust.f32le"
   adb shell -T run-as org.traceline.player cat files/attic-jni.f32le > "$out/jni.f32le"

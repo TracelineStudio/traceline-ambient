@@ -11,8 +11,9 @@ python3 tools/sound-compare/compare.py 1ed1fee 1ed1fee --name repeat
 The first command compares the change that gave Shore an even room and
 raised its score level. The second builds once and renders each score
 separately twice. Use two locally available commits, tags or branches for
-another comparison. Only committed files are rendered. Use revisions you
-trust: the tool builds and runs their renderer. It uses the same active
+another comparison. Older revisions use their committed scores. Newer
+revisions fetch and verify the music pack pinned by that revision. Use
+revisions you trust: the tool runs their renderer and pack recipe. It uses the same active
 Rust toolchain and host target for both builds, rather than switching to
 the respective revisions' toolchains. Use a standard Cargo setup with no
 revision-specific compiler or build overrides.

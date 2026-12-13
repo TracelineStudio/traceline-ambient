@@ -41,8 +41,12 @@ commandes.
 
 ## Jouer un morceau
 
+Préparez le [catalogue musical épinglé][catalog] avant de jouer ses exemples.
+
+[catalog]: ../../../README.md#music-catalog
+
 ```bash
-cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/nebula-1.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece target/ambient/score-pack/pieces/nebula-1.txt
 ```
 
 Le lecteur relit le fichier à chaque enregistrement, sans couper le son :
@@ -390,14 +394,14 @@ déjà le morceau fait passer au nouveau timbre en un quart de seconde,
 sans reprendre le morceau au début. Les points de courbe ne relancent pas
 cette transition.
 
-Trois passages identiques dans `pieces/sketches/wind-breeze.txt`,
+Trois passages identiques dans `sketches/wind-breeze.txt`,
 `wind-gusts.txt` et `wind-whistle.txt` ne diffèrent que par leur profil.
 Les comparer dans le mixage, puis ajouter `--solo wind` pour le vent seul :
 
 ```bash
 cargo run -p traceline-score --release --features playback \
     --example play -- \
-    --piece crates/ambient/pieces/sketches/wind-breeze.txt
+    --piece target/ambient/score-pack/sketches/wind-breeze.txt
 ```
 
 Au début d'une section, le vent monte ou descend vers son nouveau niveau en
@@ -2429,7 +2433,7 @@ la [pédale](#la-pédale) ne lui fait rien.
 
 Un enregistrement n'a pas de tempo que le moteur connaisse : fait au
 tempo du morceau, il tombe sur ses mesures, et sinon non.
-`pieces/sketches/recording-break.txt` joue deux mesures de la batterie du
+`crates/ambient/examples/scores/recording-break.txt` joue deux mesures de la batterie du
 moteur, rendues dans un fichier, de chacune de ces façons, et
 `recording-slices.txt` les coupe en tranches et en retourne certaines.
 
@@ -2507,7 +2511,7 @@ ceux de la ligne que la voix a façonnée.
 
 Le moteur ne lit aucun tempo dans un enregistrement : une voix dite au
 tempo du morceau tombe sur ses mesures, et sinon non.
-`pieces/sketches/vocoder.txt` joue une phrase telle qu'écrite, à travers
+`sketches/vocoder.txt` joue une phrase telle qu'écrite, à travers
 une voix, à moitié à travers elle, puis en peu de bandes, en beaucoup,
 et suivie lentement. Sa voix est celle du moteur, un synthétiseur à
 travers une bouche, rendue dans un fichier par `vocoder-voice.txt`.
@@ -2895,7 +2899,7 @@ fichier à part (`.sf2`), que le moteur ne fournit pas : on lui en donne une
 au moment de jouer, par `--soundfont FICHIER.sf2` sur les exemples.
 
 ```bash
-cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece crates/ambient/pieces/chapel.txt --soundfont chemin/vers/une-banque.sf2
+cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece target/ambient/score-pack/pieces/chapel.txt --soundfont chemin/vers/une-banque.sf2
 ```
 
 Les noms compris sont `piano`, `electric-piano`, `harpsichord`, `celesta`, `glockenspiel`, `music-box`, `vibraphone`, `marimba`, `tubular-bells`, `organ`, `accordion`, `guitar`, `steel-guitar`, `double-bass`, `violin`, `viola`, `cello`, `contrabass`, `tremolo-strings`, `pizzicato`, `harp`, `timpani`, `string-section`, `short-strings`, `choir`, `trumpet`, `trombone`, `tuba`, `muted-trumpet`, `horn`, `oboe`, `english-horn`, `bassoon`, `clarinet`, `flute`, `pan-flute`, `warm-pad`, `halo-pad`, `crystal`. Tout autre instrument d'une banque générale
