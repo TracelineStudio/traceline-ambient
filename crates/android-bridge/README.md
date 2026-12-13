@@ -82,10 +82,15 @@ in silence. See the [reading transport guide][reading] for all guarantees.
 | --- | --- | --- |
 | ≥ 0 | `TA_SOUND_OK` (0) | Accepted frame. |
 | −1 | `TA_SOUND_INVALID` (−1) | Invalid arguments; includes unknown or null names and frames below −1. |
-| −2 | `TA_SOUND_BUSY` (1) | Target already pending or bounded publication contention. |
+| −2 | `TA_SOUND_BUSY` (1) | Target pending or fading, publication contention, or no free deck slot for a replacement in a session that has accepted a score. The request is not queued. |
 | −3 | `TA_SOUND_FULL` (2) | Cue or silence queue full. |
 | −4 | `TA_SOUND_LATE` (3) | Timestamp already claimed or outside the supported clock range. |
 | −5 | `TA_SOUND_OUT_OF_ORDER` (4) | Timestamp precedes an accepted command in its stream. |
+
+If both decks are frozen, waiting in silence does not free a slot.
+Resume with the last accepted target, changing only `silence` to `false`.
+Let the fade finish, then retry the replacement with `NEXT` or another
+available output frame.
 
 The native bridge does not validate the lifetime of a nonzero handle.
 Only the app can stop its stream and exclude future calls. Never use a
