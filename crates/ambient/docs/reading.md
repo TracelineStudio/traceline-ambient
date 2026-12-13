@@ -128,8 +128,11 @@ it.
   This is a mix duration, not a limit on preparation or device latency.
 
 A new style, scene seed, or score target prepares a fresh deck on the
-producer, never in the callback. At most two decks render at a time. A replacement opens under
-the transport fade alone; the initial deck still has its usual opening.
+producer, never in the callback. At most two decks render at a time. Once
+a session accepts a score, its two-deck limit also includes decks being
+prepared, queued or awaiting recycling. Scene-only sessions keep the
+original admission rules. A replacement opens under the transport fade
+alone; the initial deck still has its usual opening.
 Scene and intensity changes do not replace a playing deck or restart a
 loop. A deck that has not started is prepared from the latest complete
 target. A repeated target does not restart anything. For a scene change,
@@ -142,7 +145,13 @@ current gain. The ramp plays the music until zero, then freezes the deck
 positions, the room and any ongoing fade. At resume, the latest musical
 target is taken up with its requested transition. If a target supersedes
 a frozen overlap, the old overlap ends at zero gain. Without a new
-target, that overlap resumes unchanged. Output frames keep counting.
+target, that overlap resumes unchanged. If both slots are occupied in a
+session that has accepted a score, a request that needs a fresh deck
+returns `Busy` without preparing or queuing it. Resume with the last
+accepted target, let the frozen fade finish, then retry with a current
+frame. Returning to the still-active score can cancel a muted, unstarted
+target without another deck, provided no earlier queued wake can switch
+the active score first. Output frames keep counting.
 
 ## Scheduling and overload
 
@@ -159,7 +168,7 @@ state enough preparation lead, and retry with a new frame if it is late.
 
 | Result | Meaning |
 | --- | --- |
-| `Busy` | A musical target is queued, waiting for a phrase or fading, or publication lost bounded retries to render. Keep the latest desired state and retry from control. After silence reaches zero, the renderer can accept a new target while keeping the music frozen. |
+| `Busy` | A musical target is queued, waiting for a phrase or fading, or publication lost bounded retries to render. Keep the latest desired state and retry from control. At zero gain, a session that has accepted a score also needs a free deck slot if the request requires preparation. |
 | `Full` | The cue lane or separately reserved silence lane has 31 queued commands. Nothing is overwritten. |
 | `Late` | The target frame has already been claimed, or exceeds the supported clock range. |
 | `OutOfOrder` | The target precedes a command already submitted to that stream. |

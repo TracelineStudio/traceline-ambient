@@ -323,13 +323,16 @@ impl Shared {
         unreachable!("retirement capacity exceeds the number of decks in flight");
     }
 
-    fn recycle(&self) {
+    fn recycle(&self) -> usize {
+        let mut freed = 0;
         for slot in &self.retired {
             let raw = slot.swap(ptr::null_mut(), Acquire);
             if !raw.is_null() {
                 drop(unsafe { Box::from_raw(raw) });
+                freed += 1;
             }
         }
+        freed
     }
 }
 
@@ -351,6 +354,14 @@ pub struct SoundControl {
     last_frame: u64,
     last_cue: u64,
     deck_plan: Option<u64>,
+    // The last music command may start after the snapshot if it was armed
+    // by its own silence flag or by a later unmute in the separate lane.
+    armed_music: Option<u64>,
+    music_order: u64,
+    // A prepared, rendering or retired deck keeps its slot until control
+    // destroys it. Pure scene sessions keep their original admission rules.
+    resident: usize,
+    has_score: bool,
     order: u64,
     #[cfg(test)]
     before_credit: Option<Box<dyn FnOnce() + Send>>,
@@ -430,7 +441,7 @@ impl SoundControl {
         transition: Transition,
         at: Option<u64>,
     ) -> Result<u64, SoundError> {
-        self.shared.recycle();
+        self.resident -= self.shared.recycle();
         if at.is_some_and(|frame| frame < self.next_frame() || frame > LAST_FRAME) {
             return Err(SoundError::Late);
         }
@@ -441,8 +452,8 @@ impl SoundControl {
             return Ok(at.unwrap_or_else(|| self.next_frame()));
         }
         let same_music = state.source == self.last.source;
-        let active = if same_music {
-            0
+        let (active, stable) = if same_music {
+            (0, false)
         } else {
             if !self.last.silence && self.shared.transitioning.load(Acquire) {
                 return Err(SoundError::Busy);
@@ -457,7 +468,10 @@ impl SoundControl {
                 .map_err(|_| SoundError::Busy)?;
             // The released credit accounts for the previous publication.
             // After this snapshot only that target or ours can start.
-            self.shared.active_score.load(Acquire)
+            let stable = self
+                .armed_music
+                .is_none_or(|order| self.shared.started.load(Acquire) > order);
+            (self.shared.active_score.load(Acquire), stable)
         };
         let target = if same_music {
             self.last_target
@@ -479,13 +493,24 @@ impl SoundControl {
                 (self.order, state.silence),
             )
         } else {
-            // If the last deck has not started, a new target for that same
-            // style and seed still changes how it must first be cast.
-            let new_deck = target.replaces(self.last_target)
-                || self
-                    .deck_plan
-                    .is_some_and(|order| self.shared.started.load(Acquire) <= order);
+            // Cancelling back to the active score needs no deck, but only
+            // if a previously accepted unmute cannot start another one.
+            let cancelling = stable && active != 0 && target.score_id() == active;
+            let new_deck = !cancelling
+                && (target.replaces(self.last_target)
+                    || self
+                        .deck_plan
+                        .is_some_and(|order| self.shared.started.load(Acquire) <= order));
+            if new_deck && (self.has_score || target.score_id() != 0) {
+                // The callback may have retired a deck while we got credit.
+                self.resident -= self.shared.recycle();
+                if self.resident >= 2 {
+                    self.shared.busy.store(false, Release);
+                    return Err(SoundError::Busy);
+                }
+            }
             let prepared = new_deck.then(|| {
+                self.resident += 1;
                 let mut deck = build(state, self.rate);
                 deck.start_under_transport_fade();
                 deck
@@ -518,6 +543,7 @@ impl SoundControl {
                 self.deck_plan = Some(self.order);
             }
             if result.is_err() {
+                self.resident -= usize::from(new_deck);
                 self.shared.busy.store(false, Release);
             }
             result
@@ -525,6 +551,9 @@ impl SoundControl {
         if let Ok(frame) = result {
             self.last_frame = frame;
             if !same_music {
+                self.music_order = self.order;
+                self.armed_music = (!state.silence).then_some(self.order);
+                self.has_score |= target.score_id() != 0;
                 let requested = target.score_id();
                 let previous = self.last_target.score_id();
                 // The old request can start during publication, so retain it
@@ -547,6 +576,8 @@ impl SoundControl {
                         *empty = Some((requested, score.clone()));
                     }
                 }
+            } else if !state.silence {
+                self.armed_music = Some(self.music_order);
             }
             self.last = state.clone();
             self.last_target = target;
@@ -678,6 +709,10 @@ impl SoundEngine {
                 last_frame: 0,
                 last_cue: 0,
                 deck_plan: None,
+                armed_music: None,
+                music_order: 0,
+                resident: 1,
+                has_score: target.score_id() != 0,
                 order: 0,
                 #[cfg(test)]
                 before_credit: None,
@@ -881,7 +916,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn score_started_before_the_next_credit_resumes_without_restarting() {
+    fn a_deck_retired_while_claiming_credit_is_recycled_before_replacement() {
         const SHAPES: &str = include_str!("../pieces/shapes.txt");
         const DRIFT: &str = include_str!("../pieces/drift.txt");
         let written = |text, seed, silence| ReadingState {
@@ -893,7 +928,8 @@ mod tests {
         let awake = written(DRIFT, 7, false);
         let (mut control, mut audio) =
             SoundEngine::prepare_reading(8_000, initial.clone()).unwrap();
-        let (mut witness, mut unchanged) = SoundEngine::prepare_reading(8_000, initial).unwrap();
+        let (mut witness, mut unchanged) =
+            SoundEngine::prepare_reading(8_000, initial.clone()).unwrap();
         for (control, audio) in [(&mut control, &mut audio), (&mut witness, &mut unchanged)] {
             control
                 .apply_reading_state_at(0, &waiting, Transition::Immediate)
@@ -906,11 +942,18 @@ mod tests {
                 .apply_reading_state_at(1_000, &waiting, Transition::Immediate)
                 .unwrap();
         }
-        control
-            .apply_reading_state_at(1_000, &written(SHAPES, 8, true), Transition::Immediate)
-            .unwrap();
-        // The callback starts Drift, takes another silent command without
-        // starting it, and returns credit before the control tries to claim it.
+        assert_eq!(control.resident, 2);
+        assert_eq!(
+            control.apply_reading_state_at(2_000, &written(DRIFT, 8, true), Transition::Immediate),
+            Err(SoundError::Busy)
+        );
+        assert_eq!(
+            control.apply_reading_state_at(2_000, &initial, Transition::Immediate),
+            Err(SoundError::Busy),
+            "the queued wake can make Shapes inactive before cancellation"
+        );
+        // Drift starts and retires Shapes after the first recycle but before
+        // credit is claimed. The retired deck still counts until destroyed.
         let (send, receive) = std::sync::mpsc::channel();
         control.before_credit = Some(Box::new(move || {
             let mut prefix = [0.0; 2 * 1_399];
@@ -920,6 +963,12 @@ mod tests {
         control
             .apply_reading_state_at(2_000, &written(DRIFT, 8, true), Transition::Immediate)
             .unwrap();
+        assert_eq!(control.resident, 2);
+        assert!(control
+            .shared
+            .retired
+            .iter()
+            .all(|slot| slot.load(Acquire).is_null()));
         let (mut audio, actual_prefix) = receive.recv().unwrap();
         let mut expected_prefix = [0.0; 2 * 1_399];
         unchanged.render(&mut expected_prefix);
@@ -937,6 +986,7 @@ mod tests {
         control
             .apply_reading_state_at(2_200, &awake, Transition::Immediate)
             .unwrap();
+        assert_eq!(control.resident, 2);
         let (mut actual, mut expected) = ([0.0; 2 * 800], [0.0; 2 * 800]);
         audio.render(&mut actual);
         unchanged.render(&mut expected);
@@ -945,5 +995,9 @@ mod tests {
             actual.map(f32::to_bits) == expected.map(f32::to_bits),
             "resumed Drift must keep its position"
         );
+        control
+            .apply_reading_state(&awake, Transition::Immediate)
+            .unwrap();
+        assert_eq!(control.resident, 1);
     }
 }

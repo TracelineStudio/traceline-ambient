@@ -1087,7 +1087,7 @@ fn score_phrase_uses_section_entry_and_lente_keeps_starting_tempo() {
 }
 
 #[test]
-fn cancelling_a_muted_score_change_keeps_the_unreplaced_deck_and_fade() {
+fn muted_score_cancellation_and_busy_rejection_leave_the_transport_intact() {
     let shapes = written(SHAPES, 7);
     let drift = written(DRIFT, 7);
     for fading in [false, true] {
@@ -1100,12 +1100,12 @@ fn cancelling_a_muted_score_change_keeps_the_unreplaced_deck_and_fade() {
         for control in [&mut candidate, &mut witness] {
             if fading {
                 control
-                    .apply_reading_state_at(1_000, current, Transition::Lente)
+                    .apply_reading_state_at(1_000, current, Transition::Immediate)
                     .unwrap();
             }
             control
                 .apply_reading_state_at(
-                    2_000,
+                    1_100,
                     &ReadingState {
                         silence: true,
                         ..current.clone()
@@ -1118,16 +1118,23 @@ fn cancelling_a_muted_score_change_keeps_the_unreplaced_deck_and_fade() {
             &render(&mut audio, 3_000),
             &render(&mut unchanged, 3_000)
         ));
-        candidate
-            .apply_reading_state_at(
-                3_000,
-                &ReadingState {
-                    silence: true,
-                    ..cancelled.clone()
-                },
-                Transition::Phrase,
-            )
-            .unwrap();
+        let request = ReadingState {
+            silence: true,
+            ..cancelled.clone()
+        };
+        let first = candidate.apply_reading_state_at(3_000, &request, Transition::Phrase);
+        if fading {
+            assert_eq!(first, Err(SoundError::Busy));
+            // A rejected musical request does not reserve a timestamp or
+            // change what the next silence-only request resumes.
+            let scene = ReadingState::from(state());
+            assert_eq!(
+                candidate.apply_reading_state_at(6_000, &scene, Transition::Immediate),
+                Err(SoundError::Busy)
+            );
+        } else {
+            assert_eq!(first, Ok(3_000));
+        }
         assert!(bits(
             &render(&mut audio, 2_000),
             &render(&mut unchanged, 2_000)
@@ -1143,6 +1150,12 @@ fn cancelling_a_muted_score_change_keeps_the_unreplaced_deck_and_fade() {
             bits(&render(&mut audio, 2_000), &render(&mut unchanged, 2_000)),
             "fading={fading}"
         );
+        if fading {
+            assert_eq!(
+                candidate.apply_reading_state_at(7_000, &request, Transition::Immediate),
+                Ok(7_000)
+            );
+        }
     }
 }
 
