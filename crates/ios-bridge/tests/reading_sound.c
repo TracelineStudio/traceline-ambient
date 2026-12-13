@@ -154,6 +154,7 @@ int main(int argc, char **argv) {
     printf("ta_sound_*: %d stereo frames, %zu fixed and %zu mixed calls, exact PCM and one suppressed cue\n", frames, fixed, mixed);
     compatibility();
     check_written_abi(one);
+    ta_sound_score_destroy(stress_score(7));
     if (argc == 2 && strcmp(argv[1], "--budget") == 0) budget(one, two);
     return 0;
 }

@@ -11,7 +11,7 @@
 #define FOUR(s) s s s s
 #define BAR_6 FOUR(CHORD_6)
 #define BAR_4 FOUR(CHORD_4)
-#define ROLL FOUR("-:2 x - ")
+#define ROLL FOUR("..x.")
 
 /* The A-minor voicing and oscillator mix of Shapes, with eight tracks.
  * Four simultaneous chord tracks contribute 20 note starts; drums and
@@ -24,10 +24,10 @@ static const char reading_stress[] =
     "[line hook]\nlike lead\nwave square\nchorus 0.5\n"
     "[line answer]\nlike pad\nwave table\nchorus 0.5\n"
     "[all]\nbars 64\nwind 0.4\necho 3\n"
-    "strings: " FOUR(BAR_6) FOUR(BAR_6) FOUR(BAR_6) "\n"
-    "pad: " FOUR(BAR_6) FOUR(BAR_6) FOUR(BAR_6) "\n"
-    "hook: " FOUR(BAR_4) FOUR(BAR_4) FOUR(BAR_4) "\n"
-    "answer: " FOUR(BAR_4) FOUR(BAR_4) FOUR(BAR_4) "\n"
+    "strings: " FOUR(BAR_6) BAR_6 "\n"
+    "pad: " FOUR(BAR_6) BAR_6 "\n"
+    "hook: " FOUR(BAR_4) BAR_4 "\n"
+    "answer: " FOUR(BAR_4) BAR_4 "\n"
     "sequence: - a3:3 - e4:3 - a4:3 - c5:3\n"
     "lead: - a4:3 - c5:3 - e5:3 - a5:3\n"
     "kick: " ROLL "\n"
