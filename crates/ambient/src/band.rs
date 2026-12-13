@@ -671,16 +671,16 @@ impl ReadingBand {
             let index = active.trailing_zeros() as usize;
             active &= active - 1;
             let drum = &mut self.drums[index];
-            // Its noise, pitch and filter still need to reach the same tail
-            // if a place change makes this strike audible mid-decay.
-            let sample = drum.tick();
-            if !drum.active() {
-                self.active_drums &= !(1 << index);
-            }
             if AUDIBLE {
+                let sample = drum.tick();
                 let pan = [0.0, 0.10, -0.26, 0.08, -0.18, 0.27][index];
                 drums.0 += sample * (1.0 - pan);
                 drums.1 += sample * (1.0 + pan);
+            } else {
+                drum.advance();
+            }
+            if !drum.active() {
+                self.active_drums &= !(1 << index);
             }
         }
         (keys, drums)

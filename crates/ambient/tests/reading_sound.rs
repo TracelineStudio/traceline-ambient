@@ -1648,10 +1648,11 @@ fn a_reading_place_changes_intensity_without_restart_and_finishes_its_lofi_fade(
         let changed_at = 2 * change as usize;
         assert!(bits(&changed[..changed_at], &unchanged[..changed_at]));
         assert!(!bits(&changed[changed_at..], &unchanged[changed_at..]));
-        let (_, mut restarted) = SoundEngine::prepare(rate, raised).unwrap();
+        let restarted = replacement_witness(rate, raised, 2 * rate as usize);
+        let fade_end = 2 * rate as usize / 20;
         assert!(!bits(
-            &changed[changed_at..],
-            &render(&mut restarted, 2 * rate as usize)
+            &changed[changed_at + fade_end..],
+            &restarted[fade_end..]
         ));
         println!("{from:?} to {to:?}: completed Lofi place fade; a level request then changed the continuing PCM");
     }

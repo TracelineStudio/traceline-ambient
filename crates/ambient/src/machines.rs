@@ -2698,6 +2698,14 @@ impl Box1 {
     }
 
     pub(crate) fn tick(&mut self) -> f32 {
+        self.step::<true>()
+    }
+
+    pub(crate) fn advance(&mut self) {
+        self.step::<false>();
+    }
+
+    fn step<const AUDIBLE: bool>(&mut self) -> f32 {
         if let Some((wait, velocity)) = self.wait {
             if wait == 0 {
                 self.age = 0;
@@ -2727,6 +2735,9 @@ impl Box1 {
                 // A sine that drops from a thud to a hum.
                 let hz = shape.hertz + shape.drop * fall(shape.drop_fall);
                 self.phase = (self.phase + hz / self.sample_rate).fract();
+                if !AUDIBLE {
+                    return 0.0;
+                }
                 (self.phase * TAU).sin() * fall(shape.fall)
             }
             (Drum::Kick, Some(hit)) => {
@@ -2736,12 +2747,18 @@ impl Box1 {
                     + shape.drop * fall(shape.drop_fall)
                     + hit.snap * fall(SNAP_SECONDS);
                 self.phase = (self.phase + hz / self.sample_rate).fract();
+                if !AUDIBLE {
+                    return 0.0;
+                }
                 (self.phase * TAU).sin() * after(hit.hold, shape.fall)
             }
             (Drum::Snare, None) => {
                 self.phase = (self.phase + shape.hertz / self.sample_rate).fract();
-                self.band.tick(self.noise.white()).band * fall(shape.fall)
-                    + 0.3 * (self.phase * TAU).sin() * fall(shape.drop_fall)
+                let noise = self.band.tick(self.noise.white()).band;
+                if !AUDIBLE {
+                    return 0.0;
+                }
+                noise * fall(shape.fall) + 0.3 * (self.phase * TAU).sin() * fall(shape.drop_fall)
             }
             (Drum::Snare, Some(hit)) => {
                 // A tone that falls onto its pitch, under noise: the
@@ -2752,6 +2769,9 @@ impl Box1 {
                 self.phase = (self.phase + hz / self.sample_rate).fract();
                 let white = self.noise.white();
                 let heard = self.band.tick(white);
+                if !AUDIBLE {
+                    return 0.0;
+                }
                 let struck = fall(shape.fall);
                 let gate = if hit.held > 0.0 {
                     after(hit.hold, GATE_SHUTS)
@@ -2765,16 +2785,24 @@ impl Box1 {
                 (noise + tone) * gate
             }
             (Drum::Hat | Drum::HatPedal, _) => {
-                0.5 * self.band.tick(self.noise.white()).high * fall(shape.fall)
+                let noise = self.band.tick(self.noise.white()).high;
+                if !AUDIBLE {
+                    return 0.0;
+                }
+                0.5 * noise * fall(shape.fall)
             }
             (Drum::Clap, _) => {
                 // Bursts first, each struck anew, then one tail.
+                let noise = self.band.tick(self.noise.white()).band;
+                if !AUDIBLE {
+                    return 0.0;
+                }
                 let hands = if t < CLAP_SPREAD {
                     (-(t % CLAP_EVERY) / CLAP_BURST).exp()
                 } else {
                     (-(t - CLAP_SPREAD) / shape.fall).exp()
                 };
-                self.band.tick(self.noise.white()).band * hands
+                noise * hands
             }
             (Drum::Open, _) => {
                 // The hat, left to ring, until the closed one falls.
@@ -2789,13 +2817,20 @@ impl Box1 {
                 if self.closed {
                     self.left *= self.damping;
                 }
-                0.5 * self.band.tick(self.noise.white()).high * fall(shape.fall) * self.left
+                let noise = self.band.tick(self.noise.white()).high;
+                if !AUDIBLE {
+                    return 0.0;
+                }
+                0.5 * noise * fall(shape.fall) * self.left
             }
             (Drum::Crash, _) => {
                 // Noise from higher up than a snare's and lower than a
                 // hat's: the splash of the stroke, gone at once, over a
                 // wash that takes its time.
                 let heard = self.band.tick(self.noise.white());
+                if !AUDIBLE {
+                    return 0.0;
+                }
                 let wash = 0.5 * heard.high + 0.3 * heard.band;
                 wash * fall(shape.fall) + 0.4 * heard.band * fall(0.05)
             }
@@ -5144,6 +5179,32 @@ mod tests {
             }
         }
         peak
+    }
+
+    #[test]
+    fn muted_reading_drums_resume_the_same_dry_tail() {
+        // A reading fade can reveal a dry Lofi strike between grid steps.
+        let rate = 48_000.0;
+        let elapsed = (0.012 * rate) as usize;
+        for (name, drum) in Drum::NAMED {
+            let start = || {
+                let mut voice = Box1::new(drum, &mut Rng::new(7), rate);
+                voice.play(0.26, 0.003, DrumKit::Dry);
+                voice
+            };
+            let (mut reference, mut muted) = (start(), start());
+            for _ in 0..elapsed {
+                reference.tick();
+                muted.advance();
+            }
+            let mut peak = 0.0_f32;
+            for _ in 0..elapsed {
+                let want = reference.tick();
+                peak = peak.max(want.abs());
+                assert_eq!(muted.tick().to_bits(), want.to_bits(), "{name}");
+            }
+            assert!(peak > 0.001, "{name} tail was never heard");
+        }
     }
 
     #[test]
