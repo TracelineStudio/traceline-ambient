@@ -3183,6 +3183,7 @@ fn finish(
     tempo: f64,
     key: Option<(i32, Scale)>,
     budget: &mut ParseBudget,
+    reading: bool,
 ) -> Result<Section, PieceError> {
     let fail = |message: String| PieceError {
         line: draft.line,
@@ -3217,6 +3218,11 @@ fn finish(
             )))
         }
     };
+    if reading && bars > crate::reading_score::BARS {
+        return Err(fail(
+            "a reading section has at most 64 bars: split it into shorter sections".into(),
+        ));
+    }
     // Finishing can retain the written chords in the section, the arpeggiator and the band.
     budget
         .charge(|| draft.copy_cost().saturating_mul(3))
@@ -3473,6 +3479,19 @@ impl Piece {
             false,
             |name| companion(name).map(Cow::Borrowed),
             ParseBudget(Some(DOCUMENT_ITEMS)),
+            false,
+        )
+    }
+
+    pub(crate) fn read_for_reading(text: &str) -> Result<Self, PieceError> {
+        Self::read_budgeted(
+            text,
+            false,
+            |_| {
+                Err("reading scores cannot use an album: put its motifs and sounds in the score and remove the album line".into())
+            },
+            ParseBudget(Some(crate::reading_score::EXPANSION)),
+            true,
         )
     }
 
@@ -3518,6 +3537,7 @@ impl Piece {
             shipped,
             |name| album(name).map(Cow::Owned),
             ParseBudget(None),
+            false,
         )
     }
 
@@ -3526,7 +3546,9 @@ impl Piece {
         shipped: bool,
         album: impl Fn(&str) -> Result<Cow<'a, str>, String>,
         mut budget: ParseBudget,
+        reading: bool,
     ) -> Result<Self, PieceError> {
+        use crate::reading_score as profile;
         let mut title = String::new();
         let mut wind_profile = None;
         let mut tempo = 100.0f64;
@@ -3648,6 +3670,12 @@ impl Piece {
                             "a section starts with its name between brackets, as in [intro]".into(),
                         )
                     })?;
+                if reading && (name == "lofi" || name.starts_with("lofi ")) {
+                    return Err(fail("reading scores cannot use the lofi band: write the parts on synthesiser tracks".into()));
+                }
+                if reading && (name == "drone" || name.starts_with("part ")) {
+                    return Err(fail("reading scores need written tracks: replace generated parts and free drones with notes in sections".into()));
+                }
                 if in_album
                     && !(name.starts_with("sound ")
                         || name.starts_with("line ")
@@ -3770,6 +3798,12 @@ impl Piece {
                             _ => format!("« {name} » names both a section and a backing"),
                         }));
                     }
+                    if reading
+                        && !backing
+                        && drafts.iter().filter(|draft| !draft.backing).count() >= profile::SECTIONS
+                    {
+                        return Err(fail("a reading score has at most 32 sections: combine some sections or split the score".into()));
+                    }
                     drafts.push(SectionDraft {
                         name: name.to_string(),
                         line,
@@ -3829,6 +3863,18 @@ impl Piece {
                     .split_last_mut()
                     .expect("a section block has a section");
                 draft.begun = true;
+                if reading {
+                    let why = match name {
+                        "again" => Some("reading scores cannot replay audio with again: repeat the written notes instead"),
+                        "tempo" => Some("reading scores cannot use a tempo curve: set a steady tempo in each section"),
+                        name if name.split_once('.').is_some_and(|(_, setting)| profile::cloud_setting(setting)) =>
+                            Some("reading scores cannot use grain clouds: remove the cloud curve"),
+                        _ => None,
+                    };
+                    if let Some(why) = why {
+                        return Err(fail(why.into()));
+                    }
+                }
                 // How much of the arpeggiator's motif sounds, as it travels.
                 if name == "arp.fill" {
                     let points = written
@@ -3906,6 +3952,12 @@ impl Piece {
                             track.name
                         )));
                     }
+                    if reading && track.earlier.len() + 1 >= profile::VERSIONS {
+                        return Err(fail(
+                            "a reading track has at most four versions: remove an or: alternative"
+                                .into(),
+                        ));
+                    }
                     let closed = Track {
                         marks: std::mem::take(&mut track.marks),
                         length: std::mem::take(&mut track.length),
@@ -3974,6 +4026,9 @@ impl Piece {
                         at
                     }
                     None => {
+                        if reading && draft.tracks.len() >= profile::TRACKS {
+                            return Err(fail("a reading section has at most eight tracks: remove a track or use another section".into()));
+                        }
                         draft.tracks.push(fresh());
                         draft.tracks.len() - 1
                     }
@@ -3995,6 +4050,16 @@ impl Piece {
                 .split_once(char::is_whitespace)
                 .map(|(key, value)| (key, value.trim()))
                 .unwrap_or((content, ""));
+            if reading {
+                let why = match (&block, key, value) {
+                    (Block::Top, "repeat", "no") => Some("repeat no ends the score: use repeat yes and, if needed, loop followed by a section name"),
+                    (Block::Sound(_), key, value) => profile::sound(key, value),
+                    _ => None,
+                };
+                if let Some(why) = why {
+                    return Err(fail(why.into()));
+                }
+            }
             if in_album && matches!(block, Block::Top) && key != "format" {
                 return Err(fail(format!(
                     "an album holds motifs, sounds, lines and backings, which its pieces share: « {key} » belongs in a piece"
@@ -4381,7 +4446,7 @@ impl Piece {
             }));
             keyed.push(draft.key);
             let key = draft.degrees_in(piece_key);
-            sections.push(finish(draft, tempo, key, &mut budget)?);
+            sections.push(finish(draft, tempo, key, &mut budget, reading)?);
         }
         if let Some((line, false)) = repeats {
             if sections.is_empty() {
@@ -4699,6 +4764,12 @@ impl Piece {
                         named_in_play[index] = true;
                         choices.push(index);
                     }
+                    if reading && choices.len() > profile::CHOICES {
+                        return Err(fail("a reading play position has at most four choices: remove a choice separated by |".into()));
+                    }
+                    if reading && order.len() + times > profile::PLACES {
+                        return Err(fail("reading play has at most 128 positions after expansion: shorten the play line or reduce repetitions".into()));
+                    }
                     budget
                         .charge(|| times.saturating_mul(choices.len() + 1))
                         .map_err(fail)?;
@@ -4843,6 +4914,17 @@ impl Piece {
             }
         }
         piece.breathe();
+        if reading {
+            if piece.sections.is_empty() {
+                return Err(PieceError { line: 0, message: "a reading score needs a section: add one, such as [intro], with bars and written tracks".into() });
+            }
+            for (section, &line) in piece.sections.iter().zip(&section_lines) {
+                profile::check_section(section).map_err(|why| PieceError {
+                    line,
+                    message: why.into(),
+                })?;
+            }
+        }
         Ok(piece)
     }
 }
@@ -4874,9 +4956,14 @@ mod tests {
         let varied = "format 1\nkey d minor\n[motif call]\n1:2 2:2 3:2\n[a]\nbars 2\nlead: call varied 0.3\n";
         for (text, limit, line) in [(&*like, 34, 7), (&*borrowed, 41, 8), (varied, 125, 5)] {
             assert!(Piece::parse(text).is_ok());
-            let error =
-                Piece::read_budgeted(text, false, |_| unreachable!(), ParseBudget(Some(limit)))
-                    .unwrap_err();
+            let error = Piece::read_budgeted(
+                text,
+                false,
+                |_| unreachable!(),
+                ParseBudget(Some(limit)),
+                false,
+            )
+            .unwrap_err();
             assert_eq!(error.line, line, "{text}");
             assert_eq!(error.message, COMPLEX_DOCUMENT);
         }

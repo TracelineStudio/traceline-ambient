@@ -3861,7 +3861,7 @@ pub(crate) struct Machines {
     drifts: [(f32, f32); SYNTHS],
     /// A cloud of grains for each synthesiser, and how each is set. One
     /// is run only while its sound asks for some of it.
-    clouds: [Cloud; SYNTHS],
+    clouds: Option<[Cloud; SYNTHS]>,
     shapes: [cloud::Shape; SYNTHS],
     /// What wears each line, each side of the pad, each drum of the box
     /// and each side of the recorded kit, for the sounds that ask.
@@ -3902,7 +3902,7 @@ pub(crate) struct Machines {
     drums: [Box1; 3],
     /// The recorded kit, and the kit each drum is taken from: the
     /// drums' unless the piece gives a drum its own.
-    kit: Kit,
+    kit: Option<Kit>,
     kits: [DrumKit; Drum::COUNT],
     pump: Pump,
     /// How far the kick has what gives way under it ducked in the frame
@@ -3963,7 +3963,17 @@ pub(crate) struct Machines {
 }
 
 impl Machines {
-    pub(crate) fn new(mut rng: Rng, sample_rate: f64, sounds: &Sounds) -> Self {
+    #[cfg(test)]
+    pub(crate) fn new(rng: Rng, sample_rate: f64, sounds: &Sounds) -> Self {
+        Self::with_resources(rng, sample_rate, sounds, true)
+    }
+
+    pub(crate) fn with_resources(
+        mut rng: Rng,
+        sample_rate: f64,
+        sounds: &Sounds,
+        full: bool,
+    ) -> Self {
         let rate = sample_rate as f32;
         Self {
             tuning: Tuning::EQUAL,
@@ -3983,7 +3993,7 @@ impl Machines {
             chorus: std::array::from_fn(|_| Chorus::new(rate)),
             effects: Mix::of(sounds).has_effects() || delays(sounds).iter().any(|d| *d > 0.0),
             drifts: drifts(sounds),
-            clouds: std::array::from_fn(|which| Cloud::new(rate, which as u64)),
+            clouds: full.then(|| std::array::from_fn(|which| Cloud::new(rate, which as u64))),
             shapes: shapes(sounds),
             worn: [Worn::default(); SYNTHS - 1],
             worn_pad: [Worn::default(); 2],
@@ -4007,7 +4017,7 @@ impl Machines {
                 Box1::new(Drum::Snare, &mut rng, rate),
                 Box1::new(Drum::Hat, &mut rng, rate),
             ],
-            kit: Kit::new(sample_rate),
+            kit: full.then(|| Kit::new(sample_rate)),
             kits: kits(sounds),
             pump: Pump::new(rate),
             duck: 0.0,
@@ -4405,12 +4415,16 @@ impl Machines {
                 match self.kits[place] {
                     // The recorded kit mixes its drums itself: a drum's
                     // level beside the others is given to its stroke.
-                    DrumKit::Recorded => self.kit.play(
-                        drum,
-                        recorded_strength(drum, velocity),
-                        late,
-                        band::DRUMS_LEVEL * self.mix.drum[place],
-                    ),
+                    DrumKit::Recorded => {
+                        if let Some(kit) = &mut self.kit {
+                            kit.play(
+                                drum,
+                                recorded_strength(drum, velocity),
+                                late,
+                                band::DRUMS_LEVEL * self.mix.drum[place],
+                            );
+                        }
+                    }
                     DrumKit::Hand => self.hand.play(drum, velocity, late),
                     // One of the boxes: its three drums, or the clap,
                     // the open hat and the cymbal, which are not run
@@ -4682,7 +4696,7 @@ impl Machines {
         let drums_level = DRUMS_LEVEL * mix.drums;
         // The recorded kit keeps its own seats; a hit of either kit that
         // is still ringing when the piece changes kit is left to finish.
-        let kit = self.kit.tick(1.0);
+        let kit = self.kit.as_mut().map_or((0.0, 0.0), |kit| kit.tick(1.0));
         let kit = (mix.drums * kit.0, mix.drums * kit.1);
         // Driven, each drum is pushed into saturation on its own, as a
         // synthesiser is.
@@ -4858,8 +4872,8 @@ impl Machines {
                     wet.0 += CHORUS_LEVEL * mix.chorus[index] * copies.0;
                     wet.1 += CHORUS_LEVEL * mix.chorus[index] * copies.1;
                 }
-                if mix.cloud[index] > 1e-4 {
-                    let grains = self.clouds[index].tick(dry[index], &self.shapes[index]);
+                if let Some(clouds) = self.clouds.as_mut().filter(|_| mix.cloud[index] > 1e-4) {
+                    let grains = clouds[index].tick(dry[index], &self.shapes[index]);
                     wet.0 += mix.cloud[index] * grains.0;
                     wet.1 += mix.cloud[index] * grains.1;
                 }
@@ -4891,8 +4905,8 @@ impl Machines {
                 wet.0 += CHORUS_LEVEL * mix.chorus[5] * copies.0;
                 wet.1 += CHORUS_LEVEL * mix.chorus[5] * copies.1;
             }
-            if mix.cloud[5] > 1e-4 {
-                let grains = self.clouds[5].tick(0.5 * (poly.0 + poly.1), &self.shapes[5]);
+            if let Some(clouds) = self.clouds.as_mut().filter(|_| mix.cloud[5] > 1e-4) {
+                let grains = clouds[5].tick(0.5 * (poly.0 + poly.1), &self.shapes[5]);
                 wet.0 += mix.cloud[5] * grains.0;
                 wet.1 += mix.cloud[5] * grains.1;
             }

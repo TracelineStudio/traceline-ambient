@@ -1,3 +1,9 @@
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE
+#else
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #include "TracelineAmbient.h"
 
 #include <assert.h>
@@ -6,6 +12,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+
+#include "../../bridge-common/reading_probe.h"
+#include "../../bridge-common/reading_budget.h"
 
 #define RATE 48000
 #define BLOCK 128
@@ -90,6 +99,10 @@ static void budget(TASoundState one, TASoundState two) {
 }
 
 int main(int argc, char **argv) {
+    if (argc == 4 && strcmp(argv[1], "--reading-budget") == 0) {
+        reading_budget(argv[2], (uint32_t)strtoul(argv[3], NULL, 10));
+        return 0;
+    }
     const uint8_t seed_bytes[] = {'A', 0, 0xf0, 0x9f, 0x94, 0x94};
     const uint8_t bad[] = {0xc0, 0x80};
     uint64_t seed = 0;
@@ -140,6 +153,7 @@ int main(int argc, char **argv) {
     ta_sound_destroy(b);
     printf("ta_sound_*: %d stereo frames, %zu fixed and %zu mixed calls, exact PCM and one suppressed cue\n", frames, fixed, mixed);
     compatibility();
+    check_written_abi(one);
     if (argc == 2 && strcmp(argv[1], "--budget") == 0) budget(one, two);
     return 0;
 }

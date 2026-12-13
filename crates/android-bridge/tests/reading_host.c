@@ -1,3 +1,9 @@
+#ifdef __APPLE__
+#define _DARWIN_C_SOURCE
+#else
+#define _POSIX_C_SOURCE 200809L
+#endif
+
 #include "TracelineReadingSound.h"
 
 #include <assert.h>
@@ -6,6 +12,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#include "../../bridge-common/reading_probe.h"
 
 #ifdef JVM_HOST
 #include <jni.h>
@@ -179,8 +187,28 @@ JNIEXPORT void JNICALL Java_org_traceline_ambient_ReadingHost_checkTransition(
     (void)type;
     check_transition((TASound *)(uintptr_t)(uint64_t)session, (enum Mode)mode, (uint32_t)frame);
 }
+JNIEXPORT jbyteArray JNICALL Java_org_traceline_ambient_ReadingHost_writtenText(
+    JNIEnv *env, jclass type) {
+    (void)type;
+    jsize len = sizeof reading_excerpt - 1;
+    jbyteArray result = (*env)->NewByteArray(env, len);
+    if (result) (*env)->SetByteArrayRegion(env, result, 0, len, (const jbyte *)reading_excerpt);
+    return result;
+}
+
+JNIEXPORT void JNICALL Java_org_traceline_ambient_ReadingHost_checkWrittenRender(
+    JNIEnv *env, jclass type, jlong session, jlong seed) {
+    (void)env;
+    (void)type;
+    check_written_pcm((TASound *)(uintptr_t)(uint64_t)session, (uint64_t)seed);
+}
 #else
-int main(void) {
+#include "../../bridge-common/reading_budget.h"
+int main(int argc, char **argv) {
+    if (argc == 4 && strcmp(argv[1], "--reading-budget") == 0) {
+        reading_budget(argv[2], (uint32_t)strtoul(argv[3], NULL, 10));
+        return 0;
+    }
     TASound *candidate = reference();
     check(candidate);
     ta_sound_destroy(candidate);
@@ -191,6 +219,7 @@ int main(void) {
         check_transition(candidate, mode, request);
         ta_sound_destroy(candidate);
     }
+    check_written_abi(musical_initial);
     return 0;
 }
 #endif

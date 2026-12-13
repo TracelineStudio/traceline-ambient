@@ -5,8 +5,8 @@ use std::{
     cell::Cell,
 };
 use traceline_score::{
-    intensity_from_level, seed_from_text, Intensity, Scene, SoundControl, SoundEngine, SoundError,
-    SoundEvent, SoundState, Style, Transition,
+    intensity_from_level, seed_from_text, Intensity, ReadingScore, ReadingState, Scene,
+    SoundControl, SoundEngine, SoundError, SoundEvent, SoundSource, SoundState, Style, Transition,
 };
 
 struct Counted;
@@ -569,15 +569,20 @@ fn a_prepared_replacement_uses_only_the_transport_fade() {
 
 #[test]
 fn concurrent_publication_replays_the_accepted_frames_without_callback_heap() {
+    check_concurrent_publication(ReadingState::from(SoundState {
+        style: Style::Lofi,
+        seed: seed_from_text("Chapitre huit"),
+        ..state()
+    }));
+    check_concurrent_publication(written(SHAPES, 7));
+}
+
+fn check_concurrent_publication(next: ReadingState) {
     use std::{sync::Barrier, thread};
     let r = 48_000u32;
     let limit = 1_500_000;
     let (mut control, mut audio) = session(r);
-    let next = SoundState {
-        style: Style::Lofi,
-        seed: seed_from_text("Chapitre huit"),
-        ..state()
-    };
+
     let start = Barrier::new(2);
     let (pcm, heap, state_at, cue_at, mute_at) = thread::scope(|scope| {
         let render = scope.spawn(|| {
@@ -614,17 +619,17 @@ fn concurrent_publication_replays_the_accepted_frames_without_callback_heap() {
                 panic!("publication did not succeed within the test's contention bound");
             };
         let state_at = publish(&mut control, 0, &mut |c, at| {
-            c.apply_state_at(at, &next, Transition::Immediate)
+            c.apply_reading_state_at(at, &next, Transition::Immediate)
         });
         let cue_at = publish(&mut control, state_at + 70_000, &mut |c, at| {
             c.trigger_at(at, SoundEvent::Cloche)
         });
-        let quiet = SoundState {
+        let quiet = ReadingState {
             silence: true,
-            ..next
+            ..next.clone()
         };
         let mute_at = publish(&mut control, cue_at + 20_000, &mut |c, at| {
-            c.apply_state_at(at, &quiet, Transition::Immediate)
+            c.apply_reading_state_at(at, &quiet, Transition::Immediate)
         });
         assert!(
             control.next_frame() < limit as u64,
@@ -637,15 +642,15 @@ fn concurrent_publication_replays_the_accepted_frames_without_callback_heap() {
     assert_eq!(heap, [0; 3]);
     let (mut replay, mut audio) = session(r);
     replay
-        .apply_state_at(state_at, &next, Transition::Immediate)
+        .apply_reading_state_at(state_at, &next, Transition::Immediate)
         .unwrap();
     replay.trigger_at(cue_at, SoundEvent::Cloche).unwrap();
     replay
-        .apply_state_at(
+        .apply_reading_state_at(
             mute_at,
-            &SoundState {
+            &ReadingState {
                 silence: true,
-                ..next
+                ..next.clone()
             },
             Transition::Immediate,
         )
@@ -724,4 +729,359 @@ fn a_muted_scene_overlap_cannot_cut_the_next_audible_scene_change() {
         jump < 0.0001,
         "first frame cut the previous place by {jump}"
     );
+}
+
+const SHAPES: &str = include_str!("../pieces/shapes.txt");
+const DRIFT: &str = include_str!("../pieces/drift.txt");
+
+fn written(text: &str, seed: u64) -> ReadingState {
+    ReadingState {
+        source: SoundSource::Score(ReadingScore::parse(text, seed).unwrap()),
+        silence: false,
+    }
+}
+
+#[test]
+fn score_transitions_use_the_outgoing_clock_and_only_one_fade() {
+    let rate = 8_000;
+    let scene = ReadingState::from(state());
+    let shapes = written(SHAPES, 7);
+    let drift = written(DRIFT, 7);
+    for (from, to, phrase, four_bars) in [
+        (&scene, &shapes, 96_000, 96_000),
+        (&shapes, &drift, 80_000, 80_000),
+        (&shapes, &scene, 80_000, 80_000),
+    ] {
+        let at = 2_000usize;
+        for (transition, start, duration) in [
+            (Transition::Immediate, at, 400),
+            (Transition::Phrase, phrase, 2_000),
+            (Transition::Lente, at, four_bars),
+        ] {
+            let (mut control, audio) = SoundEngine::prepare_reading(rate, from.clone()).unwrap();
+            let (_, mut old) = SoundEngine::prepare_reading(rate, from.clone()).unwrap();
+            let (mut other, mut incoming) =
+                SoundEngine::prepare_reading(rate, from.clone()).unwrap();
+            other
+                .apply_reading_state_at(0, to, Transition::Immediate)
+                .unwrap();
+            assert_eq!(
+                control.apply_reading_state_at(at as u64, to, transition),
+                Ok(at as u64)
+            );
+            assert_eq!(
+                control.apply_reading_state_at(199_000, to, Transition::Immediate),
+                Ok(199_000)
+            );
+            let end = start + duration;
+            let keep = 200;
+            let mut observed = Track {
+                audio,
+                pcm: Vec::new(),
+                blocks: &[117, 17, 256, 91],
+                block: 0,
+                heap: [0; 3],
+            };
+            observed.to((end - 1) as u64);
+            let mut changed = to.clone();
+            changed.source = match &to.source {
+                SoundSource::Scene { .. } => drift.source.clone(),
+                SoundSource::Score(_) => scene.source.clone(),
+            };
+            assert_eq!(
+                control.apply_reading_state_at(end as u64 + 2, &changed, Transition::Immediate),
+                Err(SoundError::Busy)
+            );
+            observed.to(end as u64);
+            assert_eq!(
+                control.apply_reading_state_at(
+                    (end + keep) as u64,
+                    &changed,
+                    Transition::Immediate
+                ),
+                Ok((end + keep) as u64)
+            );
+            observed.to((end + keep) as u64);
+            assert_eq!(observed.heap, [0; 3]);
+            let old = render(&mut old, end + keep);
+            let incoming = render(&mut incoming, duration + keep);
+            let actual = observed.pcm;
+            assert!(bits(&actual[..2 * (start + 1)], &old[..2 * (start + 1)]));
+            assert!(!bits(
+                &actual[2 * (start + 1)..2 * (start + keep)],
+                &old[2 * (start + 1)..2 * (start + keep)]
+            ));
+            assert!(!bits(
+                &actual[2 * (end - keep)..2 * end],
+                &incoming[2 * (duration - keep)..2 * duration]
+            ));
+            assert!(bits(&actual[2 * end..], &incoming[2 * duration..]));
+            println!("{transition:?}: fade from output frame {start} through {}, then only incoming; no render heap activity", end - 1);
+        }
+    }
+}
+
+#[test]
+fn score_identity_uses_exact_text_and_fixed_seed() {
+    let start = written(SHAPES, 7);
+    let equivalent = written(SHAPES, 7);
+    let changed_seed = written(SHAPES, 8);
+    let changed_text = written(&format!("{SHAPES}\n# Revised by the author"), 7);
+    let (mut control, mut live) = SoundEngine::prepare_reading(8_000, start.clone()).unwrap();
+    let (_, mut reference) = SoundEngine::prepare_reading(8_000, start).unwrap();
+    render(&mut live, 2_000);
+    render(&mut reference, 2_000);
+    assert_eq!(
+        control.apply_reading_state_at(16_000, &equivalent, Transition::Phrase),
+        Ok(16_000)
+    );
+    assert!(bits(
+        &render(&mut live, 2_000),
+        &render(&mut reference, 2_000)
+    ));
+    assert_eq!(
+        control.apply_reading_state_at(4_000, &changed_seed, Transition::Immediate),
+        Ok(4_000)
+    );
+    assert_eq!(
+        control.apply_reading_state_at(4_000, &changed_text, Transition::Immediate),
+        Err(SoundError::Busy)
+    );
+    render(&mut live, 400);
+    assert_eq!(
+        control.apply_reading_state_at(4_400, &changed_text, Transition::Immediate),
+        Ok(4_400)
+    );
+}
+
+#[test]
+fn written_music_and_overlap_resume_at_the_same_position_with_cues_separate() {
+    let rate = 8_000;
+    let shapes = written(SHAPES, 7);
+    let drift = written(DRIFT, 9);
+    for overlap in [false, true] {
+        let (mut control, audio) = SoundEngine::prepare_reading(rate, shapes.clone()).unwrap();
+        let (mut witness, mut reference) =
+            SoundEngine::prepare_reading(rate, shapes.clone()).unwrap();
+        if overlap {
+            for ctrl in [&mut control, &mut witness] {
+                ctrl.apply_reading_state_at(1_000, &drift, Transition::Lente)
+                    .unwrap();
+            }
+        }
+        let source = if overlap { &drift } else { &shapes };
+        let at = 2_000;
+        let resume = 9_000;
+        let ramp = 240;
+        control
+            .apply_reading_state_at(
+                at,
+                &ReadingState {
+                    silence: true,
+                    ..source.clone()
+                },
+                Transition::Immediate,
+            )
+            .unwrap();
+        control
+            .apply_reading_state_at(resume, source, Transition::Immediate)
+            .unwrap();
+        control
+            .trigger_at(at + ramp + 1, SoundEvent::Cloche)
+            .unwrap();
+        for _ in 0..5 {
+            control
+                .trigger_at(resume + ramp + 400, SoundEvent::Cloche)
+                .unwrap();
+        }
+        let mut track = Track {
+            audio,
+            pcm: Vec::new(),
+            blocks: &[7, 509, 64],
+            block: 0,
+            heap: [0; 3],
+        };
+        track.to(resume + ramp + 1_000);
+        let heard = track.pcm;
+        let plain = render(&mut reference, (at + 2 * ramp + 1_000) as usize);
+        let slice = |start: u64, end: u64| 2 * start as usize..2 * end as usize;
+        assert!(bits(&heard[slice(0, at + 1)], &plain[slice(0, at + 1)]));
+        assert!(heard[slice(at + ramp, resume)]
+            .iter()
+            .all(|sample| *sample == 0.0));
+        assert!(bits(
+            &heard[slice(resume + ramp, resume + ramp + 400)],
+            &plain[slice(at + 2 * ramp, at + 2 * ramp + 400)]
+        ));
+        assert!(!bits(
+            &heard[slice(resume + ramp + 401, resume + ramp + 1_000)],
+            &plain[slice(at + 2 * ramp + 401, at + 2 * ramp + 1_000)]
+        ));
+        assert_eq!(control.missed_cues(), 2);
+        assert_eq!(track.heap, [0; 3]);
+        println!("Score suspended between output frames {} and {resume}; overlap {overlap}; PCM resumed exactly, one silent and one excess cue suppressed", at + ramp);
+    }
+}
+
+#[test]
+fn loop_enters_the_authored_section_without_replaying_the_intro() {
+    // The opening notes and A-minor motif are from Shapes; shorten each
+    // section to one bar so the reference runs through several loop passes.
+    let short = "format 1\ntitle Shapes excerpt\nkey a minor\ntempo 96\nplay square both\nloop both\n[square]\nbars 1\nsequence: a3:4 e4:4 a4:4 c5:4\n[both]\nbars 1\nbass: a2:8 e3:8\n";
+    let unrolled = short.replace("play square both", "play square both*8");
+    let repeat_intro = short.replace("loop both", "loop square");
+    let make = |text| {
+        let (_, audio) = SoundEngine::prepare_reading(8_000, written(text, 7)).unwrap();
+        Track {
+            audio,
+            pcm: Vec::new(),
+            blocks: &[17, 256, 67],
+            block: 0,
+            heap: [0; 3],
+        }
+    };
+    let (mut actual, mut expected, mut wrong) = (make(short), make(&unrolled), make(&repeat_intro));
+    let bars = 6 * 20_000;
+    actual.to(bars);
+    expected.to(bars);
+    wrong.to(bars);
+    assert!(bits(&actual.pcm, &expected.pcm));
+    assert!(!bits(&actual.pcm, &wrong.pcm));
+    assert_eq!(actual.heap, [0; 3]);
+    println!("Six bars: one introduction and five loop passes, exact against the same sequence written out, heap {:?}", actual.heap);
+}
+
+#[test]
+fn reading_profile_refuses_sources_and_limits_with_source_lines() {
+    let verse = "[verse]\nbars 1\nsequence: a3:4 e4:4 a4:4 c5:4\n";
+    let confirm = |text: &str, line, why: &str| {
+        let err = ReadingScore::parse(text, 7).unwrap_err();
+        assert_eq!(err.line, line, "{err}");
+        assert!(err.message.contains(why), "{err}");
+        println!("{err}");
+    };
+    for (header, why) in [
+        ("album beside", "cannot use an album"),
+        ("repeat no", "repeat no ends"),
+        ("format 12", "format"),
+        ("[lofi]", "lofi band"),
+        ("[part body]", "generated parts"),
+        ("[drone]", "free drones"),
+    ] {
+        confirm(&format!("format 1\n{header}\n{verse}"), 2, why);
+    }
+    for (setting, why) in [
+        (
+            "[line hook]\ninstrument sampled cello or ensemble",
+            "sound bank",
+        ),
+        ("[sound lead2]\ninstrument recording hook", "recordings"),
+        ("[sound sequence]\ninstrument keys", "recordings"),
+        ("[sound strings]\ninstrument piano", "additive piano"),
+        ("[sound lead]\nspoken recording hook", "recordings"),
+        ("[sound kick]\nkit sampled power hard", "sound bank"),
+        ("[sound drums]\nkit recorded", "recordings"),
+        ("[sound lead]\ncloud 1", "grain clouds"),
+    ] {
+        confirm(&format!("format 1\n{setting}\n{verse}"), 3, why);
+    }
+    for (setting, line, why) in [
+        ("tempo: 96 > 120", 5, "tempo curve"),
+        ("again: x:4", 5, "cannot replay audio"),
+        ("lead.cloud: 0 > 1", 5, "grain clouds"),
+        ("or: a3\nor: a3\nor: a3\nor: a3", 8, "four versions"),
+    ] {
+        confirm(&format!("format 1\n{verse}{setting}\n"), line, why);
+    }
+    confirm(
+        &format!("format 1\n{}", verse.replace("bars 1", "bars 65")),
+        2,
+        "64 bars",
+    );
+    confirm(
+        &format!("format 1\nplay verse*64 verse*64 verse\n{verse}"),
+        2,
+        "128 positions",
+    );
+    confirm(
+        &format!("format 1\nplay verse|verse|verse|verse|verse\n{verse}"),
+        2,
+        "four choices",
+    );
+    confirm(
+        &format!("format 1\n{verse}{}", "# comment\n".repeat(7_000)),
+        0,
+        "64 KiB",
+    );
+    let sections = (1..=33)
+        .map(|i| format!("[verse{i}]\nbars 1\n"))
+        .collect::<String>();
+    confirm(&format!("format 1\n{sections}"), 66, "32 sections");
+    let nine = "bass: a2\nlead: a4\nlead2: a5\nsequence2: a3\nkick: x\nsnare: x\nhat: x\nclap: x\n";
+    confirm(&format!("format 1\n{verse}{nine}"), 12, "eight tracks");
+    let dense = "format 1\n[backing cluster]\nstrings: [c3 e3 g3 b3 d4 a4]\npad: [c3 e3 g3 b3 d4 a4]\n[line hook]\n[line answer]\n[verse]\nlike cluster\nbars 1\nhook: [c3 e3 g3 b3 d4 a4]\nanswer: [c3 e3 g3 b3 d4 a4]\n";
+    confirm(dense, 7, "20 notes or hits");
+    let long = format!(
+        "format 1\n[verse]\nbars 18\nsequence: {}\n",
+        "a3 ".repeat(257)
+    );
+    confirm(&long, 2, "256 marks");
+    let complex = format!(
+        "format 1\n[verse]\nbars 16\nsequence: {}\n",
+        "a3 ".repeat(8_300)
+    );
+    confirm(&complex, 4, "too complex");
+}
+
+#[test]
+#[ignore = "PCM transcript for comparing two independently built revisions"]
+fn scene_pcm_transcript() {
+    use std::io::{BufWriter, Write};
+    let path = std::env::var_os("READING_PCM").expect("set READING_PCM to the output file");
+    let mut out = BufWriter::new(std::fs::File::create(path).unwrap());
+    for (rate, blocks) in [(44_100, &[256][..]), (48_000, &[7, 509, 64, 1024, 17][..])] {
+        let (pcm, heap, missed) = timeline(rate, blocks);
+        assert_eq!((heap, missed), ([0; 3], 1));
+        println!("{rate} Hz, {} stereo frames", pcm.len() / 2);
+        for sample in pcm {
+            out.write_all(&sample.to_le_bytes()).unwrap();
+        }
+    }
+    out.flush().unwrap();
+}
+
+#[test]
+fn score_phrase_uses_section_entry_and_lente_keeps_starting_tempo() {
+    let source = written(
+        "format 1\ntitle Shapes at two tempos\nkey a minor\nplay square both\nloop both\n[square]\nbars 1\ntempo 120\nsequence: a3:4 e4:4 a4:4 c5:4\n[both]\nbars 2\ntempo 60\nbass: a2:8 e3:8\n",
+        7,
+    );
+    let to = written(DRIFT, 7);
+    let next = ReadingState::from(state());
+    for (mode, start, end) in [
+        (Transition::Phrase, 16_000, 18_000),
+        (Transition::Lente, 8_000, 72_000),
+    ] {
+        let (mut control, mut audio) = SoundEngine::prepare_reading(8_000, source.clone()).unwrap();
+        let (_, mut unchanged) = SoundEngine::prepare_reading(8_000, source.clone()).unwrap();
+        control.apply_reading_state_at(8_000, &to, mode).unwrap();
+        let prefix = render(&mut audio, start + 128);
+        let baseline = render(&mut unchanged, start + 128);
+        assert!(bits(
+            &prefix[..2 * (start + 1)],
+            &baseline[..2 * (start + 1)]
+        ));
+        assert!(!bits(&prefix[2 * start..], &baseline[2 * start..]));
+        render(&mut audio, end - start - 129);
+        assert_eq!(
+            control.apply_reading_state_at(end as u64, &next, Transition::Immediate),
+            Err(SoundError::Busy)
+        );
+        render(&mut audio, 1);
+        assert_eq!(
+            control.apply_reading_state_at(end as u64, &next, Transition::Immediate),
+            Ok(end as u64)
+        );
+        println!("{mode:?} starts at {start} and releases the outgoing deck at {end}");
+    }
 }

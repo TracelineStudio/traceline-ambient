@@ -118,6 +118,7 @@ mod place;
 mod playback;
 mod playlist;
 mod reading;
+mod reading_score;
 mod reverb;
 mod rng;
 mod sample;
@@ -144,8 +145,10 @@ pub use piece::{
 #[cfg(feature = "playback")]
 pub use playback::{Load, PlaybackError, PlaybackPosition, Player, PositionReader, VolumeControl};
 pub use playlist::{Deck, Playlist, PlaylistEnd, PlaylistRun};
+pub use reading_score::ReadingScore;
 pub use rng::seed_from_text;
 pub use sound::{
-    intensity_from_level, Intensity, SoundControl, SoundEngine, SoundError, SoundState, Transition,
+    intensity_from_level, Intensity, ReadingState, SoundControl, SoundEngine, SoundError,
+    SoundSource, SoundState, Transition,
 };
 pub use soundfont::SoundBank;

@@ -1,7 +1,7 @@
 # iOS bridge
 
 `include/TracelineAmbient.h` declares the existing score and playlist
-calls and the separate `ta_sound_*` generated reading session. See the
+calls and the separate `ta_sound_*` reading session. See the
 [reading transport](../ambient/docs/reading.md) for names, ordering, fade
 durations and queue status. `TA_SOUND_INVALID` covers invalid arguments,
 unknown names and invalid UTF-8. `ta_sound_create` returns `NULL` on bad
@@ -13,6 +13,41 @@ commands and reads frame and cue counts. Only the audio callback calls
 storage. Sizes and capacities are stereo frames, not floats or bytes.
 Stop and drain the callback before destroying the handle. The bridge
 neither opens an audio device nor owns a callback buffer.
+
+## Written reading music from Swift
+
+Import `TracelineAmbientBridge` and keep preparation on the serialized
+control producer. For example, when a scene session is already running:
+
+```swift
+let utf8 = Array(scoreText.utf8) // supplied by the app
+var score: OpaquePointer?
+var line: UInt32 = 0
+var message = [UInt8](repeating: 0, count: 512)
+let parsed = utf8.withUnsafeBufferPointer { bytes in
+    message.withUnsafeMutableBufferPointer { diagnostic in
+        ta_sound_score_parse(bytes.baseAddress, bytes.count, 7, &score,
+                             &line, diagnostic.baseAddress, diagnostic.count)
+    }
+}
+if parsed == TA_SOUND_OK, let score {
+    defer { ta_sound_score_destroy(score) }
+    var accepted: UInt64 = 0
+    let status = "phrase".withCString {
+        ta_sound_apply_score(session, score, 0, $0, outputFrame, &accepted)
+    }
+    // Handle status as for ta_sound_apply_state; accepted is valid on success.
+} else if parsed == TA_SOUND_SCORE_ERROR {
+    let reason = String(decoding: message.prefix { $0 != 0 }, as: UTF8.self)
+    // Give line and reason to the caller. The playing session is unchanged.
+}
+```
+
+`ta_sound_create_score(rate, score, silence)` can also start a session.
+Use `ta_sound_apply_state` to return to a scene and `ta_sound_render` as
+before. An accepted command keeps its resources even after the
+preparation handle is released. Stop and drain the callback before
+calling `ta_sound_destroy` on control. The `ta_player_*` ABI is separate.
 
 ## Local C and simulator checks
 
@@ -53,3 +88,12 @@ not require an app install, signing identity or provisioning profile.
 The budget probe times the bridge callback in an alternating ambient and
 lofi overlap with cues. It compares tail latency with a 128-frame period
 at 48 kHz. A simulator timing is not a deadline measurement on a phone.
+
+To measure written playback with the same native entry point, pass
+`--reading-budget SCENARIO BLOCK` to the release C probe. Run each of
+`scene`, `score`, `scene-scene`, `scene-score`, and `score-score` at both
+128 and 256 frames in separate processes at 48 kHz. The probe prints
+its callback percentiles, maximum, overrun count and process peak RSS.
+For iPhone qualification use a disposable device runner linked against
+the same static library, not the simulator. The probe does not run
+inside the reading app or use the system audio output.

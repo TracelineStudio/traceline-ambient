@@ -569,7 +569,7 @@ struct LinePlayer {
     /// The cloud of grains laid beside it, as a synthesiser has one: how
     /// much of it is asked for, how much there is on its way there, and
     /// how it is set.
-    cloud: Cloud,
+    cloud: Option<Cloud>,
     clouded: f32,
     clouding: f32,
     shape: cloud::Shape,
@@ -1086,7 +1086,7 @@ impl AmbientEngine {
     /// Casts the piece. Every allocation the engine will ever make happens
     /// here.
     pub fn new(config: AmbientConfig) -> Self {
-        Self::build(config, None, None)
+        Self::build(config, None, None, false)
     }
 
     /// Plays a piece read from a file. A written piece brings its own
@@ -1095,7 +1095,20 @@ impl AmbientEngine {
     /// engine ships with. Either way the atmosphere still sets its place,
     /// its space and its brightness, and the seed what is left to chance.
     pub fn with_piece(config: AmbientConfig, piece: Piece) -> Self {
-        Self::build(config, Some(piece), None)
+        Self::build(config, Some(piece), None, false)
+    }
+
+    pub(crate) fn with_reading_piece(rate: u32, seed: u64, piece: Piece) -> Self {
+        Self::build(
+            AmbientConfig {
+                sample_rate: rate,
+                seed,
+                ..AmbientConfig::default()
+            },
+            Some(piece),
+            None,
+            true,
+        )
     }
 
     /// As [`AmbientEngine::new`] or [`AmbientEngine::with_piece`], with a
@@ -1103,10 +1116,15 @@ impl AmbientEngine {
     /// a bank, or at a sample rate the bank cannot be played at, such a
     /// part falls back on the nearest of the engine's own instruments.
     pub fn with_bank(config: AmbientConfig, piece: Option<Piece>, bank: &SoundBank) -> Self {
-        Self::build(config, piece, Some(bank))
+        Self::build(config, piece, Some(bank), false)
     }
 
-    fn build(config: AmbientConfig, piece: Option<Piece>, bank: Option<&SoundBank>) -> Self {
+    fn build(
+        config: AmbientConfig,
+        piece: Option<Piece>,
+        bank: Option<&SoundBank>,
+        reading_score: bool,
+    ) -> Self {
         // A generated piece is the ambient style with a score of its own.
         // A written piece with parts keeps its machines and has loops and
         // a drone beside them.
@@ -1343,7 +1361,9 @@ impl AmbientEngine {
                         reverb: 1.0,
                         still: 0.0,
                         // Apart from the six a piece's synthesisers have.
-                        cloud: Cloud::new(sample_rate as f32, 16 + heard_place(layer) as u64),
+                        cloud: (!reading_score).then(|| {
+                            Cloud::new(sample_rate as f32, 16 + heard_place(layer) as u64)
+                        }),
                         clouded: 0.0,
                         clouding: 0.0,
                         shape: cloud::Shape::of(patch),
@@ -1376,8 +1396,7 @@ impl AmbientEngine {
                         gain: 1.0,
                         reverb: 1.0,
                         still: 0.0,
-                        // The strings have no cloud: this one is never run.
-                        cloud: Cloud::new(sample_rate as f32, 16 + u64::from(heard::STRINGS)),
+                        cloud: None,
                         clouded: 0.0,
                         clouding: 0.0,
                         shape: cloud::Shape::of(&piece.sounds.pad),
@@ -1415,9 +1434,13 @@ impl AmbientEngine {
                 }),
                 strokes: [None; STROKES],
                 machines: {
-                    let mut machines =
-                        Machines::new(Rng::new(machines_seed), sample_rate, &piece.sounds)
-                            .spoken_by(&piece.sounds, bank);
+                    let mut machines = Machines::with_resources(
+                        Rng::new(machines_seed),
+                        sample_rate,
+                        &piece.sounds,
+                        !reading_score,
+                    )
+                    .spoken_by(&piece.sounds, bank);
                     machines.drums_outside(Drum::NAMED.map(|(_, drum)| {
                         piece
                             .sounds
@@ -1762,6 +1785,13 @@ impl AmbientEngine {
     }
 
     pub(crate) fn at_reading_phrase_start(&self) -> bool {
+        if let Some(written) = &self.written {
+            let (section, step) = written.playhead.next();
+            let fine = written.piece.sections[section].fine;
+            return self.frame != 0
+                && self.frame as f64 >= written.next_step
+                && step.is_multiple_of(reading::PHRASE_STEPS * fine);
+        }
         self.frame != 0
             && if let Some(lofi) = &self.lofi {
                 lofi.clock.due(self.frame) && lofi.groove.at_phrase_start()
@@ -1773,6 +1803,15 @@ impl AmbientEngine {
     }
 
     pub(crate) fn reading_four_bars(&self) -> u32 {
+        if let Some(written) = &self.written {
+            let (section, _) = if self.frame as f64 >= written.next_step {
+                written.playhead.next()
+            } else {
+                written.playhead.sounding()
+            };
+            let tempo = written.piece.sections[section].tempo;
+            return (960.0 / tempo * self.sample_rate).round() as u32;
+        }
         let step = self
             .lofi
             .as_ref()
@@ -2993,8 +3032,8 @@ impl AmbientEngine {
                 // grains, beside it and into the room, as a synthesiser's
                 // are. One that asks for none is not run.
                 line.clouding += (line.clouded - line.clouding) * line_glide;
-                if line.clouding > 1e-4 {
-                    let grains = line.cloud.tick(0.5 * (l + r), &line.shape);
+                if let Some(cloud) = line.cloud.as_mut().filter(|_| line.clouding > 1e-4) {
+                    let grains = cloud.tick(0.5 * (l + r), &line.shape);
                     let grains = (line.clouding * grains.0, line.clouding * grains.1);
                     band = (band.0 + grains.0, band.1 + grains.1);
                     band_send = (band_send.0 + grains.0, band_send.1 + grains.1);

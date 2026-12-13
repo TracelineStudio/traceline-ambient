@@ -1,4 +1,4 @@
-//! Shared C transport for generated reading music, compiled into both bridges.
+//! Shared C transport for reading music, compiled into both bridges.
 
 use std::{
     cell::UnsafeCell,
@@ -7,12 +7,15 @@ use std::{
     ptr, slice, str,
 };
 use traceline_score::{
-    intensity_from_level, seed_from_text, Intensity, Scene, SoundControl, SoundEngine, SoundError,
-    SoundEvent, SoundState, Style, Transition,
+    intensity_from_level, seed_from_text, Intensity, ReadingScore, ReadingState, Scene,
+    SoundControl, SoundEngine, SoundError, SoundEvent, SoundSource, SoundState, Style, Transition,
 };
 
 pub(crate) const OK: i32 = 0;
 pub(crate) const INVALID: i32 = -1;
+pub(crate) const SCORE_ERROR: i32 = -2;
+
+pub struct TASoundScore(ReadingScore);
 pub(crate) const BUSY: i32 = 1;
 pub(crate) const FULL: i32 = 2;
 pub(crate) const LATE: i32 = 3;
@@ -122,10 +125,147 @@ pub unsafe extern "C" fn ta_sound_create(rate: u32, raw: *const TASoundState) ->
     else {
         return ptr::null_mut();
     };
+    boxed_session(control, audio)
+}
+
+fn boxed_session(control: SoundControl, audio: SoundEngine) -> *mut TASound {
     Box::into_raw(Box::new(TASound {
         control: UnsafeCell::new(control),
         audio: UnsafeCell::new(audio),
     }))
+}
+
+unsafe fn write_diagnostic(out: *mut u8, capacity: usize, message: &str) {
+    if capacity != 0 {
+        let mut len = message.len().min(capacity - 1);
+        while !message.is_char_boundary(len) {
+            len -= 1;
+        }
+        ptr::copy_nonoverlapping(message.as_ptr(), out, len);
+        out.add(len).write(0);
+    }
+}
+
+/// # Safety
+/// For non-empty input within the text cap, `bytes` must provide `len`
+/// readable bytes. `out` must be writable.
+/// `line` is optional, and `message` must be writable for `capacity` bytes
+/// when nonzero. Output regions must not overlap each other or the input.
+#[no_mangle]
+pub unsafe extern "C" fn ta_sound_score_parse(
+    bytes: *const u8,
+    len: usize,
+    seed: u64,
+    out: *mut *mut TASoundScore,
+    line: *mut u32,
+    message: *mut u8,
+    capacity: usize,
+) -> i32 {
+    if out.is_null()
+        || !out.is_aligned()
+        || !line.is_aligned()
+        || (len != 0 && bytes.is_null())
+        || (capacity != 0 && message.is_null())
+        || capacity > isize::MAX as usize
+    {
+        return INVALID;
+    }
+    let error = if len > ReadingScore::MAX_TEXT_BYTES {
+        traceline_score::PieceError { line: 0, message: "a reading score has at most 64 KiB of text: shorten the score or split it into pieces".into() }
+    } else {
+        let bytes = if len == 0 {
+            &[]
+        } else {
+            slice::from_raw_parts(bytes, len)
+        };
+        match str::from_utf8(bytes) {
+            Ok(text) => match ReadingScore::parse(text, seed) {
+                Ok(score) => {
+                    out.write(Box::into_raw(Box::new(TASoundScore(score))));
+                    return OK;
+                }
+                Err(error) => error,
+            },
+            Err(error) => traceline_score::PieceError {
+                line: bytes[..error.valid_up_to()]
+                    .iter()
+                    .filter(|&&b| b == b'\n')
+                    .count()
+                    + 1,
+                message: "reading score text must be UTF-8: encode the score as UTF-8".into(),
+            },
+        }
+    };
+    if !line.is_null() {
+        line.write(error.line as u32);
+    }
+    write_diagnostic(message, capacity, &error.message);
+    SCORE_ERROR
+}
+
+/// # Safety
+/// `score` must be null or an exclusively owned live score handle.
+#[no_mangle]
+pub unsafe extern "C" fn ta_sound_score_destroy(score: *mut TASoundScore) {
+    if !score.is_null() {
+        drop(Box::from_raw(score));
+    }
+}
+
+unsafe fn score_state(score: *const TASoundScore, silence: u32) -> Option<ReadingState> {
+    if silence > 1 || !score.is_aligned() {
+        return None;
+    }
+    Some(ReadingState {
+        source: SoundSource::Score(score.as_ref()?.0.clone()),
+        silence: silence != 0,
+    })
+}
+
+/// # Safety
+/// A non-null score must remain live for this call.
+#[no_mangle]
+pub unsafe extern "C" fn ta_sound_create_score(
+    rate: u32,
+    score: *const TASoundScore,
+    silence: u32,
+) -> *mut TASound {
+    score_state(score, silence)
+        .and_then(|state| SoundEngine::prepare_reading(rate, state))
+        .map_or(ptr::null_mut(), |(control, audio)| {
+            boxed_session(control, audio)
+        })
+}
+
+/// # Safety
+/// The session, transition and accepted frame follow `ta_sound_apply_state`.
+/// A non-null score must remain live for this call.
+#[no_mangle]
+pub unsafe extern "C" fn ta_sound_apply_score(
+    handle: *mut TASound,
+    score: *const TASoundScore,
+    silence: u32,
+    transition: *const c_char,
+    frame: u64,
+    accepted: *mut u64,
+) -> i32 {
+    let (Some(handle), Some(state), Some(transition)) = (
+        handle.as_ref(),
+        score_state(score, silence),
+        name(transition).and_then(Transition::named),
+    ) else {
+        return INVALID;
+    };
+    if !accepted.is_aligned() {
+        return INVALID;
+    }
+    let control = &mut *handle.control.get();
+    let result = if frame == u64::MAX {
+        control.apply_reading_state(&state, transition)
+    } else {
+        control.apply_reading_state_at(frame, &state, transition)
+    };
+    status(result, accepted)
 }
 
 /// # Safety

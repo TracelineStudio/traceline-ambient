@@ -12,7 +12,7 @@ pub use sound::*;
 use jni::{
     errors::{Result, ThrowRuntimeExAndDefault},
     jni_str,
-    objects::{JByteArray, JClass, JString},
+    objects::{JByteArray, JByteBuffer, JClass, JString},
     sys::{jboolean, jfloat, jint, jlong},
     Env, EnvUnowned,
 };
@@ -203,4 +203,106 @@ extern "system" fn Java_org_traceline_ambient_ReadingSound_destroy(
     session: jlong,
 ) {
     unsafe { ta_sound_destroy(handle(session)) }
+}
+
+fn score_handle(raw: jlong) -> *mut TASoundScore {
+    usize::try_from(raw as u64).map_or(ptr::null_mut(), |addr| addr as *mut TASoundScore)
+}
+
+#[no_mangle]
+extern "system" fn Java_org_traceline_ambient_ReadingSound_parseScoreNative<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    bytes: JByteArray<'a>,
+    seed: jlong,
+    diagnostic: JByteBuffer<'a>,
+) -> jlong {
+    env.with_env(|env| -> Result<_> {
+        let message = env.get_direct_buffer_address(&diagnostic)?;
+        let capacity = env.get_direct_buffer_capacity(&diagnostic)?;
+        if capacity < size_of::<u32>() || !message.cast::<u32>().is_aligned() || bytes.is_null() {
+            return Ok(i64::from(INVALID));
+        }
+        let len = bytes.len(env)?;
+        let utf8 = if len <= traceline_score::ReadingScore::MAX_TEXT_BYTES {
+            env.convert_byte_array(&bytes)?
+        } else {
+            Vec::new()
+        };
+        let mut score = ptr::null_mut();
+        // The Java wrapper gives this call exclusive access to a fresh direct buffer.
+        let status = unsafe {
+            ta_sound_score_parse(
+                utf8.as_ptr(),
+                len,
+                seed as u64,
+                &mut score,
+                message.cast(),
+                message.add(size_of::<u32>()),
+                capacity - size_of::<u32>(),
+            )
+        };
+        Ok(if status == OK {
+            score as usize as jlong
+        } else {
+            i64::from(status)
+        })
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[no_mangle]
+extern "system" fn Java_org_traceline_ambient_ReadingSound_destroyScore(
+    _env: EnvUnowned<'_>,
+    _class: JClass<'_>,
+    score: jlong,
+) {
+    unsafe { ta_sound_score_destroy(score_handle(score)) }
+}
+
+#[no_mangle]
+extern "system" fn Java_org_traceline_ambient_ReadingSound_createScore(
+    _env: EnvUnowned<'_>,
+    _class: JClass<'_>,
+    rate: jint,
+    score: jlong,
+    silence: jboolean,
+) -> jlong {
+    unsafe {
+        ta_sound_create_score(rate as u32, score_handle(score), u32::from(silence)) as usize
+            as jlong
+    }
+}
+
+#[no_mangle]
+extern "system" fn Java_org_traceline_ambient_ReadingSound_applyScore<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    session: jlong,
+    score: jlong,
+    silence: jboolean,
+    transition: JString<'a>,
+    frame: jlong,
+) -> jlong {
+    env.with_env(|env| -> Result<_> {
+        let Some(transition) = name(env, transition)? else {
+            return Ok(i64::from(INVALID));
+        };
+        if frame < -1 {
+            return Ok(i64::from(INVALID));
+        }
+        let mut accepted = 0;
+        let status = unsafe {
+            ta_sound_apply_score(
+                handle(session),
+                score_handle(score),
+                u32::from(silence),
+                transition.as_ptr(),
+                frame as u64,
+                &mut accepted,
+            )
+        };
+        Ok(accepted_or_error(status, accepted))
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
 }

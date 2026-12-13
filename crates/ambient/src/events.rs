@@ -2,7 +2,7 @@
 //! filling it in the audio path allocates nothing.
 
 /// The most events one step may hold; any beyond are dropped.
-const ROOM: usize = 32;
+pub(crate) const ROOM: usize = 32;
 
 pub(crate) struct Events<E> {
     list: [Option<E>; ROOM],

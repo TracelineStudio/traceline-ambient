@@ -1,0 +1,213 @@
+//! Control-side policy for scores played by the reading transport.
+
+use crate::{
+    events::ROOM,
+    piece::{Line, Section, Track, What},
+    Piece, PieceError,
+};
+use std::sync::Arc;
+
+pub(crate) const MAX_BYTES: usize = 64 * 1024;
+pub(crate) const EXPANSION: usize = 16_384;
+pub(crate) const SECTIONS: usize = 32;
+pub(crate) const BARS: usize = 64;
+pub(crate) const PLACES: usize = 128;
+pub(crate) const CHOICES: usize = 4;
+pub(crate) const TRACKS: usize = 8;
+pub(crate) const VERSIONS: usize = 4;
+const MARKS: usize = 256;
+const STARTS: usize = 20;
+
+/// Validated format 1 text and a fixed seed, reusable at any output rate.
+#[derive(Debug, Clone)]
+pub struct ReadingScore {
+    text: Arc<str>,
+    pub(crate) piece: Arc<Piece>,
+    pub(crate) seed: u64,
+}
+
+impl ReadingScore {
+    /// Maximum UTF-8 bytes accepted by the reading profile.
+    pub const MAX_TEXT_BYTES: usize = MAX_BYTES;
+
+    /// Validates text on the control side. It never opens a file or bank.
+    pub fn parse(text: &str, seed: u64) -> Result<Self, PieceError> {
+        if text.len() > MAX_BYTES {
+            return Err(PieceError {
+                line: 0,
+                message: "a reading score has at most 64 KiB of text: shorten the score or split it into pieces".into(),
+            });
+        }
+        Ok(Self {
+            text: Arc::from(text),
+            piece: Arc::new(Piece::read_for_reading(text)?),
+            seed,
+        })
+    }
+}
+
+impl PartialEq for ReadingScore {
+    fn eq(&self, other: &Self) -> bool {
+        self.seed == other.seed && (Arc::ptr_eq(&self.text, &other.text) || self.text == other.text)
+    }
+}
+
+impl Eq for ReadingScore {}
+
+pub(crate) fn sound(key: &str, value: &str) -> Option<&'static str> {
+    let first = value.split_whitespace().next().unwrap_or("");
+    match (key, first) {
+        ("instrument", "sampled") | ("kit", "sampled") => Some(
+            "reading scores cannot use a sound bank, even with a fallback: choose a built-in synthesiser or drum kit",
+        ),
+        ("instrument", "keys" | "recording") | ("kit", "recorded")
+        | ("spoken", "recording") => Some(
+            "reading scores cannot use recordings: choose a built-in synthesiser or drum kit, or remove the recorded voice",
+        ),
+        ("instrument", "piano") => Some(
+            "the additive piano is not qualified for the reading budget: choose a synthesiser, such as the pad for chords",
+        ),
+        (name, _) if cloud_setting(name) => Some(
+            "reading scores cannot use grain clouds: remove the cloud setting",
+        ),
+        _ => None,
+    }
+}
+
+pub(crate) fn cloud_setting(name: &str) -> bool {
+    matches!(name, "cloud" | "grain" | "scatter" | "glitter" | "freeze")
+}
+
+#[derive(Clone, Copy, Default)]
+struct Load {
+    events: usize,
+    starts: usize,
+    extra_scans: usize,
+}
+
+impl Load {
+    fn push(&mut self, starts: usize) {
+        self.events += 1;
+        self.starts += starts;
+    }
+
+    fn include(&mut self, other: Self) {
+        self.events += other.events;
+        self.starts += other.starts;
+        self.extra_scans += other.extra_scans;
+    }
+}
+
+pub(crate) fn check_section(section: &Section) -> Result<(), &'static str> {
+    let notes = section.tracks.iter();
+    let arp = section.arp.as_ref().map(|arp| &arp.motif);
+    let lines = || notes.clone().chain(arp);
+    if lines().any(|line| line.versions.len() > VERSIONS) {
+        return Err("a reading track has at most four versions, including varied takes: use fewer alternatives or remove varied");
+    }
+    let max_marks = |line: &Line| {
+        line.versions
+            .iter()
+            .map(|track| track.marks.len())
+            .max()
+            .unwrap_or(0)
+    };
+    let pedal_marks = section.pedal.as_ref().map_or(0, |pedal| pedal.marks.len());
+    let marks = section.tracks.iter().map(max_marks).sum::<usize>()
+        + section.arp.as_ref().map_or(0, |arp| {
+            // The arpeggiator scans the motif for both its range and its notes.
+            2 * max_marks(&arp.motif)
+        })
+        + pedal_marks
+        + section
+            .harmony
+            .as_ref()
+            .map_or(0, |harmony| harmony.marks.len())
+        + section.breaths.len();
+    if marks > MARKS {
+        return Err("a reading section can scan at most 256 marks per step: shorten its patterns or split the section");
+    }
+
+    // Each line chooses independently. Take its heaviest possible version
+    // at each step, including repetitions, without enumerating combinations.
+    let mut summed = vec![Load::default(); section.steps];
+    for (index, line) in lines().enumerate() {
+        let mut worst = vec![Load::default(); section.steps];
+        for (version, track) in line.versions.iter().enumerate() {
+            let mut offsets = track_load(track, section.steps);
+            for breath in section
+                .breaths
+                .iter()
+                .filter(|breath| breath.track == index && breath.version == version)
+            {
+                if let Some(at) = offsets.get_mut(breath.at) {
+                    at.push(0);
+                }
+            }
+            if let Some(arp) = section
+                .arp
+                .as_ref()
+                .filter(|_| index == section.tracks.len())
+            {
+                // Each candidate consults the harmony, and a filling
+                // arpeggio may rank it against the rest of the motif.
+                let fill = if arp.fill.iter().any(|&value| value < 1.0) {
+                    track.marks.len()
+                } else {
+                    0
+                };
+                for step in &mut offsets {
+                    step.extra_scans = step.starts * (arp.harmony.marks.len() + fill);
+                }
+            }
+            for (possible, step) in worst.iter_mut().zip(offsets.iter().cycle()) {
+                possible.events = possible.events.max(step.events);
+                possible.starts = possible.starts.max(step.starts);
+                possible.extra_scans = possible.extra_scans.max(step.extra_scans);
+            }
+        }
+        for (sum, worst) in summed.iter_mut().zip(worst) {
+            sum.include(worst);
+        }
+    }
+    if let Some(pedal) = &section.pedal {
+        for (sum, load) in summed
+            .iter_mut()
+            .zip(track_load(pedal, section.steps).into_iter().cycle())
+        {
+            sum.include(load);
+        }
+    }
+    for (step, load) in summed.into_iter().enumerate() {
+        if load.starts > STARTS {
+            return Err("a reading step can start at most 20 notes or hits: spread the notes or reduce the chords");
+        }
+        // A note may scan the pedal again at its release point.
+        if marks + load.extra_scans + load.starts * pedal_marks > MARKS {
+            return Err("a reading section can scan at most 256 marks per step: shorten the pedal, harmony or arpeggio patterns");
+        }
+        // A section entry announces wind, echo and tempo. A section jump
+        // can also release a held chord before those announcements.
+        let internal = if step == 0 { 4 } else { 0 };
+        if load.events + internal > ROOM {
+            return Err("a reading step can hold at most 32 events: spread notes, pedal and breaths across steps");
+        }
+    }
+    Ok(())
+}
+
+fn track_load(track: &Track, steps: usize) -> Vec<Load> {
+    let mut load = vec![Load::default(); track.length.min(steps)];
+    for mark in &track.marks {
+        let Some(at) = load.get_mut(mark.at) else {
+            continue;
+        };
+        match mark.what {
+            What::Chord { count, .. } | What::Stack { count, .. } => at.push(count),
+            What::Note { .. } | What::Drum { .. } | What::Rank { .. } => at.push(1),
+            What::Pedal => at.push(0),
+            What::Again => {}
+        }
+    }
+    load
+}

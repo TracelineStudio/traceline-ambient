@@ -1,7 +1,8 @@
-//! Frame-addressed transport for generated reading music.
+//! Frame-addressed transport for reading music.
 
 use crate::{
-    cue::Cues, place::PlaceSound, rng::Rng, AmbientConfig, AmbientEngine, Scene, SoundEvent, Style,
+    cue::Cues, place::PlaceSound, rng::Rng, AmbientConfig, AmbientEngine, Atmosphere, ReadingScore,
+    Scene, SoundEvent, Style,
 };
 use std::{
     cell::UnsafeCell,
@@ -45,6 +46,91 @@ pub struct SoundState {
     pub intensity: Intensity,
     pub seed: u64,
     pub silence: bool,
+}
+
+/// The music and output gate for a reading session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadingState {
+    pub source: SoundSource,
+    pub silence: bool,
+}
+
+/// Written scores have their own fixed seed, without a scene style or intensity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SoundSource {
+    Scene {
+        scene: Scene,
+        style: Style,
+        intensity: Intensity,
+        seed: u64,
+    },
+    Score(ReadingScore),
+}
+
+impl From<SoundState> for ReadingState {
+    fn from(state: SoundState) -> Self {
+        Self {
+            source: SoundSource::Scene {
+                scene: state.scene,
+                style: state.style,
+                intensity: state.intensity,
+                seed: state.seed,
+            },
+            silence: state.silence,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Target {
+    Scene(SoundState),
+    Score(u64),
+}
+
+impl Target {
+    fn replaces(self, current: Self) -> bool {
+        match (self, current) {
+            (Self::Scene(next), Self::Scene(old)) => {
+                next.style != old.style || next.seed != old.seed
+            }
+            (Self::Score(next), Self::Score(old)) => next != old,
+            _ => true,
+        }
+    }
+
+    fn atmosphere(self) -> Atmosphere {
+        match self {
+            Self::Scene(state) => state.scene.atmosphere(),
+            Self::Score(_) => Atmosphere::NEUTRAL,
+        }
+    }
+}
+
+impl ReadingState {
+    fn target(&self, id: u64) -> Target {
+        match self.source {
+            SoundSource::Scene {
+                scene,
+                style,
+                intensity,
+                seed,
+            } => Target::Scene(SoundState {
+                scene,
+                style,
+                intensity,
+                seed,
+                silence: self.silence,
+            }),
+            SoundSource::Score(_) => Target::Score(id),
+        }
+    }
+
+    fn seed(&self) -> u64 {
+        match &self.source {
+            SoundSource::Scene { seed, .. } => *seed,
+            SoundSource::Score(score) => score.seed,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -194,10 +280,11 @@ impl<T, const SHIFT: u32> Lane<T, SHIFT> {
 
 struct Change {
     order: u64,
-    state: SoundState,
+    target: Target,
+    silence: bool,
     transition: Transition,
     prepared: Option<Box<AmbientEngine>>,
-    place: PlaceSound,
+    place: Option<PlaceSound>,
 }
 
 struct Shared {
@@ -249,7 +336,8 @@ impl Drop for Shared {
 pub struct SoundControl {
     shared: Arc<Shared>,
     rate: u32,
-    last: SoundState,
+    last: ReadingState,
+    last_target: Target,
     last_frame: u64,
     last_cue: u64,
     deck_plan: Option<u64>,
@@ -268,7 +356,7 @@ impl SoundControl {
         state: &SoundState,
         transition: Transition,
     ) -> Result<u64, SoundError> {
-        self.submit(state, transition, None)
+        self.apply_reading_state(&(*state).into(), transition)
     }
 
     /// Publishes for an exact output frame. Prepare with enough lead time.
@@ -276,6 +364,25 @@ impl SoundControl {
         &mut self,
         frame: u64,
         state: &SoundState,
+        transition: Transition,
+    ) -> Result<u64, SoundError> {
+        self.apply_reading_state_at(frame, &(*state).into(), transition)
+    }
+
+    /// Prepares and publishes a scene or written score on the control side.
+    pub fn apply_reading_state(
+        &mut self,
+        state: &ReadingState,
+        transition: Transition,
+    ) -> Result<u64, SoundError> {
+        self.submit(state, transition, None)
+    }
+
+    /// Publishes a reading state for an exact output frame.
+    pub fn apply_reading_state_at(
+        &mut self,
+        frame: u64,
+        state: &ReadingState,
         transition: Transition,
     ) -> Result<u64, SoundError> {
         self.submit(state, transition, Some(frame))
@@ -307,7 +414,7 @@ impl SoundControl {
 
     fn submit(
         &mut self,
-        state: &SoundState,
+        state: &ReadingState,
         transition: Transition,
         at: Option<u64>,
     ) -> Result<u64, SoundError> {
@@ -318,13 +425,15 @@ impl SoundControl {
         if at.unwrap_or_else(|| self.next_frame()) < self.last_frame {
             return Err(SoundError::OutOfOrder);
         }
-        if *state == self.last {
+        if state == &self.last {
             return Ok(at.unwrap_or_else(|| self.next_frame()));
         }
-        let same_music = SoundState {
-            silence: state.silence,
-            ..self.last
-        } == *state;
+        let same_music = state.source == self.last.source;
+        let target = if same_music {
+            self.last_target
+        } else {
+            state.target(self.order + 1)
+        };
         let result = if same_music {
             self.shared.mute.submit(
                 &self.shared.gate,
@@ -342,30 +451,34 @@ impl SoundControl {
                 .map_err(|_| SoundError::Busy)?;
             // If the last deck has not started, a new target for that same
             // style and seed still changes how it must first be cast.
-            let new_deck = state.style != self.last.style
-                || state.seed != self.last.seed
+            let new_deck = target.replaces(self.last_target)
                 || self
                     .deck_plan
                     .is_some_and(|order| self.shared.started.load(Acquire) <= order);
             let prepared = new_deck.then(|| {
-                let mut deck = build(*state, self.rate);
+                let mut deck = build(state, self.rate);
                 deck.start_under_transport_fade();
                 deck
             });
             // A deferred scene-only command may still replace the place
             // even when its scene matches the producer's previous target.
-            let place = PlaceSound::new(
-                Rng::new(state.seed ^ 0xC70A_5199_C46E_D539),
-                f64::from(self.rate),
-                state.scene.atmosphere().place,
-            );
+            let place = if let Target::Scene(scene) = target {
+                Some(PlaceSound::new(
+                    Rng::new(scene.seed ^ 0xC70A_5199_C46E_D539),
+                    f64::from(self.rate),
+                    scene.scene.atmosphere().place,
+                ))
+            } else {
+                None
+            };
             let result = self.shared.music.submit(
                 &self.shared.gate,
                 at,
                 self.last_frame,
                 Change {
                     order: self.order,
-                    state: *state,
+                    target,
+                    silence: state.silence,
                     transition,
                     prepared,
                     place,
@@ -381,7 +494,8 @@ impl SoundControl {
         };
         if let Ok(frame) = result {
             self.last_frame = frame;
-            self.last = *state;
+            self.last = state.clone();
+            self.last_target = target;
             self.order += 1;
         }
         result
@@ -392,7 +506,7 @@ impl SoundControl {
 pub struct SoundEngine {
     shared: Arc<Shared>,
     current: Box<AmbientEngine>,
-    active: SoundState,
+    active: Target,
     pending: Option<Change>,
     owns_credit: bool,
     volume: Volume,
@@ -441,15 +555,25 @@ impl Volume {
     }
 }
 
-fn build(state: SoundState, rate: u32) -> Box<AmbientEngine> {
-    Box::new(AmbientEngine::new(AmbientConfig {
-        sample_rate: rate,
-        style: state.style,
-        atmosphere: state.scene.atmosphere(),
-        seed: state.seed,
-        intensity: state.intensity.as_unit(),
-        ..AmbientConfig::default()
-    }))
+fn build(state: &ReadingState, rate: u32) -> Box<AmbientEngine> {
+    Box::new(match &state.source {
+        SoundSource::Scene {
+            scene,
+            style,
+            intensity,
+            seed,
+        } => AmbientEngine::new(AmbientConfig {
+            sample_rate: rate,
+            style: *style,
+            atmosphere: scene.atmosphere(),
+            seed: *seed,
+            intensity: intensity.as_unit(),
+            ..AmbientConfig::default()
+        }),
+        SoundSource::Score(score) => {
+            AmbientEngine::with_reading_piece(rate, score.seed, (*score.piece).clone())
+        }
+    })
 }
 
 impl SoundEngine {
@@ -457,10 +581,19 @@ impl SoundEngine {
     /// renderer. Rates outside 8,000–384,000 Hz are rejected. Move the
     /// renderer to the audio thread and keep control off that thread.
     pub fn prepare(rate: u32, state: SoundState) -> Option<(SoundControl, Self)> {
+        Self::prepare_reading(rate, state.into())
+    }
+
+    /// Prepares either a scene or a validated score; move only the renderer
+    /// to the callback. Drop it on control after stopping the callback.
+    pub fn prepare_reading(rate: u32, state: ReadingState) -> Option<(SoundControl, Self)> {
         if !(8_000..=384_000).contains(&rate) {
             return None;
         }
-        let current = build(state, rate);
+        let current = build(&state, rate);
+        let target = state.target(0);
+        let cues = Cues::new(rate, state.seed());
+        let volume = Volume::new(rate, state.silence);
         let shared = Arc::new(Shared {
             gate: AtomicU64::new(0),
             busy: AtomicBool::new(false),
@@ -477,6 +610,7 @@ impl SoundEngine {
                 shared: shared.clone(),
                 rate,
                 last: state,
+                last_target: target,
                 last_frame: 0,
                 last_cue: 0,
                 deck_plan: None,
@@ -485,11 +619,11 @@ impl SoundEngine {
             Self {
                 shared,
                 current,
-                active: state,
+                active: target,
                 pending: None,
                 owns_credit: false,
-                volume: Volume::new(rate, state.silence),
-                cues: Cues::new(rate, state.seed),
+                volume,
+                cues,
                 outgoing: None,
                 rate,
                 fade: 0,
@@ -519,7 +653,7 @@ impl SoundEngine {
     fn accept(&mut self, change: Change) {
         self.owns_credit = true;
         self.shared.transitioning.store(true, Release);
-        self.volume.target(change.state.silence);
+        self.volume.target(change.silence);
         if let Some(unused) = self
             .pending
             .replace(change)
@@ -535,8 +669,7 @@ impl SoundEngine {
             Transition::Lente => self.current.reading_four_bars(),
             Transition::Immediate => (self.rate + 10) / 20,
         };
-        let replacing =
-            change.state.seed != self.active.seed || change.state.style != self.active.style;
+        let replacing = change.target.replaces(self.active);
         if let Some(incoming) = change.prepared {
             if replacing {
                 self.outgoing = Some(std::mem::replace(&mut self.current, incoming));
@@ -545,13 +678,20 @@ impl SoundEngine {
                 self.shared.retire(incoming);
             }
         }
-        if !replacing && change.state.scene != self.active.scene {
-            self.current
-                .glide_atmosphere(change.state.scene.atmosphere(), change.place, frames);
-            self.fade = frames;
+        if let Target::Scene(next) = change.target {
+            if let Target::Scene(old) = self.active {
+                if !replacing && next.scene != old.scene {
+                    self.current.glide_atmosphere(
+                        next.scene.atmosphere(),
+                        change.place.unwrap(),
+                        frames,
+                    );
+                    self.fade = frames;
+                }
+            }
+            self.current.set_intensity(next.intensity.as_unit());
         }
-        self.current.set_intensity(change.state.intensity.as_unit());
-        self.active = change.state;
+        self.active = change.target;
         self.shared.started.store(change.order + 1, Release);
         self.elapsed = 0;
         if self.fade == 0 {
@@ -591,7 +731,7 @@ impl SoundEngine {
         }
         let mut missed = 0;
         while let Some(event) = self.shared.cues.take_due(gate) {
-            if self.volume.silent || !self.cues.trigger(event, self.active.scene) {
+            if self.volume.silent || !self.cues.trigger(event, self.active.atmosphere()) {
                 missed += 1;
             }
         }

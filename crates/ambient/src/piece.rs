@@ -3766,6 +3766,10 @@ impl Playhead {
         self.feel = (swing, delay);
     }
 
+    pub(crate) fn next(&self) -> (usize, usize) {
+        (self.section, self.step)
+    }
+
     /// The section and the step being sounded.
     pub(crate) fn sounding(&self) -> (usize, usize) {
         self.sounding
