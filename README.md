@@ -1,5 +1,8 @@
 # Traceline Score
 
+Traceline Score is an engine for embedding and playing music in any app,
+from endless ambient pieces to fully written scores.
+
 A tool for writing and playing music in plain text, as a Rust library
 and a few command-line tools.
 
