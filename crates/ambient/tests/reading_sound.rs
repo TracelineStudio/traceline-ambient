@@ -967,6 +967,14 @@ fn reading_profile_refuses_sources_and_limits_with_source_lines() {
         ("[lofi]", "lofi band"),
         ("[part body]", "generated parts"),
         ("[drone]", "free drones"),
+        (
+            "walls 1",
+            "remove walls or shimmer to use the standard room",
+        ),
+        (
+            "shimmer 0.6",
+            "remove walls or shimmer to use the standard room",
+        ),
     ] {
         confirm(&format!("format 1\n{header}\n{verse}"), 2, why);
     }
@@ -1224,4 +1232,21 @@ fn reading_budget_binds_the_texture_across_section_tails() {
         .unwrap_err()
         .message
         .contains("write chords on strings"));
+}
+
+#[test]
+fn reading_budget_counts_only_tracks_that_can_start_voices() {
+    let strings_rest = "format 1\n[verse]\nbars 1\nstrings: -:16\nlead: e4:16\n";
+    ReadingScore::parse(strings_rest, 7).unwrap();
+
+    let trio = "format 1\n[verse]\nbars 1\nbass: a2:16\nlead: e4:16\nlead2: c5:16\n";
+    let arpeggio = format!("{trio}[answer]\nbars 1\nchords: [a2 c3 e3]:16\narp: -:16\n");
+    ReadingScore::parse(&arpeggio, 7).unwrap();
+    let live_take = format!("{arpeggio}or: 1:4 2:4 3:4 2:4\n");
+    let error = ReadingScore::parse(&live_take, 7).unwrap_err();
+    assert_eq!(error.line, 7, "{error}");
+    assert!(
+        error.message.contains("combine lines or split the score"),
+        "{error}"
+    );
 }

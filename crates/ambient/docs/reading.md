@@ -212,8 +212,9 @@ Use the release native probe in the two bridge guides, at the same rate
 and block sizes for each scenario: one scene, one score, scene–scene,
 scene–score, and score–score. Run the score scenarios with both upper
 textures: three monophonic lines with five percussion tracks, and
-six-note string chords with all six percussion tracks. The probe
-submits four cues together.
+six-note string chords with all six percussion tracks. Both use tempo
+300 and synthesiser-setting curves. Lines start every half step and
+strings every step. The probe submits four cues together.
 Compare the time spent in the callback, not the app's audio routing:
 `p99`, `p99.9`, maximum, missed deadlines and process peak resident
 memory. Look for a score `p99` no greater than 1.5 times the comparable

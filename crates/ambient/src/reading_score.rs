@@ -71,14 +71,20 @@ impl Texture {
             .flat_map(|track| &track.marks)
         {
             match mark.what {
-                What::Chord { .. } => self.strings = true,
+                What::Chord { count, .. } if count > 0 => self.strings = true,
                 What::Stack { .. } => return Err("the polyphonic pad exceeds the reading budget: write chords on strings instead"),
                 What::Note { layer: Layer::Named(_), .. } => return Err("named synthesiser lines exceed the reading budget: use built-in sequence, bass or lead tracks"),
                 What::Note { layer, .. } => self.mono |= 1 << layer.place(),
                 _ => {}
             }
         }
-        if section.arp.is_some() {
+        if section.arp.as_ref().is_some_and(|arp| {
+            arp.motif
+                .versions
+                .iter()
+                .flat_map(|track| &track.marks)
+                .any(|mark| matches!(mark.what, What::Rank { .. }))
+        }) {
             self.mono |= 1 << Layer::Sequence.place();
         }
         if self.strings && self.mono != 0 {

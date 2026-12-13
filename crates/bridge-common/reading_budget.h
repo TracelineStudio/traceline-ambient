@@ -7,26 +7,31 @@
 #include <time.h>
 
 #define FOUR(s) s s s s
-#define BAR_6 FOUR("[a2 e3 a3 c4 e4 g4]:4 ")
+#define BAR_6 FOUR("[a2 e3 a3 c4 e4 g4] [a2 e3 a3 d4 e4 g4] " \
+                   "[a2 e3 a3 c4 e4 g4] [a2 e3 a3 c4 e4 f4] ")
+#define MODULATION "sequence.rate: 0.04 > 8 > 0.2\nsequence.depth: 0.4 > 1 > 0.4\n" \
+                   "bass.rate: 0.125 > 9\nbass.depth: 0.3 > 0.8\nlead.depth: 0.2 > 0.6\n"
 #define DRUMS "kick: " FOUR("x.x.") "\nsnare: " FOUR("x.x.") "\nhat: " FOUR("xxxx") "\n" \
               "open: " FOUR("x...") "\ncrash: " FOUR("x...") "\n"
 
 /* The two permitted upper textures: three built-in mono lines, or a
  * six-note string chord with tails between strikes. Both play percussion. */
 static const char reading_lines[] =
-    "format 1\ntitle Shapes callback load\nkey a minor\ntempo 240\nrise 0\n"
+    "format 1\ntitle Shapes callback load\nkey a minor\ntempo 300\nrise 0\n"
     "[sound sequence]\nwave square\nwidth 0.5\npwm 0.3\ndetune 7\nlfo cutoff\ncutoff 900\n"
     "[sound lead]\nwave saw\ninterval 12\nnoise 0.12\nsub 0.3\ncutoff 3000\n"
     "[sound bass]\nwave square\nlfo width\nsub 0.3\ndetune 7\n"
     "[all]\nbars 1\nwind 0.4\necho 3\n"
-    "sequence: a3:4 e4:4 a4:4 c5:4\n"
-    "lead: a4:4 c5:4 e5:4 a5:4\n"
-    "bass: a2:4 e3:4 a2:4 c3:4\n"
+    MODULATION
+    "sequence: " FOUR("a3:1/2 e4:1/2 g4:1/2 a4:1/2 c5:1/2 a4:1/2 g4:1/2 e4:1/2 ") "\n"
+    "lead: " FOUR("a4:1/2 c5:1/2 e5:1/2 g5:1/2 a5:1/2 e5:1/2 c5:1/2 e5:1/2 ") "\n"
+    "bass: " FOUR("a2:1/2 e3:1/2 a2:1/2 c3:1/2 e3:1/2 a2:1/2 e3:1/2 a2:1/2 ") "\n"
     DRUMS;
 
 static const char reading_strings[] =
-    "format 1\ntitle Strings callback load\nkey a minor\ntempo 240\nrise 0\n"
+    "format 1\ntitle Strings callback load\nkey a minor\ntempo 300\nrise 0\n"
     "[all]\nbars 1\nwind 0.4\necho 3\n"
+    MODULATION
     "strings: " BAR_6 "\n"
     DRUMS "clap: " FOUR("x...") "\n";
 
@@ -79,11 +84,11 @@ static void reading_budget(const char *scenario, uint32_t block, bool strings) {
     TASound *audio = a ? ta_sound_create_score(RATE, a, 0) : ta_sound_create(RATE, &scene);
     assert(audio);
     float pcm[2 * 256];
-    // At 240 BPM all melodic tracks start together every 12,000 frames.
-    // Align the decks so the incoming and outgoing peaks share a callback.
-    const uint32_t beat = RATE / 4;
-    for (uint32_t at = 0; at < beat;) {
-        uint32_t take = beat - at < block ? beat - at : block;
+    // Preserve the scene reference interval. At 300 BPM this is five
+    // score steps, so every switch aligns the two melodic starts.
+    const uint32_t interval = RATE / 4;
+    for (uint32_t at = 0; at < interval;) {
+        uint32_t take = interval - at < block ? interval - at : block;
         assert(ta_sound_render(audio, pcm, take, block) == TA_SOUND_OK);
         at += take;
     }
@@ -96,10 +101,10 @@ static void reading_budget(const char *scenario, uint32_t block, bool strings) {
     for (size_t i = 0; i < count; i++) {
         if (!solo && i % calls_per_fade == 0) {
             if (i != 0) {
-                // Pad the incoming deck to its next downbeat, after all
+                // Pad the incoming deck to an aligned step, after all
                 // four short cues have ended. None of that padding is timed.
-                for (uint32_t tail = calls_per_fade * block; tail < beat;) {
-                    uint32_t take = beat - tail < block ? beat - tail : block;
+                for (uint32_t tail = calls_per_fade * block; tail < interval;) {
+                    uint32_t take = interval - tail < block ? interval - tail : block;
                     assert(ta_sound_render(audio, pcm, take, block) == TA_SOUND_OK);
                     tail += take;
                 }
@@ -110,7 +115,7 @@ static void reading_budget(const char *scenario, uint32_t block, bool strings) {
                 : ta_sound_apply_state(audio, forward ? &other : &scene, "immediate", TA_SOUND_NEXT, NULL);
             assert(rc == TA_SOUND_OK);
         }
-        if ((!solo && i % calls_per_fade == 0) || (solo && i % (beat / block + 1) == 0)) {
+        if ((!solo && i % calls_per_fade == 0) || (solo && i % (interval / block + 1) == 0)) {
             for (size_t cue = 0; cue < 4; cue++) {
                 assert(ta_sound_trigger(audio, "craquement", TA_SOUND_NEXT, NULL) == TA_SOUND_OK);
             }
