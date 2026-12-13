@@ -28,13 +28,13 @@ candidate in either sketch starts at 1:24. All commands below render the
 same 24-second duration without finishing or loudness normalization.
 
 ```bash
-cargo run -p traceline-ambient --release --example render -- \
+cargo run -p traceline-score --release --example render -- \
   --piece crates/ambient/pieces/nebula-7.txt \
   --seed 1 --rate 48000 --bits 16 --from 0:36 --minutes 0.4 \
   --out target/ambient/nebula-vii-current.wav
 
 for sketch in a b; do
-  cargo run -p traceline-ambient --release --example render -- \
+  cargo run -p traceline-score --release --example render -- \
     --piece crates/ambient/pieces/sketches/nebula-vii-$sketch.txt \
     --seed 1 --rate 48000 --bits 16 --from 1:24 --minutes 0.4 \
     --out target/ambient/nebula-vii-$sketch.wav
@@ -48,7 +48,7 @@ not a controlled measurement of chords alone. To hear the new section
 live, including its approach and closing breath:
 
 ```bash
-cargo run -p traceline-ambient --release --features playback \
+cargo run -p traceline-score --release --features playback \
   --example play -- --piece crates/ambient/pieces/sketches/nebula-vii-a.txt \
   --seed 1 --stereo --from 1:18
 ```
@@ -63,7 +63,7 @@ album's 12-second fade. They do not edit `playlists/nebula.txt`. They fix
 both entries to seed 1 so the three auditions use the same loops.
 
 ```bash
-cargo run -p traceline-ambient --release --features playback \
+cargo run -p traceline-score --release --features playback \
   --example play -- \
   --playlist crates/ambient/pieces/sketches/nebula-vii-current.playlist \
   --seed 1 --stereo
@@ -75,7 +75,7 @@ To export each audition instead:
 
 ```bash
 for version in current a b; do
-  cargo run -p traceline-ambient --release --example render -- \
+  cargo run -p traceline-score --release --example render -- \
     --playlist crates/ambient/pieces/sketches/nebula-vii-$version.playlist \
     --seed 1 --rate 48000 --bits 16 \
     --out target/ambient/nebula-vii-$version-into-viii.wav

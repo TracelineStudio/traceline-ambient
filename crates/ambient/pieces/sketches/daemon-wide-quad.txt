@@ -21,7 +21,7 @@
 # as the one. It plays the first refrain, then the riff.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback,soundfont \
+#   cargo run -p traceline-score --release --features playback,soundfont \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/daemon-wide-quad.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2 \

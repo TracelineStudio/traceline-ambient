@@ -22,7 +22,7 @@
 # close, and this sketch keeps the ending it had before.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback,soundfont \
+#   cargo run -p traceline-score --release --features playback,soundfont \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/epic-lift.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2

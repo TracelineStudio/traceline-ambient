@@ -20,7 +20,7 @@
 # one kept is « pads-both.txt », which has both pads.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/pads-grit.txt
 

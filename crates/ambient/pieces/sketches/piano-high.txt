@@ -13,7 +13,7 @@
 # The engine's own piano plays it, the one measured on a recorded grand
 # (see tools/piano-model/README.md):
 #
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/sketches/piano-high.txt
 #
 # With a bank, the bank's piano does: build with the soundfont feature

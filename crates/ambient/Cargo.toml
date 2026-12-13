@@ -1,5 +1,5 @@
 [package]
-name = "traceline-ambient"
+name = "traceline-score"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -7,7 +7,7 @@ authors.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Ambient and lofi music from plain text: a seeded, allocation-free engine that plays written, generated and groove pieces."
+description = "Music from plain text: a seeded, allocation-free engine that plays written, generated and groove pieces."
 
 # The engine has no dependencies on purpose: it is arithmetic on buffers it
 # owns. Sending those buffers to a sound card is the `playback` feature, kept

@@ -13,7 +13,7 @@
 # was: taken, and in the piece.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback,soundfont \
+#   cargo run -p traceline-score --release --features playback,soundfont \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/daemon-vary-last.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2

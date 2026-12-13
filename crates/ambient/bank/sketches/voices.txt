@@ -14,7 +14,7 @@
 #
 # It is laid over our bank, which lacks the second. To build it, the general
 # bank once fetched by ../fetch.sh:
-#   cargo run -p traceline-ambient --release --features soundfont \
+#   cargo run -p traceline-score --release --features soundfont \
 #       --example bank -- crates/ambient/bank/sketches/voices.txt \
 #       --out target/ambient/sketches/voices.sf2
 

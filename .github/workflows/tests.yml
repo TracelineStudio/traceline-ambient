@@ -18,5 +18,5 @@ jobs:
         uses: actions/checkout@v4
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
-      - name: Run ambient tests
-        run: cargo test -p traceline-ambient
+      - name: Run engine tests
+        run: cargo test -p traceline-score

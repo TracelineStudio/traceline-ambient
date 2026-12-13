@@ -886,9 +886,9 @@ There is nothing to play among the sketches. The pieces they are written
 from:
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --piece crates/ambient/pieces/shore.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/shore.txt
 ```
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --piece crates/ambient/pieces/mirage.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/mirage.txt
 ```

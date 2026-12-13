@@ -5,7 +5,7 @@
 # and a bass, and back.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/shore.txt
 
 format 1

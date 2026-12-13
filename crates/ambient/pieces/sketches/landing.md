@@ -84,15 +84,15 @@ comes in at 0:36, on a head that closes at home; the bridge is at 1:00;
 and the head with everyone comes back at 1:24, and closes open.
 
 ```bash
-cargo run -p traceline-ambient --release --example render -- --piece crates/ambient/pieces/sketches/landing-major.txt --bits 16 --minutes 1.8 --out target/ambient/sketches/landing-major.wav
+cargo run -p traceline-score --release --example render -- --piece crates/ambient/pieces/sketches/landing-major.txt --bits 16 --minutes 1.8 --out target/ambient/sketches/landing-major.wav
 ```
 
 ```bash
-cargo run -p traceline-ambient --release --example render -- --piece crates/ambient/pieces/sketches/landing-minor.txt --bits 16 --minutes 1.8 --out target/ambient/sketches/landing-minor.wav
+cargo run -p traceline-score --release --example render -- --piece crates/ambient/pieces/sketches/landing-minor.txt --bits 16 --minutes 1.8 --out target/ambient/sketches/landing-minor.wav
 ```
 
 ```bash
-cargo run -p traceline-ambient --release --example render -- --piece crates/ambient/pieces/sketches/landing-lydian.txt --bits 16 --minutes 1.8 --out target/ambient/sketches/landing-lydian.wav
+cargo run -p traceline-score --release --example render -- --piece crates/ambient/pieces/sketches/landing-lydian.txt --bits 16 --minutes 1.8 --out target/ambient/sketches/landing-lydian.wav
 ```
 
 The three are not at the same level: over bars 5 to 28, *major* is 1.6
@@ -101,15 +101,15 @@ dB under *lydian*, and 1.3 under *minor*.
 Each sketch, for as long as it is left to play:
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --piece crates/ambient/pieces/sketches/landing-major.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/sketches/landing-major.txt
 ```
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --piece crates/ambient/pieces/sketches/landing-minor.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/sketches/landing-minor.txt
 ```
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --piece crates/ambient/pieces/sketches/landing-lydian.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/sketches/landing-lydian.txt
 ```
 
 ## What the writing ran into

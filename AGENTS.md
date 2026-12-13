@@ -1,6 +1,6 @@
 # AGENTS.md
 
-The operating guide for coding agents working on Traceline Ambient.
+The operating guide for coding agents working on Traceline Score.
 `.claude/CLAUDE.md` imports this file rather than copying it; other tools
 read it directly. There is one copy of shared knowledge, on purpose.
 
@@ -9,10 +9,10 @@ is a pointer: see *Where to look next*.
 
 ## What this is
 
-A tool for making ambient and lofi music in plain text, in Rust: pieces
+A tool for writing and playing music in plain text, in Rust: pieces
 written note by note, generated as loops, or played by a lofi band, and
 music the engine composes by itself from a seed. The engine is
-`crates/ambient` (`traceline-ambient`), with its tools as examples. A
+`crates/ambient` (`traceline-score`), with its tools as examples. A
 standalone GPUI desktop player lives in `crates/player`; its README owns
 its setup, controls and checks. The workspace defaults to the engine.
 The top of `crates/ambient/src/lib.rs` is the map of the modules and says
@@ -92,7 +92,7 @@ talks to the sound card: on Linux it needs the ALSA headers
 **Check the clone.** No bank is needed for this:
 
 ```bash
-cargo test -p traceline-ambient
+cargo test -p traceline-score
 ```
 
 **The banks of sampled instruments.** The binary files are not kept in
@@ -130,13 +130,13 @@ recipe by the same command, without fetching anything. To see what a
 SoundFont holds, and so what a recipe can take from it:
 
 ```bash
-cargo run -p traceline-ambient --release --features soundfont --example bank -- --list target/ambient/bank-sources/MuseScore_General.sf2
+cargo run -p traceline-score --release --features soundfont --example bank -- --list target/ambient/bank-sources/MuseScore_General.sf2
 ```
 
 **Hear that it works.** One piece on sampled instruments, with both banks:
 
 ```bash
-cargo run -p traceline-ambient --release --features playback,soundfont --example play -- --piece crates/ambient/pieces/chapel.txt --soundfont target/ambient/traceline-ambient.sf2 --soundfont target/ambient/traceline-ambient-detailed.sf2
+cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece crates/ambient/pieces/chapel.txt --soundfont target/ambient/traceline-ambient.sf2 --soundfont target/ambient/traceline-ambient-detailed.sf2
 ```
 
 As it starts, `play` says what plays each part: a part « played by »
@@ -148,11 +148,11 @@ playlist rendered twice, for loudspeakers and for headphones; the MP3
 needs `lame`:
 
 ```bash
-cargo run -p traceline-ambient --release --example render -- --playlist crates/ambient/playlists/nebula.txt --bits 16 --out target/ambient/album/Nebula.wav
+cargo run -p traceline-score --release --example render -- --playlist crates/ambient/playlists/nebula.txt --bits 16 --out target/ambient/album/Nebula.wav
 ```
 
 ```bash
-cargo run -p traceline-ambient --release --example render -- --playlist crates/ambient/playlists/nebula.txt --bits 16 --binaural --out target/ambient/album/Nebula-binaural.wav
+cargo run -p traceline-score --release --example render -- --playlist crates/ambient/playlists/nebula.txt --bits 16 --binaural --out target/ambient/album/Nebula-binaural.wav
 ```
 
 ```bash
@@ -168,16 +168,16 @@ give each session its own clone.
 Run from the root of the repository.
 
 ```bash
-cargo test -p traceline-ambient --features soundfont
+cargo test -p traceline-score --features soundfont
 ```
 
 ```bash
-cargo clippy -p traceline-ambient --all-targets --features soundfont,playback
+cargo clippy -p traceline-score --all-targets --features soundfont,playback
 ```
 
 - The suite renders audio, and is built optimised so that it takes about
   half a minute. Tests live in the module they test: run that module's
-  while working, as in `cargo test -p traceline-ambient notation::`, and
+  while working, as in `cargo test -p traceline-score notation::`, and
   the whole suite before handing over.
 - Tests marked `ignored` are measurements, run by hand with
   `-- --ignored --nocapture` when a number is wanted.

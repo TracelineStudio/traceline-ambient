@@ -11,7 +11,7 @@
 # and found good. It is kept here until it has a title of its own.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/sketches/tidewater.txt
 
 format 1

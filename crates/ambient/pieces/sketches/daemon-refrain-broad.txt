@@ -12,7 +12,7 @@
 # Nothing in it has been heard yet. The levels are set by measure.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback,soundfont \
+#   cargo run -p traceline-score --release --features playback,soundfont \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/daemon-refrain-broad.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2

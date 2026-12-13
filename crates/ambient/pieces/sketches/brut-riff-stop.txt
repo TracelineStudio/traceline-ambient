@@ -23,7 +23,7 @@
 # existing riff is not something a measure can say.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/brut-riff-stop.txt
 

@@ -11,7 +11,7 @@
 # accent, on the second beat of its bars on E.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/brut-theme-stops.txt
 

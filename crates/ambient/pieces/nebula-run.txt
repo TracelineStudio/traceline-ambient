@@ -6,7 +6,7 @@
 # carry the album's last part, and it stays here as a piece of its own.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/nebula-run.txt
 
 format 1

@@ -11,7 +11,7 @@
 # table-fold: the same chords and the same line on each table.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/sketches/table-fold.txt
 #
 # Two settings make the sound. « table » names the row of shapes.

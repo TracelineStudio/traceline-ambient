@@ -23,7 +23,7 @@
 #
 # Make the recording first: recording-break-source.txt says how. Then
 # play it, from the root of the repository:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/recording-break.txt \
 #       --recording break=target/ambient/recordings/break.wav

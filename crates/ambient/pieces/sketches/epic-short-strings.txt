@@ -25,12 +25,12 @@
 #
 # It needs that bank: without it every line falls on its synthesiser and
 # there is nothing to compare. Build it, the general bank once fetched:
-#   cargo run -p traceline-ambient --release --features soundfont \
+#   cargo run -p traceline-score --release --features soundfont \
 #       --example bank -- crates/ambient/bank/sketches/short-strings.txt \
 #       --out target/ambient/sketches/short-strings.sf2
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback,soundfont \
+#   cargo run -p traceline-score --release --features playback,soundfont \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/epic-short-strings.txt \
 #       --soundfont target/ambient/sketches/short-strings.sf2

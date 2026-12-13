@@ -10,4 +10,4 @@ publish.workspace = true
 crate-type = ["staticlib"]
 
 [dependencies]
-traceline-ambient = { path = "../ambient", default-features = false, features = ["soundfont"] }
+traceline-score = { path = "../ambient", default-features = false, features = ["soundfont"] }

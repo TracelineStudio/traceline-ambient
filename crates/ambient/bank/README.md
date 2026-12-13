@@ -1,15 +1,17 @@
 # The downloadable SoundFont
 
-The general Traceline Ambient SoundFont is made from the pinned
+The general SoundFont for Traceline Score is made from the pinned
 MuseScore_General input and the instrument selection in `recipe.txt`.
 It is not the upstream SoundFont and does not include the separate
 piano made by `detailed.txt`. Neither the input nor the built bank
 belongs in Git.
 
 [`soundfont-v0.1.0.json`](soundfont-v0.1.0.json) pins the first package.
-The recipe SHA-256 identifies the exact revision of the selection; the
-release tag identifies the source commit with the builder and notice.
-The descriptor gives the exact byte count and SHA-256 of both assets.
+The recipe SHA-256 identifies the exact revision of the selection. The
+versioned recipe retains the old name in its build example; use
+`fetch.sh` to build it with the renamed package. The release tag
+identifies the source commit with the builder and notice. The descriptor
+gives the exact byte count and SHA-256 of both assets.
 A client pins a descriptor for one version and bundles the notices for
 offline credits. Downloading the bank is optional; the engine's own
 sounds still work without it.
@@ -35,7 +37,7 @@ and `shasum -a 256` on both assets, and `shasum -a 256` on `recipe.txt`;
 check all results against the descriptor. To hear the bank with Chapel:
 
 ```sh
-cargo run -p traceline-ambient --release --features playback,soundfont \
+cargo run -p traceline-score --release --features playback,soundfont \
     --example play -- --piece crates/ambient/pieces/chapel.txt \
     --soundfont target/ambient/traceline-ambient.sf2
 ```

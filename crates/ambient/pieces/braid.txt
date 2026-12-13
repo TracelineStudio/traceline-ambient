@@ -6,7 +6,7 @@
 # « [sound lead2] » or « [sound sequence2] » below and save.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/braid.txt
 
 format 1

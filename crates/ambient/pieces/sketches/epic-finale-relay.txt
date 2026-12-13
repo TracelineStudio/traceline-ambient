@@ -24,7 +24,7 @@
 # pairs were kept, in epic-finale-pairs.txt.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback,soundfont \
+#   cargo run -p traceline-score --release --features playback,soundfont \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/epic-finale-relay.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2

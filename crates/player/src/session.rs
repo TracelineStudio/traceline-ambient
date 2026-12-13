@@ -1,6 +1,6 @@
 use crate::markers::{CaptureContext, Identity, Ledger, SaveWarning};
 use std::path::{Path, PathBuf};
-use traceline_ambient::{Heard, Piece, Player, PositionReader};
+use traceline_score::{Heard, Piece, Player, PositionReader};
 
 #[derive(Clone, Copy)]
 pub enum CompanionScope {

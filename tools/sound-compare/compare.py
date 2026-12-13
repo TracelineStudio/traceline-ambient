@@ -34,7 +34,7 @@ def digest(data):
 
 
 def score_inputs(tree, slug):
-    candidates = [PIECES / f"{slug}{ext}" for ext in (".tlambient", ".txt")]
+    candidates = [PIECES / f"{slug}{ext}" for ext in (".tlscore", ".tlambient", ".txt")]
     if slug == "foundry":
         candidates.append(PIECES / "sketches/foundry.txt")
     score = next((path for path in candidates if (tree / path).is_file()), None)
@@ -143,7 +143,8 @@ def snapshot(revision, tree, toolchain, host):
     archive.unlink()
     target = tree / "target"
     subprocess.run(["cargo", f"+{toolchain}", "build", "--locked", "--release",
-                    "--no-default-features", "-p", "traceline-ambient", "--example", "render",
+                    "--no-default-features", "--manifest-path", "crates/ambient/Cargo.toml",
+                    "--example", "render",
                     "--target", host, "--target-dir", target], cwd=tree, check=True)
     binary = target / host / "release/examples/render"
     return binary.with_suffix(".exe") if sys.platform == "win32" else binary

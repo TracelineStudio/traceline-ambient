@@ -14,7 +14,7 @@
 # The voice is the engine's own, a synthesiser through a mouth: make it
 # first, vocoder-voice.txt says how. Then play this, from the root of
 # the repository:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/cast-voice.txt \
 #       --recording voice=target/ambient/recordings/voice.wav

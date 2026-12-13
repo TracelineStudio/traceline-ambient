@@ -25,7 +25,7 @@ for scene in scifi grotte; do
   for take in cues plain; do
     set --
     if [ "$take" = plain ]; then set -- plain; fi
-    cargo run -p traceline-ambient --release --example reading_sketch -- \
+    cargo run -p traceline-score --release --example reading_sketch -- \
       "$scene" "$style" "$@" > "target/ambient/$scene-$take.f32"
     ffplay -autoexit -nodisp -f f32le -ch_layout stereo -ar 48000 \
       "target/ambient/$scene-$take.f32"

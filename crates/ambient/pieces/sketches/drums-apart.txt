@@ -11,10 +11,10 @@
 # are still one for the six.
 #
 # Play it, then the other:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/drums-apart.txt
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --from six \
 #       --piece crates/ambient/pieces/sketches/drums-three-more.txt
 #

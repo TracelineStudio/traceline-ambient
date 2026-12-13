@@ -6,7 +6,7 @@
 # throbs on the root of each chord.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/nebula-5.txt
 #
 # Or in its place in the album, as one piece of music:

@@ -1,4 +1,4 @@
-# iPhone player prototype
+# Traceline Score iPhone player prototype
 
 The iOS 17 and later prototype plays the shipped scores from
 `crates/ambient/pieces/` with the same Rust engine as the desktop player.
@@ -23,8 +23,9 @@ work uses its authored playlist, including Blazing Rides, which is not
 an album. An `album` line in a score only reads shared notation. Shared
 notation and sketches are not listed as scores; sketches are not bundled.
 
-Open one `.tlscore` from Files, or tap **Open…** in the player to choose
-`.tlscore`, `.tlambient` or a score `.txt`. Only `.tlscore` is registered
+Save new scores as `.tlscore` in a text editor. Open one from Files, or
+tap **Open…** in the player to choose `.tlscore`, `.tlambient` or a score
+`.txt`. Only `.tlscore` is registered
 as a document type. An opened score appears stopped; tap **Play** to start
 it. A cancelled picker or unreadable score leaves playback alone. A file
 that needs shared notation names its companion in the error; choose a

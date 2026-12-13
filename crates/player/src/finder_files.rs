@@ -8,7 +8,7 @@ use std::{
     path::{Path, PathBuf},
     sync::Arc,
 };
-use traceline_ambient::Piece;
+use traceline_score::Piece;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct FileStamp {

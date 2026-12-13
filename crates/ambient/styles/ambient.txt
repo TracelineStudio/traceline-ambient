@@ -7,7 +7,7 @@
 # is the tape-loop method of Brian Eno's « Music for Airports ».
 #
 # Change a number and play the file to hear the difference:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/styles/ambient.txt
 
 format 1

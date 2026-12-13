@@ -9,7 +9,7 @@
 # after « or ». The player says who plays what.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback,soundfont \
+#   cargo run -p traceline-score --release --features playback,soundfont \
 #       --example play -- --piece crates/ambient/pieces/chapel.txt \
 #       --soundfont path/to/a-general-bank.sf2
 

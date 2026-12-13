@@ -19,7 +19,7 @@
 # plays them: 0.38 for 0.48.
 #
 # One after the other:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/check-harmony-horizon.txt
 #

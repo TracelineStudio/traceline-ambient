@@ -7,7 +7,7 @@
 # note, and it is the one joyful passage of the album.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/nebula-6.txt
 #
 # Or after the first five parts, as one piece of music:

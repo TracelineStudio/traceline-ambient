@@ -4,7 +4,7 @@
 # and a plucked string runs through a chord now and then.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/cloister.txt
 
 format 1

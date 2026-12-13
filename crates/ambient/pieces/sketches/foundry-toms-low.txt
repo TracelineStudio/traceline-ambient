@@ -7,7 +7,7 @@
 # ». Heard after the synthesiser's toms and beside the other: not kept.
 #
 # Play it, with the bank:
-#   cargo run -p traceline-ambient --release \
+#   cargo run -p traceline-score --release \
 #       --features playback,soundfont --example play -- \
 #       --piece crates/ambient/pieces/sketches/foundry-toms-low.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2

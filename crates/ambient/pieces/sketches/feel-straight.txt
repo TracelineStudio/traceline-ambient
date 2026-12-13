@@ -7,7 +7,7 @@
 # alike, so that what is compared is only where each track sits.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/sketches/feel-straight.txt
 #
 # The amounts are shares of a step, a sixteenth note: at this tempo a

@@ -10,7 +10,7 @@
 # period; the four periods share no measure.
 #
 # Kept as a sketch. Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/hour-events.txt
 

@@ -6,7 +6,7 @@
 #
 # Make the recording, from the root of the repository:
 #   mkdir -p target/ambient/recordings
-#   cargo run -p traceline-ambient --release --example render -- \
+#   cargo run -p traceline-score --release --example render -- \
 #       --piece crates/ambient/pieces/sketches/vocoder-voice.txt \
 #       --from 0:03.5 --minutes 0.075 --bits 16 \
 #       --out target/ambient/recordings/voice.wav

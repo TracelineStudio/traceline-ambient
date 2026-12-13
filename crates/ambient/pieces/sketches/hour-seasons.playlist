@@ -5,7 +5,7 @@
 # is and how bright. Each season takes two minutes to come in.
 #
 # It has no end of its own: render it for sixty minutes.
-#   cargo run -p traceline-ambient --release --example render -- \
+#   cargo run -p traceline-score --release --example render -- \
 #       --playlist crates/ambient/pieces/sketches/hour-seasons.playlist \
 #       --minutes 60 --bits 16 --out target/ambient/sketches/hour-seasons.wav
 

@@ -5,7 +5,7 @@
 # not heard at all.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/nebula-2.txt
 #
 # Or in its place in the album, as one piece of music:

@@ -3,7 +3,7 @@
 //! music without the cues.
 
 use std::io::{self, Write};
-use traceline_ambient::{
+use traceline_score::{
     seed_from_text, Intensity, Scene, SoundEngine, SoundEvent, SoundState, Style,
 };
 

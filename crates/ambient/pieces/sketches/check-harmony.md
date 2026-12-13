@@ -98,11 +98,11 @@ A take is picked by chance, so a place in one take of eight is not heard
 by playing the piece once. The two sketches write the takes out:
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --piece crates/ambient/pieces/sketches/check-harmony-horizon.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/sketches/check-harmony-horizon.txt
 ```
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --piece crates/ambient/pieces/sketches/check-harmony-joy.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/sketches/check-harmony-joy.txt
 ```
 
 The first plays `written` then `take`. The second plays `written`, `take`
@@ -178,7 +178,7 @@ ordinary tensions on that chord. Nebula VIII has four of the six, in bar 7
 of `rise` and bar 4 of `chase`:
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --piece crates/ambient/pieces/nebula-8.txt --loop rise --solo lead,strings
+cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/nebula-8.txt --loop rise --solo lead,strings
 ```
 
 A mark here would mark what the pieces are made of. As a list it says

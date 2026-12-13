@@ -1,7 +1,7 @@
 //! Independent PCM reference for the Kotlin Attic APK's emulator check.
 
 use std::io::{self, Write};
-use traceline_ambient::{AmbientConfig, AmbientEngine, Piece};
+use traceline_score::{AmbientConfig, AmbientEngine, Piece};
 
 fn main() -> io::Result<()> {
     let mut args = std::env::args().skip(1);

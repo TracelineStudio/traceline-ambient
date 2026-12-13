@@ -14,7 +14,7 @@
 # the end of a phrase: only how much of the beat there is.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/nebula-beat-grow.txt
 

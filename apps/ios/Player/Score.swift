@@ -52,8 +52,10 @@ struct Score: Equatable, Identifiable, Sendable {
         Self(id: "tide", title: "Tide"),
     ]
 
+    static let filenameExtensions = ["tlscore", "tlambient", "txt"]
+
     func url() throws -> URL {
-        for suffix in ["tlambient", "txt"] {
+        for suffix in Self.filenameExtensions {
             if let url = Bundle.main.url(forResource: id, withExtension: suffix, subdirectory: "pieces") { return url }
         }
         throw PlayerError.missingScore

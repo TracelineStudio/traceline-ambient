@@ -47,7 +47,7 @@
 # to 4.8, the slowest of the singers measured. Heard: better.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/voice-cords.txt
 

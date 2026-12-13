@@ -41,7 +41,7 @@
 # the author put the theme back on the bar. The sketch is kept.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/nebula-eight-upbeat.txt
 

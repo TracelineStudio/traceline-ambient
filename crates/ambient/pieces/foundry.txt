@@ -165,7 +165,7 @@
 # is gone, and at -7 it comes back.
 #
 # Play it, with the bank, for its guitar and its drums:
-#   cargo run -p traceline-ambient --release \
+#   cargo run -p traceline-score --release \
 #       --features playback,soundfont --example play -- \
 #       --piece crates/ambient/pieces/foundry.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2

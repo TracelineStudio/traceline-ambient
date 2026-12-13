@@ -6,9 +6,9 @@
 # the voices being a little out of tune with themselves on purpose.
 #
 # Play it, then the shipped piece, with the same seed:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/sketches/cloister-equal.txt
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/cloister.txt
 
 format 1

@@ -11,7 +11,7 @@
 # lines and nothing else: the notes fall where they fell.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/sketches/touch-hand.txt
 #
 # « uneven » is a share of a note's written strength, from 0 to 0.5, for

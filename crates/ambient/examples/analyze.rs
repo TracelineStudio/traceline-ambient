@@ -2,7 +2,7 @@
 //! a rendered piece with a reference recording.
 //!
 //! ```text
-//! cargo run -p traceline-ambient --release --example analyze -- \
+//! cargo run -p traceline-score --release --example analyze -- \
 //!     target/ambient/7-neutral.wav target/ambient/refs/some-track.wav
 //! ```
 //!
@@ -214,12 +214,12 @@ fn measure(given: &str) -> Result<Measures, String> {
         .zip(&sound.right)
         .flat_map(|(l, r)| [*l, *r])
         .collect();
-    let mut meter = traceline_ambient::finish::Meter::new(sound.rate);
+    let mut meter = traceline_score::finish::Meter::new(sound.rate);
     meter.hear(&pairs);
     row("loudness (LUFS)", format!("{:.1}", meter.loudness()));
     row(
         "true peak (dB)",
-        format!("{:.1}", traceline_ambient::finish::true_peak(&pairs)),
+        format!("{:.1}", traceline_score::finish::true_peak(&pairs)),
     );
 
     // How much the level breathes: the spread of three-second loudness.

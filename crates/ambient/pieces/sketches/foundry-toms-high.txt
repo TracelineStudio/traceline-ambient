@@ -8,7 +8,7 @@
 # other: this one is kept, and « foundry.txt » has taken these toms.
 #
 # Play it, with the bank:
-#   cargo run -p traceline-ambient --release \
+#   cargo run -p traceline-score --release \
 #       --features playback,soundfont --example play -- \
 #       --piece crates/ambient/pieces/sketches/foundry-toms-high.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2

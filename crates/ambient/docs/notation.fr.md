@@ -42,7 +42,7 @@ commandes.
 ## Jouer un morceau
 
 ```bash
-cargo run -p traceline-ambient --release --features playback --example play -- --piece crates/ambient/pieces/nebula-1.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/nebula-1.txt
 ```
 
 Le lecteur relit le fichier à chaque enregistrement, sans couper le son :
@@ -111,11 +111,11 @@ Il joue deux mesures d'un accord de do majeur aux cordes, indéfiniment.
 
 ## Le fichier
 
-Utilisez `mon-morceau.tlscore` pour ouvrir un morceau depuis le Finder ou
-Fichiers dans le lecteur installé. Le fichier reste du texte UTF-8 avec
-`format 1` ; l'extension ne change ni la notation ni la musique, et le
-lecteur attend la commande de lecture. Les morceaux `.tlambient` et `.txt`
-s'ouvrent toujours manuellement. Le dialogue Open du lecteur de bureau et
+Enregistrez un nouveau morceau sous `mon-morceau.tlscore` dans votre
+éditeur de texte. Ce fichier texte UTF-8 au `format 1` s'ouvre depuis
+le Finder ou Fichiers dans le lecteur installé. L'extension ne change
+ni la notation ni la musique, et le lecteur attend la commande de lecture.
+Les morceaux `.tlambient` et `.txt` s'ouvrent toujours manuellement. Le dialogue Open du lecteur de bureau et
 les outils en ligne de commande acceptent toute extension. Gardez les noms
 fournis et les références aux albums inchangés. Renommer ou déplacer un
 morceau le sépare de ses notes d'écoute dans le lecteur de bureau. Les
@@ -395,7 +395,7 @@ Trois passages identiques dans `pieces/sketches/wind-breeze.txt`,
 Les comparer dans le mixage, puis ajouter `--solo wind` pour le vent seul :
 
 ```bash
-cargo run -p traceline-ambient --release --features playback \
+cargo run -p traceline-score --release --features playback \
     --example play -- \
     --piece crates/ambient/pieces/sketches/wind-breeze.txt
 ```
@@ -2895,7 +2895,7 @@ fichier à part (`.sf2`), que le moteur ne fournit pas : on lui en donne une
 au moment de jouer, par `--soundfont FICHIER.sf2` sur les exemples.
 
 ```bash
-cargo run -p traceline-ambient --release --features playback,soundfont --example play -- --piece crates/ambient/pieces/chapel.txt --soundfont chemin/vers/une-banque.sf2
+cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece crates/ambient/pieces/chapel.txt --soundfont chemin/vers/une-banque.sf2
 ```
 
 Les noms compris sont `piano`, `electric-piano`, `harpsichord`, `celesta`, `glockenspiel`, `music-box`, `vibraphone`, `marimba`, `tubular-bells`, `organ`, `accordion`, `guitar`, `steel-guitar`, `double-bass`, `violin`, `viola`, `cello`, `contrabass`, `tremolo-strings`, `pizzicato`, `harp`, `timpani`, `string-section`, `short-strings`, `choir`, `trumpet`, `trombone`, `tuba`, `muted-trumpet`, `horn`, `oboe`, `english-horn`, `bassoon`, `clarinet`, `flute`, `pan-flute`, `warm-pad`, `halo-pad`, `crystal`. Tout autre instrument d'une banque générale
@@ -2946,7 +2946,7 @@ sans alourdir la première banque : le morceau s'écrit de la même façon,
 `instrument sampled piano`, et se joue avec ou sans la deuxième banque.
 
 ```bash
-cargo run -p traceline-ambient --release --features playback,soundfont --example play -- --piece chemin/vers/un-morceau.txt --soundfont target/ambient/traceline-ambient.sf2 --soundfont target/ambient/traceline-ambient-detailed.sf2
+cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece chemin/vers/un-morceau.tlscore --soundfont target/ambient/traceline-ambient.sf2 --soundfont target/ambient/traceline-ambient-detailed.sf2
 ```
 
 La nôtre se fabrique à partir de `crates/ambient/bank/detailed.txt`, comme

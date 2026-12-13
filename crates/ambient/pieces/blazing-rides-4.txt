@@ -33,7 +33,7 @@
 # piece played through. The levels are set by measure.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback,soundfont \
+#   cargo run -p traceline-score --release --features playback,soundfont \
 #       --example play -- --piece crates/ambient/pieces/blazing-rides-4.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2
 

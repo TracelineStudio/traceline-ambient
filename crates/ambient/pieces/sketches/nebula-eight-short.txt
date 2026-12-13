@@ -19,7 +19,7 @@
 # the lead, are spread over fifteen bars where they had sixteen.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/nebula-eight-short.txt
 

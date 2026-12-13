@@ -14,7 +14,7 @@
 # a figure of a bar, said and said again a little changed.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback \
+#   cargo run -p traceline-score --release --features playback \
 #       --example play -- --piece crates/ambient/pieces/sketches/landing-theme-riff.txt
 
 format 1

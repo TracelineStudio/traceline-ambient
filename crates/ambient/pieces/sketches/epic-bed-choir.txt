@@ -13,7 +13,7 @@
 # it stands where the piece's own stood. The piece itself is not changed.
 #
 # Play it:
-#   cargo run -p traceline-ambient --release --features playback,soundfont \
+#   cargo run -p traceline-score --release --features playback,soundfont \
 #       --example play -- \
 #       --piece crates/ambient/pieces/sketches/epic-bed-choir.txt \
 #       --soundfont target/ambient/traceline-ambient.sf2
