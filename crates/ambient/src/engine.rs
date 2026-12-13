@@ -222,7 +222,6 @@ struct Lofi {
     groove: Groove,
     band: Band,
     reading_band: Option<ReadingBand>,
-    used_reading_band: bool,
     events: Events<crate::groove::Event>,
     /// The frame at which the next step falls.
     clock: StepClock,
@@ -1397,7 +1396,6 @@ impl AmbientEngine {
             },
             groove: Groove::new(Rng::new(groove_seed), rules.unwrap_or_else(Rules::lofi)),
             reading_band: None,
-            used_reading_band: false,
             events: Events::new(),
             clock: StepClock::default(),
             driven: banded,
@@ -2766,15 +2764,11 @@ impl AmbientEngine {
         let mut place_step = None;
         let mut heard_band = heard_band;
         let new_synthetic = self.place.has_reading_place();
-        let mut any_synthetic = new_synthetic;
-        let mut any_recorded = !new_synthetic;
         let mut synthetic = f32::from(new_synthetic);
         let mut train = f32::from(self.place.train());
         if let Some(fade) = &self.place_fade {
             let enter = fade.enter();
             let old_synthetic = fade.has_reading_place();
-            any_synthetic |= old_synthetic;
-            any_recorded |= !old_synthetic;
             synthetic = synthetic * enter + f32::from(old_synthetic) * (1.0 - enter);
             train = train * enter + f32::from(fade.train()) * (1.0 - enter);
         }
@@ -2789,14 +2783,11 @@ impl AmbientEngine {
                 lofi.groove.advance(&harmony, fullness, &mut lofi.events);
                 if !self.skimming {
                     for event in lofi.events.iter() {
-                        if any_recorded || matches!(event, crate::groove::Event::Bass { .. }) {
-                            lofi.band.play(event);
-                        }
-                        if any_synthetic {
-                            if let Some(players) = &mut lofi.reading_band {
-                                players.play(event);
-                                lofi.used_reading_band = true;
-                            }
+                        lofi.band.play(event);
+                        // Both timbres follow the same notes even while one
+                        // is silent: a fade can start between two attacks.
+                        if let Some(players) = &mut lofi.reading_band {
+                            players.play(event);
                         }
                     }
                 }
@@ -2810,7 +2801,6 @@ impl AmbientEngine {
                     heard_band,
                     lofi.reading_band
                         .as_mut()
-                        .filter(|_| lofi.used_reading_band)
                         .map(|players| (players, synthetic)),
                 );
                 band = frame.direct;
@@ -3543,6 +3533,77 @@ impl Tracks {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lofi_reading_timbres_both_sustain_keys_between_attacks() {
+        // The approved reading fade must not stop a held Lofi chord while
+        // only its timbre changes. Keep the same harmony on both solo runs.
+        use crate::Scene;
+        let rate = 8_000u32;
+        let r = rate as usize;
+        let seed = crate::seed_from_text("4f2a91");
+        let config = AmbientConfig {
+            seed,
+            sample_rate: rate,
+            style: Style::Lofi,
+            atmosphere: Atmosphere::TAVERN,
+            ..AmbientConfig::default()
+        };
+        let player = |scene| {
+            let mut engine = AmbientEngine::new(config);
+            engine.prepare_reading_scene(scene, seed, 0.5);
+            engine.hear_at_once(Heard::only(None, &["keys"]).unwrap());
+            engine
+        };
+        let taken = |engine: &mut AmbientEngine, frames| {
+            let mut out = vec![0.0; frames * 2];
+            engine.render(&mut out);
+            out
+        };
+        let rms = |pcm: &[f32]| (pcm.iter().map(|x| x * x).sum::<f32>() / pcm.len() as f32).sqrt();
+        let (old, new) = (Scene::Taverne, Scene::Train);
+        let mut keys = player(old);
+        let actual_step = keys.lofi.as_ref().unwrap().groove.step_seconds() * f64::from(rate);
+        let frames = 8 * r;
+        let recorded = taken(&mut keys, frames);
+        let synthetic = taken(&mut player(new), frames);
+        let fade = r / 20;
+        let keep = r / 50;
+        let (at, floor) = (4..40)
+            .filter_map(|step| {
+                // Measure at the back of a step, but finish before the next
+                // grid line, so a newly struck note cannot rescue the fade.
+                let end = ((step + 1) as f64 * actual_step).floor() as usize - 2;
+                if end >= frames {
+                    return None;
+                }
+                let at = end - fade - keep;
+                let range = 2 * (at + fade)..2 * end;
+                let floor = rms(&recorded[range.clone()]).min(rms(&synthetic[range]));
+                Some((at, floor))
+            })
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .unwrap();
+        assert!(floor > 0.015, "unusable held-chord witness: {floor}");
+        for (from, to, witness) in [(old, new, &synthetic), (new, old, &recorded)] {
+            let mut engine = player(from);
+            taken(&mut engine, at);
+            engine.glide_atmosphere(
+                Atmosphere::TAVERN,
+                PlaceSound::for_reading(to, seed, f64::from(rate), 0.5),
+                fade as u32,
+            );
+            let got = taken(&mut engine, fade + keep);
+            let post = rms(&got[2 * fade..]);
+            let held = rms(&witness[2 * (at + fade)..2 * (at + fade + keep)]);
+            assert!(
+                post > 0.72 * held,
+                "{from:?} to {to:?}: {post} vs uninterrupted {held}"
+            );
+            assert!(engine.place_fade.is_none());
+            println!("{from:?} to {to:?}: chord after fade RMS {post:.6}, solo witness {held:.6}");
+        }
+    }
 
     #[test]
     fn folk_uses_major_modes_unless_action_owns_the_harmony() {

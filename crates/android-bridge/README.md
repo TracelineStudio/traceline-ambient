@@ -5,8 +5,8 @@ from a serialized control thread; the app's native callback calls
 `ta_reading_v1_render` directly on the same session. The reading API has no
 JNI render method. The library has no audio output or Oboe/AAudio
 dependency.
-The [reading transport guide][reading] is the canonical list of eight
-scenes, four styles and eight events. The bridge adds no aliases.
+The [reading transport guide][reading] lists the exact scene, style and
+event names. The bridge adds no aliases.
 
 [reading]: ../ambient/docs/reading.md
 
@@ -216,7 +216,9 @@ hardware. Run each score scenario once with `lines` and once with
 peak RSS do not qualify the app mixer, and an emulator does not qualify
 an e-ink reader.
 Repeat the three overlap scenarios with `--reading-budget-live` to time
-live synthesis against its own scene–scene reference.
+live synthesis against its own scene–scene reference. For the matched
+place rows and their `--place PLACE STYLE` arguments, see the
+[reading transport guide][reading].
 
 ## Standalone score playback from Kotlin
 

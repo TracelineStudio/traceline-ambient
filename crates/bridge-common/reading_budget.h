@@ -200,8 +200,12 @@ static void reading_budget(const char *scenario, uint32_t block, bool strings, b
     size_t overruns = 0;
     for (size_t i = 0; i < count; i++) overruns += timing[i] >= period;
     if (live) puts("Overlap: live synthesis (lente)");
-    if (place) printf("Matched place row: %s (%s -> %s), style %s, intensity 5\n",
-                      place, scene.scene, other.scene, style);
+    if (place) {
+        const char *from = first_score ? (strings ? "strings score" : "lines score") : scene.scene;
+        const char *to = second_score ? (strings ? "strings score" : "lines score") : other.scene;
+        printf("Matched place row: %s (%s%s%s), style %s, intensity 5\n",
+               place, from, solo ? "" : " <-> ", solo ? "" : to, style);
+    }
     if (first_score || second_score) printf("Texture: %s\n", strings ? "strings" : "lines");
     printf("%s @ %d Hz / %u frames, %zu calls: p99 %.3f ms, p99.9 %.3f ms, max %.3f ms, period %.3f ms, overruns %zu; process peak RSS KiB before/one/peak=%" PRIu64 "/%" PRIu64 "/%" PRIu64 "; missed cues %" PRIu64 "\n",
            scenario, RATE, block, count, timing[(count * 99 + 99) / 100 - 1] / 1e6, timing[(count * 999 + 999) / 1000 - 1] / 1e6,
@@ -214,12 +218,17 @@ static void reading_budget(const char *scenario, uint32_t block, bool strings, b
 static bool run_budget(int argc, char **argv) {
     if (argc < 2 || (strcmp(argv[1], "--reading-budget") != 0 &&
                      strcmp(argv[1], "--reading-budget-live") != 0)) return false;
-    assert(argc == 4 || argc == 5 || argc == 8);
-    assert(argc == 4 || strcmp(argv[4], "lines") == 0 || strcmp(argv[4], "strings") == 0);
-    assert(argc != 8 || strcmp(argv[5], "--place") == 0);
-    reading_budget(argv[2], (uint32_t)strtoul(argv[3], NULL, 10),
-                   argc >= 5 && strcmp(argv[4], "strings") == 0,
+    int next = 4;
+    bool strings = false;
+    if (next < argc && strcmp(argv[next], "--place") != 0) {
+        assert(strcmp(argv[next], "lines") == 0 || strcmp(argv[next], "strings") == 0);
+        strings = strcmp(argv[next++], "strings") == 0;
+    }
+    bool matched = next < argc;
+    assert(argc >= 4);
+    assert(!matched || (argc == next + 3 && strcmp(argv[next], "--place") == 0));
+    reading_budget(argv[2], (uint32_t)strtoul(argv[3], NULL, 10), strings,
                    strcmp(argv[1], "--reading-budget-live") == 0,
-                   argc == 8 ? argv[6] : NULL, argc == 8 ? argv[7] : NULL);
+                   matched ? argv[next + 1] : NULL, matched ? argv[next + 2] : NULL);
     return true;
 }

@@ -450,12 +450,16 @@ impl Ring {
         };
     }
 
+    fn idle(&self) -> bool {
+        self.gain < 0.00001
+    }
+
     fn tick(&mut self, attack: f32) -> f32 {
         if self.delay != 0 {
             self.delay -= 1;
             return 0.0;
         }
-        if self.gain < 0.00001 {
+        if self.idle() {
             return 0.0;
         }
         self.slope += (1.0 - self.slope) * attack;
@@ -621,9 +625,15 @@ impl ReadingPlace {
     }
 
     fn bubbles(&mut self, gain: f32, low: f64, high: f64) {
-        for (index, ring) in self.rings[..2].iter_mut().enumerate() {
+        // The lab needs its other two slots for glass. Underwater, any
+        // free slot can join a cluster, but a new bubble never cuts a tail.
+        let count = if self.scene == Scene::Sousmarin { 4 } else { 2 };
+        let mut idle = self.rings[..count].iter_mut().filter(|ring| ring.idle());
+        for index in 0..2 {
             let hz = self.rng.range(low, high) as f32;
-            ring.strike(self.rate, hz, gain, 0.055 * index as f32, 0.22, 1.9);
+            if let Some(ring) = idle.next() {
+                ring.strike(self.rate, hz, gain, 0.055 * index as f32, 0.22, 1.9);
+            }
         }
     }
 }
@@ -756,6 +766,37 @@ mod tests {
         let mut place = Place::NONE;
         set(&mut place);
         place
+    }
+
+    #[test]
+    fn underwater_bubbles_leave_the_previous_cluster_to_decay() {
+        // At level 5, a cluster can start 90 ms after the preceding one.
+        let mut close = ReadingPlace::new(Scene::Sousmarin, 7, RATE as f32, 1.0);
+        let mut alone = ReadingPlace::new(Scene::Sousmarin, 7, RATE as f32, 1.0);
+        for bed in [&mut close, &mut alone] {
+            bed.bubbles(0.016, 240.0, 590.0);
+            for _ in 0..(RATE * 0.09) as u32 {
+                for ring in &mut bed.rings {
+                    ring.tick(430.0 / RATE as f32);
+                }
+            }
+        }
+        close.bubbles(0.016, 240.0, 590.0);
+        let mut tail = 0.0_f32;
+        let mut extra = 0.0_f32;
+        for _ in 0..(RATE * 0.1) as u32 {
+            for index in 0..4 {
+                let a = close.rings[index].tick(430.0 / RATE as f32);
+                let b = alone.rings[index].tick(430.0 / RATE as f32);
+                if index < 2 {
+                    tail = tail.max(b.abs());
+                    assert_eq!(a.to_bits(), b.to_bits());
+                } else {
+                    extra = extra.max(a.abs());
+                }
+            }
+        }
+        assert!(tail > 0.001 && extra > 0.001);
     }
 
     #[test]

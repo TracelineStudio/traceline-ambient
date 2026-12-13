@@ -2685,6 +2685,18 @@ impl Box1 {
         ));
     }
 
+    fn rings(&self) -> f32 {
+        if self.drum == Drum::Crash {
+            CRASH_RINGS * shape(self.kit, self.drum).fall
+        } else {
+            BOX_SECONDS
+        }
+    }
+
+    pub(crate) fn active(&self) -> bool {
+        self.wait.is_some() || self.age as f32 / self.sample_rate <= self.rings()
+    }
+
     pub(crate) fn tick(&mut self) -> f32 {
         if let Some((wait, velocity)) = self.wait {
             if wait == 0 {
@@ -2700,11 +2712,7 @@ impl Box1 {
             }
         }
         let t = self.age as f32 / self.sample_rate;
-        let rings = if self.drum == Drum::Crash {
-            CRASH_RINGS * shape(self.kit, self.drum).fall
-        } else {
-            BOX_SECONDS
-        };
+        let rings = self.rings();
         if t > rings {
             return 0.0;
         }

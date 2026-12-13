@@ -18,11 +18,15 @@ impl Tone {
     pub(crate) fn tick(&mut self) -> f32 {
         let x = 2.0 * self.phase - 1.0;
         let y = 4.0 * x * (1.0 - x.abs());
+        self.advance();
+        y + 0.225 * (y * y.abs() - y)
+    }
+
+    pub(crate) fn advance(&mut self) {
         self.phase += self.step;
         if self.phase >= 1.0 {
             self.phase -= 1.0;
         }
-        y + 0.225 * (y * y.abs() - y)
     }
 }
 

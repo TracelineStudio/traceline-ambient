@@ -1438,10 +1438,19 @@ fn catalog_places_use_the_declared_fades_both_ways_without_callback_heap() {
     let at = 2_000usize;
     let shapes = written(&shapes(), 7);
     let drift = written(&drift(), 7);
-    for (scene, style, tempo, score, score_phrase) in [
-        (Scene::Train, Style::Ambient, 80, &shapes, 96),
-        (Scene::Sousmarin, Style::Folk, 72, &drift, 88),
-        (Scene::Laboratoire, Style::Pulse, 96, &shapes, 96),
+    let frames = |bars: usize, bpm: i32| 240.0 * bars as f64 * f64::from(rate) / f64::from(bpm);
+    for (scene, style, scene_bpm, score, score_bpm, successor) in [
+        (Scene::Train, Style::Ambient, Some(80), &shapes, 96, &drift),
+        (Scene::Sousmarin, Style::Folk, Some(72), &drift, 88, &shapes),
+        (
+            Scene::Laboratoire,
+            Style::Pulse,
+            Some(96),
+            &shapes,
+            96,
+            &drift,
+        ),
+        (Scene::Train, Style::Lofi, None, &drift, 88, &shapes),
     ] {
         let place = SoundState {
             scene,
@@ -1450,15 +1459,19 @@ fn catalog_places_use_the_declared_fades_both_ways_without_callback_heap() {
             ..state()
         }
         .into();
-        for (from, to, bpm) in [(&place, score, tempo), (score, &place, score_phrase)] {
-            let four_bars = 960.0 * f64::from(rate) / f64::from(bpm);
-            let outgoing_phrase = four_bars.ceil() as usize;
-            let outgoing_bars = four_bars.round() as usize;
-            for (mode, start, fade) in [
-                (Transition::Immediate, at, 400),
-                (Transition::Phrase, outgoing_phrase, 2_000),
-                (Transition::Lente, at, outgoing_bars),
-            ] {
+        for (from, to, bpm) in [(&place, score, scene_bpm), (score, &place, Some(score_bpm))] {
+            for mode in [Transition::Immediate, Transition::Phrase, Transition::Lente] {
+                // The Lofi rules draw integer tempi from 64–84 and allow the
+                // last chord to take a 16-bar phrase through bar 19.
+                let (latest_start, longest_fade) = match mode {
+                    Transition::Immediate => (at, 400),
+                    Transition::Phrase => (
+                        bpm.map_or_else(|| frames(19, 64), |n| frames(4, n)).ceil() as usize + 1,
+                        2_000,
+                    ),
+                    Transition::Lente => (at, frames(4, bpm.unwrap_or(64)).round() as usize),
+                };
+                let limit = latest_start + longest_fade + 200;
                 let (mut control, audio) =
                     SoundEngine::prepare_reading(rate, from.clone()).unwrap();
                 let (_, mut old) = SoundEngine::prepare_reading(rate, from.clone()).unwrap();
@@ -1471,8 +1484,6 @@ fn catalog_places_use_the_declared_fades_both_ways_without_callback_heap() {
                     control.apply_reading_state_at(at as u64, to, mode),
                     Ok(at as u64)
                 );
-                let end = start + fade;
-                let keep = 200;
                 let mut track = Track {
                     audio,
                     pcm: Vec::new(),
@@ -1480,10 +1491,9 @@ fn catalog_places_use_the_declared_fades_both_ways_without_callback_heap() {
                     block: 0,
                     heap: [0; 3],
                 };
-                track.to((end + keep) as u64);
+                track.to(limit as u64);
                 assert_eq!(track.heap, [0; 3]);
-                let old = render(&mut old, end + keep);
-                let incoming = render(&mut incoming, fade + keep);
+                let old = render(&mut old, limit);
                 let actual = &track.pcm;
                 let first = actual
                     .as_chunks::<2>()
@@ -1491,31 +1501,45 @@ fn catalog_places_use_the_declared_fades_both_ways_without_callback_heap() {
                     .iter()
                     .zip(old.as_chunks::<2>().0)
                     .position(|(a, b)| !bits(a, b))
-                    .unwrap()
+                    .expect("the fade must start")
                     - 1;
+                let on_bar = |n, b| (frames(b, n).ceil() as usize).abs_diff(first) <= 1;
                 assert!(
-                    first.abs_diff(start) <= usize::from(mode == Transition::Phrase),
-                    "{scene:?} {mode:?}: first={first} start={start}"
+                    match (mode, bpm) {
+                        (Transition::Phrase, Some(n)) => on_bar(n, 4),
+                        (Transition::Phrase, None) =>
+                            (64..=84).any(|n| (16..=19).any(|b| on_bar(n, b))),
+                        _ => first == at,
+                    },
+                    "{scene:?} {style:?} {mode:?}: first={first}"
                 );
-                let end = first + fade;
-                assert!(bits(
-                    &actual[2 * end..2 * (end + keep - 1)],
-                    &incoming[2 * fade..2 * (fade + keep - 1)]
-                ));
-                assert!(!bits(
-                    &actual[2 * (end - keep)..2 * end],
-                    &incoming[2 * (fade - keep)..2 * fade]
-                ));
-                let next_score = if bpm == 88 { &shapes } else { &drift };
+                let incoming = render(&mut incoming, limit - first);
+                let last = actual[2 * first..]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .zip(incoming.as_chunks::<2>().0)
+                    .rposition(|(a, b)| !bits(a, b))
+                    .expect("the outgoing deck must contribute");
+                let fade = last + 1;
+                assert!(
+                    match (mode, bpm) {
+                        (Transition::Immediate, _) => fade == 400,
+                        (Transition::Phrase, _) => fade == 2_000,
+                        (Transition::Lente, Some(n)) => fade == frames(4, n).round() as usize,
+                        (Transition::Lente, None) =>
+                            (64..=84).any(|n| fade == frames(4, n).round() as usize),
+                    },
+                    "{scene:?} {style:?} {mode:?}: fade={fade}"
+                );
+                assert!(limit - first - fade >= 199);
                 assert_eq!(
-                    control.apply_reading_state_at(
-                        (start + fade + keep) as u64,
-                        next_score,
-                        Transition::Immediate
-                    ),
-                    Ok((start + fade + keep) as u64)
+                    control.apply_reading_state_at(limit as u64, successor, Transition::Immediate),
+                    Ok(limit as u64)
                 );
-                println!("{scene:?} {style:?} {mode:?}: {first}..{end}; incoming-only after fade");
+                track.to(limit as u64 + 600);
+                assert_eq!(track.heap, [0; 3]);
+                println!("{scene:?} {style:?} {mode:?}: {first}..{}; incoming-only after fade; replacement rendered", first + fade);
             }
         }
     }
@@ -1561,5 +1585,125 @@ fn train_rail_joints_follow_the_ambient_grid_at_all_five_levels() {
         assert_eq!(quarter > 0.0007, level >= 3, "level {level}: {quarter}");
         assert_eq!(eighth > 0.0007, level == 5, "level {level}: {eighth}");
         println!("level {level}: rail-pair RMS rises on two beats {every_two:.6}, beat {quarter:.6}, half-beat {eighth:.6}");
+    }
+}
+
+#[test]
+fn a_reading_place_changes_intensity_without_restart_and_finishes_its_lofi_fade() {
+    // The approved place fade is a same-reader change, even for Lofi.
+    let rate = 8_000u32;
+    let r = u64::from(rate);
+    for (from, to) in [
+        (Scene::Taverne, Scene::Train),
+        (Scene::Train, Scene::Taverne),
+    ] {
+        let before = SoundState {
+            scene: from,
+            style: Style::Lofi,
+            intensity: Intensity::new(1).unwrap(),
+            ..state()
+        };
+        let after = SoundState {
+            scene: to,
+            ..before
+        };
+        let raised = SoundState {
+            intensity: Intensity::new(5).unwrap(),
+            ..after
+        };
+        let at = 4 * r + 37;
+        let change = at + 16 * r;
+        let end = change + 2 * r;
+        let play = |raise| {
+            let (mut control, audio) = SoundEngine::prepare(rate, before).unwrap();
+            assert_eq!(
+                control.apply_state_at(at, &after, Transition::Lente),
+                Ok(at)
+            );
+            let mut track = Track {
+                audio,
+                pcm: Vec::new(),
+                blocks: &[71, 256, 7],
+                block: 0,
+                heap: [0; 3],
+            };
+            track.to(at + 10 * r);
+            assert_eq!(
+                control.apply_state_at(change, &raised, Transition::Immediate),
+                Err(SoundError::Busy)
+            );
+            track.to(change);
+            if raise {
+                assert_eq!(
+                    control.apply_state_at(change, &raised, Transition::Immediate),
+                    Ok(change)
+                );
+            }
+            track.to(end);
+            assert_eq!(track.heap, [0; 3]);
+            track.pcm
+        };
+        let unchanged = play(false);
+        let changed = play(true);
+        let changed_at = 2 * change as usize;
+        assert!(bits(&changed[..changed_at], &unchanged[..changed_at]));
+        assert!(!bits(&changed[changed_at..], &unchanged[changed_at..]));
+        let (_, mut restarted) = SoundEngine::prepare(rate, raised).unwrap();
+        assert!(!bits(
+            &changed[changed_at..],
+            &render(&mut restarted, 2 * rate as usize)
+        ));
+        println!("{from:?} to {to:?}: completed Lofi place fade; a level request then changed the continuing PCM");
+    }
+}
+
+#[test]
+fn new_reading_place_keeps_four_cues_bounded_in_a_musical_trough() {
+    // The approved listening plan asks about four simultaneous cues, not
+    // just the peak of each cue sounding separately in an excerpt.
+    let rate = 48_000u32;
+    let r = rate as usize;
+    let frames = 14 * r;
+    let window = r / 4;
+    for scene in [Scene::Train, Scene::Sousmarin, Scene::Laboratoire] {
+        let place = SoundState {
+            scene,
+            intensity: Intensity::new(3).unwrap(),
+            ..state()
+        };
+        let (_, mut reference) = SoundEngine::prepare(rate, place).unwrap();
+        let pcm = render(&mut reference, frames);
+        let energy = |at: usize| {
+            pcm[2 * at..2 * (at + window)]
+                .iter()
+                .map(|x| x * x)
+                .sum::<f32>()
+        };
+        let at = (4 * r..12 * r)
+            .step_by(window)
+            .min_by(|&a, &b| energy(a).total_cmp(&energy(b)))
+            .unwrap();
+        let (mut control, mut audio) = SoundEngine::prepare(rate, place).unwrap();
+        for cue in [
+            SoundEvent::Aiguillage,
+            SoundEvent::Trompe,
+            SoundEvent::Plongeon,
+            SoundEvent::Bulles,
+        ] {
+            assert_eq!(control.trigger_at(at as u64, cue), Ok(at as u64));
+        }
+        let mixed = render(&mut audio, frames);
+        assert_eq!(control.missed_cues(), 0);
+        assert!(bits(&pcm[..2 * (at + 1)], &mixed[..2 * (at + 1)]));
+        assert!(bits(&pcm[2 * (at + 2 * r)..], &mixed[2 * (at + 2 * r)..]));
+        let (mut stereo, mut mono) = (0.0_f32, 0.0_f32);
+        for index in at..at + 2 * r {
+            let left = mixed[2 * index] - pcm[2 * index];
+            let right = mixed[2 * index + 1] - pcm[2 * index + 1];
+            stereo = stereo.max(left.abs()).max(right.abs());
+            mono = mono.max((0.5 * (left + right)).abs());
+        }
+        assert!((0.01..0.10).contains(&stereo) && (0.01..0.10).contains(&mono));
+        println!("{scene:?}: quiet window at {at}/{rate}s, RMS {:.6}; four-cue peak stereo {stereo:.6}, mono {mono:.6}", (energy(at) / (2 * window) as f32).sqrt());
     }
 }

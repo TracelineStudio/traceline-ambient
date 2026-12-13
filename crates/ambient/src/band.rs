@@ -2,8 +2,9 @@
 //!
 //! The groove says what is played; this module makes the sound of it. The
 //! keys are a recorded Rhodes electric piano and the drums a recorded kit,
-//! played back by the sampler; the bass is synthesised, which a low, round
-//! note allows. On top sits what gives the style its name: everything
+//! played back by the sampler. For the three synthesised reading places,
+//! the same groove plays on modelled tines and a rhythm box. The bass is
+//! always synthesised. On top sits what gives the style its name: everything
 //! passes through a worn tape — the pitch wobbles a little, the top end is
 //! rolled off — and a record crackles underneath. That wear is made by
 //! the `wear` module; the band says what goes on the tape and where the
@@ -398,6 +399,10 @@ impl Kit {
     pub(crate) fn tick(&mut self, drift: f64) -> (f32, f32) {
         self.drums.tick(drift)
     }
+
+    fn advance(&mut self, drift: f64) {
+        self.drums.advance(drift);
+    }
 }
 
 /// The recorded electric piano on its own, for whoever has notes for it:
@@ -468,6 +473,10 @@ impl Keys {
 
     pub(crate) fn tick(&mut self, drift: f64) -> (f32, f32) {
         self.keys.tick(drift)
+    }
+
+    fn advance(&mut self, drift: f64) {
+        self.keys.advance(drift);
     }
 }
 
@@ -569,6 +578,8 @@ struct Tine {
 pub(crate) struct ReadingBand {
     keys: [Tine; 12],
     drums: [Box1; Drum::COUNT],
+    active_keys: u16,
+    active_drums: u8,
     rate: f32,
 }
 
@@ -577,6 +588,8 @@ impl ReadingBand {
         Self {
             keys: Default::default(),
             drums: Drum::NAMED.map(|(_, drum)| Box1::new(drum, &mut rng, rate)),
+            active_keys: 0,
+            active_drums: 0,
             rate,
         }
     }
@@ -589,13 +602,16 @@ impl ReadingBand {
                 seconds,
                 late,
             } => {
-                let key = self
+                let index = self
                     .keys
-                    .iter_mut()
-                    .min_by(|a, b| a.level.total_cmp(&b.level))
+                    .iter()
+                    .enumerate()
+                    .min_by(|(_, a), (_, b)| a.level.total_cmp(&b.level))
+                    .map(|(index, _)| index)
                     .unwrap();
+                self.active_keys |= 1 << index;
                 let hz = 440.0 * 2.0_f32.powf((note - 69) as f32 / 12.0);
-                *key = Tine {
+                self.keys[index] = Tine {
                     tone: Tone::new(hz / self.rate),
                     delay: (late.max(0.0) * f64::from(self.rate)) as u32,
                     hold: (seconds * f64::from(self.rate)) as u32,
@@ -614,38 +630,58 @@ impl ReadingBand {
                     Drum::Snare => 0.36,
                     _ => 0.26,
                 };
-                self.drums[drum.place()].play(gain * velocity, late, DrumKit::Dry);
+                let index = drum.place();
+                self.drums[index].play(gain * velocity, late, DrumKit::Dry);
+                self.active_drums |= 1 << index;
             }
             Event::Bass { .. } => (),
         }
     }
 
-    fn tick(&mut self) -> ((f32, f32), (f32, f32)) {
+    fn tick<const AUDIBLE: bool>(&mut self) -> ((f32, f32), (f32, f32)) {
         let mut keys = (0.0, 0.0);
-        for key in &mut self.keys {
+        let mut active = self.active_keys;
+        while active != 0 {
+            let index = active.trailing_zeros() as usize;
+            active &= active - 1;
+            let key = &mut self.keys[index];
             if key.level < 0.00001 {
+                self.active_keys &= !(1 << index);
                 continue;
             }
             if key.delay != 0 {
                 key.delay -= 1;
                 continue;
             }
-            let attack = (key.age as f32 * (330.0 / self.rate)).min(1.0);
-            let fundamental = key.tone.tick();
-            let tine = fundamental * (1.34 - 0.45 * fundamental * fundamental);
-            let sample = attack * sample_envelope(key, self.rate) * tine;
-            keys.0 += sample * (1.0 - key.pan);
-            keys.1 += sample * (1.0 + key.pan);
+            if AUDIBLE {
+                let attack = (key.age as f32 * (330.0 / self.rate)).min(1.0);
+                let fundamental = key.tone.tick();
+                let tine = fundamental * (1.34 - 0.45 * fundamental * fundamental);
+                let sample = attack * sample_envelope(key, self.rate) * tine;
+                keys.0 += sample * (1.0 - key.pan);
+                keys.1 += sample * (1.0 + key.pan);
+            } else {
+                key.tone.advance();
+                sample_envelope(key, self.rate);
+            }
         }
         let mut drums = (0.0, 0.0);
-        for (box_drum, pan) in self
-            .drums
-            .iter_mut()
-            .zip([0.0, 0.10, -0.26, 0.08, -0.18, 0.27])
-        {
-            let sample = box_drum.tick();
-            drums.0 += sample * (1.0 - pan);
-            drums.1 += sample * (1.0 + pan);
+        let mut active = self.active_drums;
+        while active != 0 {
+            let index = active.trailing_zeros() as usize;
+            active &= active - 1;
+            let drum = &mut self.drums[index];
+            // Its noise, pitch and filter still need to reach the same tail
+            // if a place change makes this strike audible mid-decay.
+            let sample = drum.tick();
+            if !drum.active() {
+                self.active_drums &= !(1 << index);
+            }
+            if AUDIBLE {
+                let pan = [0.0, 0.10, -0.26, 0.08, -0.18, 0.27][index];
+                drums.0 += sample * (1.0 - pan);
+                drums.1 += sample * (1.0 + pan);
+            }
         }
         (keys, drums)
     }
@@ -800,22 +836,36 @@ impl Band {
     ) -> BandFrame {
         // The recordings are read at the tape's speed, which wobbles.
         let drift = self.wear.drift();
-        let mut keys = match &mut self.grand {
-            Some(grand) => grand.tick(),
-            None => self.keys.tick(drift),
+        let sampled = reading.as_ref().is_none_or(|(_, gain)| *gain < 1.0);
+        let (mut keys, mut drums) = if sampled {
+            let keys = match &mut self.grand {
+                Some(grand) => grand.tick(),
+                None => self.keys.tick(drift),
+            };
+            (keys, self.kit.tick(drift))
+        } else {
+            self.keys.advance(drift);
+            self.kit.advance(drift);
+            ((0.0, 0.0), (0.0, 0.0))
         };
-        let mut drums = self.kit.tick(drift);
         if let Some((players, gain)) = reading {
-            let (tines, box_drums) = players.tick();
-            if gain != 0.0 {
-                let blend = |old: (f32, f32), new: (f32, f32)| {
-                    (
-                        old.0 * (1.0 - gain) + new.0 * gain,
-                        old.1 * (1.0 - gain) + new.1 * gain,
-                    )
-                };
-                keys = blend(keys, tines);
-                drums = blend(drums, box_drums);
+            if gain > 0.0 {
+                let (tines, box_drums) = players.tick::<true>();
+                if sampled {
+                    let blend = |old: (f32, f32), new: (f32, f32)| {
+                        (
+                            old.0 * (1.0 - gain) + new.0 * gain,
+                            old.1 * (1.0 - gain) + new.1 * gain,
+                        )
+                    };
+                    keys = blend(keys, tines);
+                    drums = blend(drums, box_drums);
+                } else {
+                    keys = tines;
+                    drums = box_drums;
+                }
+            } else {
+                players.tick::<false>();
             }
         }
         if self.keys_chorus > 0.0 {
