@@ -26,6 +26,10 @@ targets:
         buildPhase: resources
       - path: Generated/SampleCredits.txt
         buildPhase: resources
+      - path: ../../crates/ambient/bank/soundfont-v0.1.0.json
+        buildPhase: resources
+      - path: ../../crates/ambient/bank/MuseScore_General_License.md
+        buildPhase: resources
     dependencies:
       - framework: Generated/TracelineAmbient.xcframework
         embed: false
@@ -54,6 +58,20 @@ targets:
             UTTypeConformsTo: [public.plain-text]
             UTTypeTagSpecification:
               public.filename-extension: [tlscore]
+  PackageResponseTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: PackageResponseTests
+        includes: ['*.swift']
+    dependencies:
+      - target: TracelineAmbient
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: 'YES'
+        PRODUCT_BUNDLE_IDENTIFIER: org.traceline.ambient.prototype.packagetests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/TracelineAmbient.app/TracelineAmbient
+        BUNDLE_LOADER: $(TEST_HOST)
   PlayerUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -70,4 +88,4 @@ schemes:
       targets:
         TracelineAmbient: all
     test:
-      targets: [PlayerUITests]
+      targets: [PlayerUITests, PackageResponseTests]

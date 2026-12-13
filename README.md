@@ -103,6 +103,8 @@ The [iPhone player](apps/ios/README.md) plays the shipped scores with
 SwiftUI transport controls and the same Rust engine. It plays the Nebula
 and Solstice albums and the multipart piece Blazing Rides in their
 written order, or plays any shipped score on its own, including Four hours.
+The optional general SoundFont is a Wi-Fi download in Settings;
+built-in sounds work without it.
 
 To build and install it with an existing development profile on an
 already-paired iPhone:

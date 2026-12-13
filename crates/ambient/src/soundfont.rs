@@ -443,25 +443,31 @@ impl SoundBank {
     pub fn read(bytes: &[u8]) -> Result<Self, String> {
         #[cfg(feature = "soundfont")]
         {
-            // A damaged file must be refused, not bring the caller down.
-            let read = std::panic::catch_unwind(|| {
-                let mut bytes = bytes;
-                rustysynth::SoundFont::new(&mut bytes)
-            });
-            match read {
-                Ok(Ok(font)) => Ok(Self {
-                    fonts: vec![std::sync::Arc::new(font)],
-                    piano: None,
-                    recordings: Vec::new(),
-                }),
-                Ok(Err(error)) => Err(format!("not a SoundFont this engine reads: {error}")),
-                Err(_) => Err("not a SoundFont this engine reads: the file is damaged".into()),
-            }
+            Self::read_from(bytes)
         }
         #[cfg(not(feature = "soundfont"))]
         {
             let _ = bytes;
             Err("this engine was built without sampled instruments: build it with the « soundfont » feature".into())
+        }
+    }
+
+    /// Reads a bank without first making a second copy of the input file.
+    /// Callers handling downloads must verify the bytes before parsing: the
+    /// parser allocates from sizes in the file headers.
+    #[cfg(feature = "soundfont")]
+    pub fn read_from(mut reader: impl std::io::Read) -> Result<Self, String> {
+        let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            rustysynth::SoundFont::new(&mut reader)
+        }));
+        match read {
+            Ok(Ok(font)) => Ok(Self {
+                fonts: vec![std::sync::Arc::new(font)],
+                piano: None,
+                recordings: Vec::new(),
+            }),
+            Ok(Err(error)) => Err(format!("not a SoundFont this engine reads: {error}")),
+            Err(_) => Err("not a SoundFont this engine reads: the file is damaged".into()),
         }
     }
 

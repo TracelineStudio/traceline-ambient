@@ -20,9 +20,10 @@ Last gone through on 2026-11-28, against the commits of that day.
 - **A renderer** that writes a piece or a whole playlist to a file.
 - **A versioned general SoundFont package** can be built from its pinned
   recipe, with complete upstream notices in both files. See the
-  [distribution guide](../bank/README.md). Publication, anonymous asset
-  verification and the client download are separate steps. The package
-  does not add a new sound choice judged by ear.
+  [distribution guide](../bank/README.md). The iPhone player offers the
+  published general package as an optional Wi-Fi download for fresh
+  playback runs. Built-in sounds remain the default. The package does
+  not add a new sound choice judged by ear.
 - **Four wind colours** for sectioned pieces: the original `classic`,
   `breeze`, `gusts` and `whistle`, chosen by `wind-profile` in the header.
   Three matched sketches propose the new colours. Tide uses `gusts`
@@ -2863,8 +2864,9 @@ timer running out.
 
 ## A bank of sampled instruments to ship
 
-With the `soundfont` feature a part can be played on a recorded instrument,
-but the engine ships no bank: the listener must bring a SoundFont.
+With the `soundfont` feature a part can be played on a recorded instrument.
+The engine ships no bank. The iPhone player can download the general bank;
+other callers give the engine a SoundFont to use.
 
 **The aim (decided 2026-11-27): one file of our own, made for this use by
 mixing several SoundFonts**, the best instrument of each, cut down to what

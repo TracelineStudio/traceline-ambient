@@ -286,3 +286,184 @@ fn rejects_invalid_rate_and_short_planes() {
     assert!(left[0].is_nan() && right[0].is_nan());
     assert_eq!(player.frames(), 0);
 }
+
+#[test]
+#[ignore = "requires the verified, published general SoundFont"]
+fn optional_general_bank_changes_only_scores_using_its_programs() {
+    // A package must not change scores that do not ask for its programs.
+    let bank = std::env::var_os("AMBIENT_IOS_SOUNDFONT").expect("set AMBIENT_IOS_SOUNDFONT");
+    let bank = c_path(Path::new(&bank));
+    assert!(unsafe { ta_soundfont_readable(bank.as_ptr()) });
+    for (name, uses_bank) in [("chapel", true), ("foundry", true), ("attic", false)] {
+        let score = scores_dir().join(format!("{name}.txt"));
+        let path = c_path(&score);
+        let with_bank =
+            unsafe { ta_player_open_with_bank(path.as_ptr(), RATE, SEED, 0, bank.as_ptr()) };
+        assert!(
+            !with_bank.is_null(),
+            "{name} should open with the released bank"
+        );
+        let mut with_bank = Player(with_bank);
+        let mut built_in = Player::open(&score, 0);
+        assert_eq!(
+            unsafe { ta_player_uses_bank(with_bank.0) },
+            uses_bank,
+            "{name}"
+        );
+        assert!(!unsafe { ta_player_uses_bank(built_in.0) });
+        with_bank.running(true);
+        built_in.running(true);
+        let count = RATE as usize * 6;
+        let sampled = with_bank.render(count);
+        let built_in_pcm = built_in.render(count);
+        let differs = different_pcm(&sampled, &built_in_pcm);
+        assert_eq!(differs, uses_bank, "{name} PCM at {RATE} Hz");
+        println!(
+            "{name}: {count} stereo frames {}, bank active: {uses_bank}",
+            if differs {
+                "differ"
+            } else {
+                "match bit for bit"
+            }
+        );
+    }
+}
+
+#[test]
+#[ignore = "requires the verified, published general SoundFont"]
+fn optional_general_bank_applies_to_an_imported_chapel_score() {
+    let score = std::fs::read(scores_dir().join("chapel.txt")).unwrap();
+    let bank = std::env::var_os("AMBIENT_IOS_SOUNDFONT").expect("set AMBIENT_IOS_SOUNDFONT");
+    let bank = c_path(Path::new(&bank));
+    let parsed = unsafe { ta_score_parse(score.as_ptr(), score.len(), ptr::null_mut()) };
+    assert!(!parsed.is_null());
+    let built_in = unsafe { ta_player_from_score(parsed, RATE, SEED, 0) };
+    let sampled = unsafe { ta_player_from_score_with_bank(parsed, RATE, SEED, 0, bank.as_ptr()) };
+    unsafe { ta_score_destroy(parsed) };
+    assert!(!built_in.is_null() && !sampled.is_null());
+    let mut built_in = Player(built_in);
+    let mut sampled = Player(sampled);
+    assert!(unsafe { ta_player_uses_bank(sampled.0) });
+    built_in.running(true);
+    sampled.running(true);
+    let count = RATE as usize * 6;
+    assert!(different_pcm(
+        &sampled.render(count),
+        &built_in.render(count)
+    ));
+}
+
+#[test]
+#[ignore = "requires the verified, published general SoundFont"]
+fn optional_general_bank_survives_the_authored_solstice_handoff() {
+    let playlist_path = scores_dir().join("../playlists/solstice.txt");
+    let path = c_path(&playlist_path);
+    let bank = std::env::var_os("AMBIENT_IOS_SOUNDFONT").expect("set AMBIENT_IOS_SOUNDFONT");
+    let bank = c_path(Path::new(&bank));
+    let playlist = unsafe { ta_playlist_open(path.as_ptr()) };
+    assert!(!playlist.is_null());
+    let built_in = unsafe { ta_player_open_playlist(playlist, RATE, SEED, 0) };
+    let sampled =
+        unsafe { ta_player_open_playlist_with_bank(playlist, RATE, SEED, 0, bank.as_ptr()) };
+    unsafe { ta_playlist_destroy(playlist) };
+    assert!(!built_in.is_null() && !sampled.is_null());
+    let mut built_in = Player(built_in);
+    let mut sampled = Player(sampled);
+    assert!(unsafe { ta_player_uses_bank(sampled.0) });
+    built_in.running(true);
+    sampled.running(true);
+    let opening = Piece::open(scores_dir().join("solstice-1.txt")).unwrap();
+    // Playback leaves the first pass three seconds early to omit its warm-in.
+    // Once that pass and the overlap are behind us, only part two contributes PCM.
+    let past_fade =
+        ((opening.pass_seconds(1).unwrap() - 3.0) * f64::from(RATE)).ceil() as usize + 1;
+    for count in (0..past_fade)
+        .step_by(4096)
+        .map(|pos| (past_fade - pos).min(4096))
+    {
+        sampled.render(count);
+        built_in.render(count);
+    }
+    for player in [&sampled, &built_in] {
+        let state = unsafe { ta_player_sequence_state(player.0) };
+        assert_eq!(
+            (state.part, state.status),
+            (1, 0),
+            "part two must be active"
+        );
+        assert!(
+            state.part_frames >= u64::from(RATE) * 12,
+            "the authored fade must be over"
+        );
+    }
+    let mut differs = false;
+    for _ in 0..(RATE as usize * 64).div_ceil(4096) {
+        differs |= different_pcm(&sampled.render(4096), &built_in.render(4096));
+    }
+    assert!(differs, "the worker-prepared second part must use the bank");
+}
+
+fn different_pcm(a: &[Vec<f32>; 2], b: &[Vec<f32>; 2]) -> bool {
+    a.iter()
+        .zip(b)
+        .any(|(a, b)| a.iter().zip(b).any(|(a, b)| a.to_bits() != b.to_bits()))
+}
+
+#[test]
+#[ignore = "requires the verified, published general SoundFont"]
+fn optional_general_bank_plays_foundry_room_kit_without_other_sampled_parts() {
+    let foundry = std::fs::read_to_string(scores_dir().join("foundry.txt")).unwrap();
+    let line = |text: &'static str| foundry.lines().find(|line| line.starts_with(text)).unwrap();
+    let drums = foundry
+        .split_once("[sound drums]\n")
+        .unwrap()
+        .1
+        .split_once("\n\n")
+        .unwrap()
+        .0;
+    struct ScratchScore(PathBuf);
+    impl Drop for ScratchScore {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+    let score =
+        ScratchScore(std::env::temp_dir().join(format!("foundry-room-{}.txt", std::process::id())));
+    std::fs::write(
+        &score.0,
+        format!(
+            "{}\n{}\nplay alone\n\n[sound drums]\n{drums}\n\n[alone]\nbars 1\n{}\n",
+            line("format "),
+            line("tempo "),
+            line("kick:")
+        ),
+    )
+    .unwrap();
+    let bank = std::env::var_os("AMBIENT_IOS_SOUNDFONT").expect("set AMBIENT_IOS_SOUNDFONT");
+    let bank = c_path(Path::new(&bank));
+    let path = c_path(&score.0);
+    let sampled = unsafe { ta_player_open_with_bank(path.as_ptr(), RATE, SEED, 0, bank.as_ptr()) };
+    assert!(!sampled.is_null());
+    let mut sampled = Player(sampled);
+    let mut built_in = Player::open(&score.0, 0);
+    sampled.running(true);
+    built_in.running(true);
+    let count = RATE as usize;
+    assert!(
+        different_pcm(&sampled.render(count), &built_in.render(count)),
+        "Foundry's isolated room kick must not sound like its stand-in"
+    );
+    assert!(unsafe { ta_player_uses_bank(sampled.0) });
+    println!("Foundry room kick: {count} isolated stereo frames differ from the stand-in");
+}
+
+#[test]
+fn built_in_only_score_does_not_open_the_soundfont_file() {
+    let attic = scores_dir().join("attic.txt");
+    let path = c_path(&attic);
+    // A shipped score is readable but not an SF2; parsing it would fail.
+    let prepared = unsafe { ta_player_open_with_bank(path.as_ptr(), RATE, SEED, 0, path.as_ptr()) };
+    assert!(!prepared.is_null());
+    let player = Player(prepared);
+    assert!(!unsafe { ta_player_uses_bank(player.0) });
+}

@@ -3428,6 +3428,31 @@ impl Piece {
             .collect()
     }
 
+    /// Whether preparing this piece may need an SF2. A recording named by
+    /// a line is not a SoundFont program and must be provided separately.
+    pub fn requests_soundfont(&self) -> bool {
+        let sampled = |instrument| matches!(instrument, Instrument::Sampled(_));
+        self.score
+            .iter()
+            .flat_map(|score| &score.parts)
+            .any(|part| sampled(part.instrument))
+            || Layer::EVERY.into_iter().any(|layer| {
+                self.sounds.has(layer)
+                    && self
+                        .sounds
+                        .patch(layer)
+                        .played
+                        .is_some_and(|played| sampled(played.instrument))
+            })
+            || self
+                .sounds
+                .strings_played
+                .is_some_and(|played| sampled(played.instrument))
+            || Drum::NAMED
+                .into_iter()
+                .any(|(_, drum)| self.sounds.sampled_kit_of(drum).is_some())
+    }
+
     /// Who plays each generated part, in words: its name, the instrument
     /// it asks for as the piece writes it, and the instrument that plays
     /// it with this bank, or without one, at that sample rate. The two

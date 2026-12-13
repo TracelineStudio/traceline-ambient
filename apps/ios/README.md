@@ -35,11 +35,25 @@ sections, takes or repeats expand it, even below 1 MiB. The error names
 where to simplify it. The player reads the granted file in place and
 keeps the parsed score in memory, not in the bundled list or a library.
 
-Open **Settings** from the toolbar, then tap **Sample credits** to see
-the sources and licences for the built-in sounds. The player does not
-open external playlists or ZIP albums and has no network account or
-external sound bank. Scores asking for sampled instruments use the engine's
-built-in stand-ins, not the sound of the published recordings.
+Open **Settings** from the toolbar. **Sample credits** lists the sources
+and licences for the built-in sounds. Beside it, **Sound package** offers
+the optional [general SoundFont][sound-package]. The size is shown in
+exact bytes before Download. The transfer needs Wi-Fi and the app in the
+foreground; leaving the app stops it. Cancel and Retry do not affect
+playback. Package credits are bundled and work even without the download.
+There is no account or detailed piano download. The built-in piano works
+without a package.
+
+A verified package stays on the iPhone across launches and works offline.
+The Sound package sheet shows what is installed and what the current run is
+using. Install or remove the package at any time without changing a playing
+or paused run. Stop, then Play to start a new run. Only parts that ask for
+an instrument the package contains use it; the other parts keep their
+built-in sounds. The same rule applies to imported scores and to all
+parts of a whole work. If the file is missing or damaged, playback still
+works with built-in sounds.
+
+[sound-package]: https://github.com/TracelineWriter/traceline-ambient/releases/tag/soundfont-v0.1.0
 
 ## Build on an Apple silicon Mac
 
@@ -161,8 +175,19 @@ request during a manual drain waits, then keeps the session if its route
 can still be used.
 After an interruption, automatic playback needs system permission and an
 output that has not lost its external route. A removed output pauses playback;
-a media-services reset discards the graph and waits for Play. Rust's
-`playback` and `soundfont` features are not enabled.
+a media-services reset discards the graph and waits for Play. The iPhone bridge enables Rust's `soundfont`, not `playback`.
+Fresh runs hash the installed file off the main and audio threads. If a
+score asks for sampled programs, preparation streams the verified SF2 into
+the parser; built-in-only scores skip the parse. The source node receives
+a prepared handle, and Pause and route recovery reuse it.
+
+The build bundles the release descriptor and the full upstream licence and
+acknowledgements. The app fetches only the pinned SF2, follows HTTPS release
+asset redirects, and checks the length and SHA-256 before parsing. It stages
+the download on the app's data volume and renames a validated file into
+Application Support. That folder is excluded from backup; abandoned partial
+files are cleared at launch. A failed transfer or check does not replace a
+saved package.
 
 ## Checks and limits
 
@@ -193,9 +218,44 @@ a media-services reset discards the graph and waits for Play. Rust's
     -derivedDataPath target/ios-simulator -parallel-testing-enabled NO test
   ```
 
+- With the pinned release bank on disk, exercise the bridge's sampled
+  Chapel and Foundry and its built-in Attic comparison:
+
+  ```sh
+  AMBIENT_IOS_SOUNDFONT=/absolute/path/to/traceline-ambient.sf2 \
+    cargo test -p traceline-ambient-ios optional_general_bank \
+      -- --ignored --nocapture
+  ```
+
+  On a clean disposable Simulator, prefix the `xcodebuild` test command
+  with `TEST_RUNNER_LIVE_SOUND_PACKAGE=1` and select
+  `-only-testing:PlayerUITests/SoundPackageTests/testPublishedPackageSurvivesRelaunchAndRemovalDoesNotChangePausedRun`
+  to exercise the real 145 MB transfer while Chapel is playing, the saved
+  install after relaunch, and removal without changing the paused run.
+  The normal Simulator suite does not download the package.
+- To check foreground cancellation on a clean Simulator, tap Download,
+  wait for progress and press Home while it is still downloading. Return
+  to the app and check that the sheet reports a stopped download with
+  Retry, and no package installed. Also exercise Cancel during progress;
+  neither action should leave a `.partial` file in the SoundPackage
+  folder or change the current run. If the transfer finishes too quickly,
+  use a slower Wi-Fi link rather than treating a completed install as a
+  cancelled transfer.
+- To check the response bound, trust a scratch TLS root on a disposable
+  Simulator only. Serve the pinned SF2 with
+  `python3 apps/ios/PackageResponseTests/serve.py FILE LEAF_CERT LEAF_KEY`
+  using a leaf valid for `127.0.0.1`. Set `TEST_RUNNER_PACKAGE_FIXTURE_URL`
+  to the printed loopback HTTPS URL and select
+  `-only-testing:PackageResponseTests` in the same Simulator test command.
+  The tests check rejection before conversion and watch bytes after a valid
+  header with an overlong body. Stop the fixture and delete the disposable
+  Simulator when done.
 - A Simulator run and unsigned device link do not establish device readiness.
   A signed iPhone run must check offline playback, 30 minutes screen-locked,
   Lock Screen controls, interruption and route recovery, render timing and
-  missed callbacks, and what the pieces sound like. A 256-frame block at
+  missed callbacks, and what the pieces sound like. Compare fresh Play
+  startup and peak and steady memory with and without the real bank, and
+  check that a download stops when Wi-Fi is lost or the app backgrounds.
+  A 256-frame block at
   48 kHz has a 5.3 ms render budget, not 5.3 ms of output latency. Measure
   the thinned download and install sizes only when an export is available.

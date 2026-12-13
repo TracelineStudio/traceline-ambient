@@ -1,7 +1,7 @@
 import Foundation
 import TracelineAmbientBridge
 
-struct Score: Equatable, Identifiable {
+struct Score: Equatable, Identifiable, Sendable {
     let id: String
     let title: String
     let local: LocalScore?
@@ -60,7 +60,8 @@ struct Score: Equatable, Identifiable {
     }
 }
 
-final class BundledPlaylist {
+// The handle is immutable; an opened player clones the playlist before returning.
+final class BundledPlaylist: @unchecked Sendable {
     let handle: OpaquePointer
     let parts: [Score]
 
@@ -89,7 +90,7 @@ final class BundledPlaylist {
     deinit { ta_playlist_destroy(handle) }
 }
 
-struct Work: Identifiable, Equatable {
+struct Work: Identifiable, Equatable, Sendable {
     enum Release { case album, piece }
     enum Source { case score(Score), playlist(BundledPlaylist) }
 

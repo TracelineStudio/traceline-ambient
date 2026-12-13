@@ -8,6 +8,12 @@
 typedef struct TAPlayer TAPlayer;
 typedef struct TAPlaylist TAPlaylist;
 
+// All bank entry points take a readable NUL-terminated UTF-8 path that
+// only needs to outlive the call. Verify the file against the release
+// digest first, and call off the UI and render threads. Bank openers skip
+// parsing when no part requests sampled instruments or kits. If needed
+// bank preparation fails, retry with the built-in opener.
+
 // Parse a bundled playlist and its scores. These are control-thread calls.
 // A part path is borrowed from the handle, in authored order from index zero.
 TAPlaylist *ta_playlist_open(const char *path);
@@ -19,6 +25,9 @@ void ta_playlist_destroy(TAPlaylist *playlist);
 // reference, so the playlist metadata handle can be released independently.
 TAPlayer *ta_player_open_playlist(const TAPlaylist *playlist, uint32_t rate,
                                   uint64_t seed, uint32_t fade_frames);
+TAPlayer *ta_player_open_playlist_with_bank(const TAPlaylist *playlist, uint32_t rate,
+                                            uint64_t seed, uint32_t fade_frames,
+                                            const char *verified_bank);
 
 typedef struct {
     uint32_t part;  // Zero-based current part.
@@ -42,12 +51,24 @@ void ta_score_error_free(char *error);
 // Prepare a paused player that does not borrow the parsed score.
 TAPlayer *ta_player_from_score(const TAScore *score, uint32_t rate,
                                uint64_t seed, uint32_t fade_frames);
+TAPlayer *ta_player_from_score_with_bank(const TAScore *score, uint32_t rate,
+                                         uint64_t seed, uint32_t fade_frames,
+                                         const char *verified_bank);
 
 // Prepare from a UTF-8 file path, resolving shared notation beside the score.
 // Returns NULL on invalid input. The path only needs to outlive this call.
 // Starts paused.
 TAPlayer *ta_player_open(const char *path, uint32_t rate, uint64_t seed,
                          uint32_t fade_frames);
+
+// Check that the verified file can be parsed as SF2.
+bool ta_soundfont_readable(const char *verified_bank);
+TAPlayer *ta_player_open_with_bank(const char *path, uint32_t rate,
+                                   uint64_t seed, uint32_t fade_frames,
+                                   const char *verified_bank);
+// True if any part uses the bank during this run. For a playlist this
+// describes the whole run, not the current part.
+bool ta_player_uses_bank(const TAPlayer *player);
 
 // Pass a live handle to every control call. One control thread may publish
 // commands and read snapshots during render.

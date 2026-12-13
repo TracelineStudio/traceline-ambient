@@ -280,8 +280,13 @@ fn a_missing_preparation_stops_at_the_authored_handoff_without_skipping() {
     };
     let first = Piece::open(root.join("pieces/blazing-rides-1.txt")).unwrap();
     let due = ((first.pass_seconds(1).unwrap() - 3.0 - 12.0) * f64::from(base.sample_rate)) as u64;
-    let sequence = Sequence::prepare(&playlist, base).unwrap();
-    let player = Playing(TAPlayer::new(Source::Playlist(Box::new(sequence)), 0, None));
+    let sequence = Sequence::prepare(&playlist, base, None).unwrap();
+    let player = Playing(TAPlayer::new(
+        Source::Playlist(Box::new(sequence)),
+        0,
+        None,
+        false,
+    ));
     let mut left = [0.0; 257];
     let mut right = [0.0; 257];
     unsafe { ta_player_set_running(player.0, true) };

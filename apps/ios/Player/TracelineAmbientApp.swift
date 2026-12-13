@@ -3,11 +3,15 @@ import SwiftUI
 @main
 struct TracelineAmbientApp: App {
     @StateObject private var player = PlayerModel()
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             PlayerView(player: player)
                 .onOpenURL { player.openDocument(.success([$0])) }
+                .onChange(of: scenePhase) { _, phase in
+                    if phase == .background { player.soundPackage.backgrounded() }
+                }
         }
     }
 }
@@ -32,7 +36,7 @@ struct PlayerView: View {
                     .disabled(player.openingDocument)
                     .accessibilityIdentifier("open-score")
                 NavigationLink {
-                    SettingsView()
+                    SettingsView(player: player)
                 } label: {
                     Label("Settings", systemImage: "gearshape")
                 }
@@ -102,7 +106,7 @@ struct PlayerView: View {
                     .accessibilityIdentifier("current-part")
             }
             HStack {
-                Text(player.state.rawValue)
+                Text(player.preparing ? "Preparing…" : player.state.rawValue)
                     .foregroundStyle(player.state == .playing ? Color.accentColor : .secondary)
                     .accessibilityIdentifier("playback-state")
                 Spacer()
@@ -135,7 +139,7 @@ struct PlayerView: View {
     @ViewBuilder private var controls: some View {
         Button("Play", systemImage: "play.fill", action: player.play)
             .buttonStyle(.borderedProminent)
-            .disabled(player.state == .playing)
+            .disabled(player.state == .playing || player.preparing)
             .accessibilityIdentifier("play")
         Button("Pause", systemImage: "pause.fill", action: player.pause)
             .buttonStyle(.bordered)
@@ -143,7 +147,7 @@ struct PlayerView: View {
             .accessibilityIdentifier("pause")
         Button("Stop", systemImage: "stop.fill", action: player.stop)
             .buttonStyle(.bordered)
-            .disabled(player.state == .stopped)
+            .disabled(!player.canStop)
             .accessibilityIdentifier("stop")
     }
 
@@ -215,12 +219,20 @@ struct PlayerView: View {
 }
 
 private struct SettingsView: View {
+    @ObservedObject var player: PlayerModel
+    @State private var showsPackage = false
+
     var body: some View {
         List {
             NavigationLink("Sample credits") { CreditsView() }
                 .accessibilityIdentifier("credits")
+            Button("Sound package") { showsPackage = true }
+                .accessibilityIdentifier("sound-package")
         }
         .navigationTitle("Settings")
+        .sheet(isPresented: $showsPackage) {
+            SoundPackageView(player: player, package: player.soundPackage)
+        }
     }
 }
 
