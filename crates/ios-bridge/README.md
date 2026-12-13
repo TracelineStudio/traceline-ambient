@@ -1,22 +1,26 @@
 # iOS bridge
 
-`include/TracelineAmbient.h` declares the existing score and playlist
-calls and the separate `ta_sound_*` reading session. See the
-[reading transport](../ambient/docs/reading.md) for names, ordering, fade
-durations and queue status. `TA_SOUND_INVALID` covers invalid arguments,
-unknown names and invalid UTF-8. `ta_sound_create` returns `NULL` on bad
-input. `TA_SOUND_NEXT` requests the first unclaimed output frame.
+`TracelinePlayerBridge` declares the iOS app's `ta_player_v1_*`
+operations for playback, playlist handoffs and banks. The separate
+`TracelineReadingBridge` module exposes [TracelineReadingV1.h][reading-h].
+See the [reading transport](../ambient/docs/reading.md) for names,
+ordering, fade durations and queue status. `TA_READING_V1_INVALID`
+covers invalid arguments, unknown names and invalid UTF-8.
+`ta_reading_v1_create` returns `NULL` on bad input. `TA_READING_V1_NEXT`
+requests the first unclaimed output frame.
+
+[reading-h]: ../bridge-common/TracelineReadingV1.h
 
 Create and destroy on a serialized producer, which also publishes
 commands and reads frame and cue counts. Only the audio callback calls
-`ta_sound_render`, with borrowed, aligned, interleaved Float32 stereo
+`ta_reading_v1_render`, with borrowed, aligned, interleaved Float32 stereo
 storage. Sizes and capacities are stereo frames, not floats or bytes.
 Stop and drain the callback before destroying the handle. The bridge
 neither opens an audio device nor owns a callback buffer.
 
 ## Written reading music from Swift
 
-Import `TracelineAmbientBridge` and keep preparation on the serialized
+Import `TracelineReadingBridge` and keep preparation on the serialized
 control producer. For example, when a scene session is already running:
 
 ```swift
@@ -26,28 +30,28 @@ var line: UInt32 = 0
 var message = [UInt8](repeating: 0, count: 512)
 let parsed = utf8.withUnsafeBufferPointer { bytes in
     message.withUnsafeMutableBufferPointer { diagnostic in
-        ta_sound_score_parse(bytes.baseAddress, bytes.count, 7, &score,
-                             &line, diagnostic.baseAddress, diagnostic.count)
+        ta_reading_v1_score_parse(bytes.baseAddress, bytes.count, 7, &score,
+                                  &line, diagnostic.baseAddress, diagnostic.count)
     }
 }
-if parsed == TA_SOUND_OK, let score {
-    defer { ta_sound_score_destroy(score) }
+if parsed == TA_READING_V1_OK, let score {
+    defer { ta_reading_v1_score_destroy(score) }
     var accepted: UInt64 = 0
     let status = "phrase".withCString {
-        ta_sound_apply_score(session, score, 0, $0, outputFrame, &accepted)
+        ta_reading_v1_apply_score(session, score, 0, $0, outputFrame, &accepted)
     }
-    // Handle status as for ta_sound_apply_state; accepted is valid on success.
-} else if parsed == TA_SOUND_SCORE_ERROR {
+    // Handle status as for ta_reading_v1_apply_state; accepted is valid on success.
+} else if parsed == TA_READING_V1_SCORE_ERROR {
     let reason = String(decoding: message.prefix { $0 != 0 }, as: UTF8.self)
     // Give line and reason to the caller. The playing session is unchanged.
 }
 ```
 
-`ta_sound_create_score(rate, score, silence)` can also start a session.
-Use `ta_sound_apply_state` to return to a scene and `ta_sound_render` as
-before. An accepted command keeps its resources even after the
-preparation handle is released. Stop and drain the callback before
-calling `ta_sound_destroy` on control. The `ta_player_*` ABI is separate.
+`ta_reading_v1_create_score(rate, score, silence)` can also start a session.
+Use `ta_reading_v1_apply_state` to return to a scene. Keep calling
+`ta_reading_v1_render` from the callback. An accepted command keeps its
+resources even after the preparation handle is released. Stop and drain
+the callback before calling `ta_reading_v1_destroy` on control.
 
 ## Local C and simulator checks
 
@@ -74,7 +78,7 @@ Build and run the native probes:
 ```sh
 cargo build --locked --release -p traceline-ambient-ios
 xcrun --sdk macosx clang -std=c11 -O2 -Wall -Wextra -Werror \
-  -I crates/ios-bridge/include crates/ios-bridge/tests/reading_sound.c \
+  -I crates/bridge-common crates/ios-bridge/tests/reading_sound.c \
   target/release/libtraceline_ambient_ios.a -o target/reading-c-host
 ./target/reading-c-host --budget
 
@@ -86,13 +90,13 @@ done
 sim_sdk=$(xcrun --sdk iphonesimulator --show-sdk-path)
 xcrun --sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator \
   -isysroot "$sim_sdk" -std=c11 -O2 -Wall -Wextra -Werror \
-  -I crates/ios-bridge/include crates/ios-bridge/tests/reading_sound.c \
+  -I crates/bridge-common crates/ios-bridge/tests/reading_sound.c \
   target/aarch64-apple-ios-sim/release/libtraceline_ambient_ios.a \
   -o target/reading-c-sim
 xcrun simctl spawn "$SIMULATOR_UDID" "$PWD/target/reading-c-sim" --budget
 ```
 
-The Rust bridge suite calls the `ta_sound_render` C export with a
+The Rust bridge suite calls the `ta_reading_v1_render` C export with a
 misaligned raw pointer and checks that it rejects the buffer without
 writing samples or advancing the frame counter. The native C probe uses
 only aligned or null buffer pointers: C does not define conversion to a
@@ -120,7 +124,7 @@ inside the reading app or use the system audio output.
 
 The existing XCFramework build also includes the [versioned score C
 ABI][score-abi] in the `TracelineScoreBridge` module. This module is
-independent of the legacy player and reading transport. Add
+independent of the iOS player and reading transport. Add
 [`TracelineScore.swift`](swift/TracelineScore.swift) to your host target:
 
 ```swift

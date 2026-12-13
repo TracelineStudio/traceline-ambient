@@ -18,5 +18,13 @@ jobs:
         uses: actions/checkout@v4
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools
       - name: Run engine tests
         run: cargo test -p traceline-score
+      - name: Check native bridge exports
+        run: |
+          cargo build --locked --release -p traceline-ambient-ios -p traceline-ambient-android
+          nm="$(rustc --print target-libdir)/../bin/llvm-nm"
+          python3 tools/test-native-exports.py ios target/release/libtraceline_ambient_ios.a --nm "$nm"
+          python3 tools/test-native-exports.py android target/release/libtraceline_ambient_android.so --nm "$nm"

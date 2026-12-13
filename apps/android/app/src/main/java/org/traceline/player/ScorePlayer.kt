@@ -9,6 +9,7 @@ import java.nio.ByteOrder
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import org.traceline.ambient.ScorePlayback
 
 internal enum class Transport { STOPPED, PLAYING, PAUSED, ERROR }
 internal sealed interface Request
@@ -49,7 +50,7 @@ internal class ScorePlayer(
 
     private fun run() {
         var track: AudioTrack? = null
-        var handle = 0L
+        var renderer: ScorePlayback.Renderer? = null
         var failed = false
         try {
             if (closing) return
@@ -70,9 +71,10 @@ internal class ScorePlayer(
                 if (closing || command == Command.CLOSE) break
                 when (command) {
                     Command.PLAY -> if (state != Transport.PLAYING) {
-                        if (handle == 0L) {
-                            handle = ScoreNative.create(score, output.sampleRate, SEED)
-                            check(handle != 0L) { "Could not open Attic" }
+                        if (renderer == null) {
+                            renderer = ScorePlayback.parse(score, null, null).use {
+                                it.prepare(output.sampleRate, SEED, ScorePlayback.Placement.STEREO)
+                            }
                         }
                         if (closing) break
                         output.play()
@@ -90,8 +92,8 @@ internal class ScorePlayer(
                         output.flush()
                         buffer.limit(0)
                         state = Transport.STOPPED
-                        check(ScoreNative.destroy(handle))
-                        handle = 0L
+                        checkNotNull(renderer).close()
+                        renderer = null
                         changed(state)
                     }
                     Command.CLOSE -> break
@@ -99,7 +101,8 @@ internal class ScorePlayer(
                     null -> if (state == Transport.PLAYING) {
                         if (!buffer.hasRemaining()) {
                             buffer.clear()
-                            check(ScoreNative.render(handle, buffer, BLOCK_FRAMES) == BLOCK_FRAMES)
+                            val status = checkNotNull(renderer).renderOnWorker(buffer, BLOCK_FRAMES)
+                            check(status == ScorePlayback.OK) { "Score render failed: $status" }
                         }
                         if (closing) break
                         val start = buffer.position()
@@ -142,8 +145,8 @@ internal class ScorePlayer(
                 Log.e(TAG, "Could not release the track", error)
             } finally {
                 // Returning to the executor is the handoff: no replacement can use audio before this cleanup.
-                val scoreDestroyed = handle != 0L && ScoreNative.destroy(handle)
-                observer?.released(trackReleased, scoreDestroyed)
+                renderer?.close()
+                observer?.released(trackReleased, renderer != null)
             }
         }
         if (failed && !closing) changed(Transport.ERROR)

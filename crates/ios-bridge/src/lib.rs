@@ -34,18 +34,18 @@ const FRAME_SHIFT: u32 = STATUS_BITS + PART_BITS;
 const PART_LIMIT: usize = 1 << PART_BITS;
 
 #[repr(C)]
-pub struct TASequenceState {
+pub struct TAPlayerSequenceV1 {
     pub part: u32,
     pub status: u32,
     pub part_frames: u64,
 }
 
-pub struct TAScore {
+pub struct TAPlayerScoreV1 {
     piece: Piece,
     title: CString,
 }
 
-pub struct TAPlayer {
+pub struct TAPlayerV1 {
     render: UnsafeCell<Render>,
     command: AtomicU64,
     quiet: AtomicU64,
@@ -142,7 +142,7 @@ impl Render {
     }
 }
 
-impl TAPlayer {
+impl TAPlayerV1 {
     fn new(source: Source, fade: u32, worker: Option<Worker>, uses_bank: bool) -> *mut Self {
         Box::into_raw(Box::new(Self {
             render: UnsafeCell::new(Render {
@@ -166,12 +166,12 @@ impl TAPlayer {
 /// # Safety
 /// A non-null `path` must point to a readable NUL-terminated string for this call.
 #[no_mangle]
-pub unsafe extern "C" fn ta_player_open(
+pub unsafe extern "C" fn ta_player_v1_open(
     path: *const c_char,
     rate: u32,
     seed: u64,
     fade_frames: u32,
-) -> *mut TAPlayer {
+) -> *mut TAPlayerV1 {
     unsafe { open_player(path, rate, seed, fade_frames, None) }
 }
 
@@ -179,13 +179,13 @@ pub unsafe extern "C" fn ta_player_open(
 /// `path` and `verified_bank` must point to readable NUL-terminated strings
 /// for this call. Verify the bank against the release digest before calling.
 #[no_mangle]
-pub unsafe extern "C" fn ta_player_open_with_bank(
+pub unsafe extern "C" fn ta_player_v1_open_with_bank(
     path: *const c_char,
     rate: u32,
     seed: u64,
     fade_frames: u32,
     verified_bank: *const c_char,
-) -> *mut TAPlayer {
+) -> *mut TAPlayerV1 {
     unsafe { open_player(path, rate, seed, fade_frames, Some(verified_bank)) }
 }
 
@@ -193,7 +193,7 @@ pub unsafe extern "C" fn ta_player_open_with_bank(
 /// `verified_bank` must point to a readable NUL-terminated string for this
 /// call. Verify the bank against the release digest before calling.
 #[no_mangle]
-pub unsafe extern "C" fn ta_soundfont_readable(verified_bank: *const c_char) -> bool {
+pub unsafe extern "C" fn ta_player_v1_soundfont_readable(verified_bank: *const c_char) -> bool {
     unsafe { open_bank(verified_bank) }.is_some()
 }
 
@@ -212,7 +212,7 @@ unsafe fn open_player(
     seed: u64,
     fade_frames: u32,
     verified_bank: Option<*const c_char>,
-) -> *mut TAPlayer {
+) -> *mut TAPlayerV1 {
     if path.is_null() || !(8_000..=384_000).contains(&rate) {
         return std::ptr::null_mut();
     }
@@ -228,13 +228,13 @@ unsafe fn open_player(
 /// # Safety
 /// For nonzero `len`, `bytes` must point to `len` readable bytes in one
 /// allocation. `error` must be null or writable for one pointer. Free a
-/// returned error with `ta_score_error_free` and a score with `ta_score_destroy`.
+/// returned error with `ta_player_v1_score_error_free` and a score with `ta_player_v1_score_destroy`.
 #[no_mangle]
-pub unsafe extern "C" fn ta_score_parse(
+pub unsafe extern "C" fn ta_player_v1_parse_score(
     bytes: *const u8,
     len: usize,
     error: *mut *mut c_char,
-) -> *mut TAScore {
+) -> *mut TAPlayerScoreV1 {
     if let Some(error) = unsafe { error.as_mut() } {
         *error = ptr::null_mut();
     }
@@ -254,7 +254,7 @@ pub unsafe extern "C" fn ta_score_parse(
     match parsed {
         Ok(piece) => {
             let title = display_text(piece.title());
-            Box::into_raw(Box::new(TAScore { piece, title }))
+            Box::into_raw(Box::new(TAPlayerScoreV1 { piece, title }))
         }
         Err(message) => {
             if let Some(error) = unsafe { error.as_mut() } {
@@ -272,19 +272,19 @@ fn display_text(text: &str) -> CString {
 /// # Safety
 /// `score` must be live. The returned string is borrowed from it.
 #[no_mangle]
-pub unsafe extern "C" fn ta_score_title(score: *const TAScore) -> *const c_char {
+pub unsafe extern "C" fn ta_player_v1_score_title(score: *const TAPlayerScoreV1) -> *const c_char {
     unsafe { &*score }.title.as_ptr()
 }
 
 /// # Safety
 /// `score` must be live. The returned player does not borrow it.
 #[no_mangle]
-pub unsafe extern "C" fn ta_player_from_score(
-    score: *const TAScore,
+pub unsafe extern "C" fn ta_player_v1_from_score(
+    score: *const TAPlayerScoreV1,
     rate: u32,
     seed: u64,
     fade_frames: u32,
-) -> *mut TAPlayer {
+) -> *mut TAPlayerV1 {
     unsafe { from_score(score, rate, seed, fade_frames, None) }
 }
 
@@ -292,23 +292,23 @@ pub unsafe extern "C" fn ta_player_from_score(
 /// `score` must be live and `bank` must point to a readable NUL-terminated
 /// path for this call. Verify the bank against the release digest first.
 #[no_mangle]
-pub unsafe extern "C" fn ta_player_from_score_with_bank(
-    score: *const TAScore,
+pub unsafe extern "C" fn ta_player_v1_from_score_with_bank(
+    score: *const TAPlayerScoreV1,
     rate: u32,
     seed: u64,
     fade_frames: u32,
     bank: *const c_char,
-) -> *mut TAPlayer {
+) -> *mut TAPlayerV1 {
     unsafe { from_score(score, rate, seed, fade_frames, Some(bank)) }
 }
 
 unsafe fn from_score(
-    score: *const TAScore,
+    score: *const TAPlayerScoreV1,
     rate: u32,
     seed: u64,
     fade_frames: u32,
     bank: Option<*const c_char>,
-) -> *mut TAPlayer {
+) -> *mut TAPlayerV1 {
     if score.is_null() || !(8_000..=384_000).contains(&rate) {
         return ptr::null_mut();
     }
@@ -322,16 +322,16 @@ unsafe fn from_score(
 }
 
 /// # Safety
-/// `score` must be a live handle from `ta_score_parse` with no other calls in flight.
+/// `score` must be a live handle from `ta_player_v1_parse_score` with no other calls in flight.
 #[no_mangle]
-pub unsafe extern "C" fn ta_score_destroy(score: *mut TAScore) {
+pub unsafe extern "C" fn ta_player_v1_score_destroy(score: *mut TAPlayerScoreV1) {
     drop(unsafe { Box::from_raw(score) });
 }
 
 /// # Safety
-/// `error` must be a non-null message returned by `ta_score_parse`.
+/// `error` must be a non-null message returned by `ta_player_v1_parse_score`.
 #[no_mangle]
-pub unsafe extern "C" fn ta_score_error_free(error: *mut c_char) {
+pub unsafe extern "C" fn ta_player_v1_score_error_free(error: *mut c_char) {
     drop(unsafe { CString::from_raw(error) });
 }
 
@@ -341,7 +341,7 @@ fn prepare(
     seed: u64,
     fade_frames: u32,
     verified_bank: Option<*const c_char>,
-) -> *mut TAPlayer {
+) -> *mut TAPlayerV1 {
     let config = AmbientConfig {
         sample_rate: rate,
         seed,
@@ -362,7 +362,7 @@ fn prepare(
         Some(bank) => AmbientEngine::with_bank(config, Some(piece), bank),
         None => AmbientEngine::with_piece(config, piece),
     };
-    TAPlayer::new(
+    TAPlayerV1::new(
         Source::Score(Box::new(engine)),
         fade_frames,
         None,
@@ -370,7 +370,7 @@ fn prepare(
     )
 }
 
-pub struct TAPlaylist {
+pub struct TAPlaylistV1 {
     playlist: Arc<Playlist>,
     paths: Vec<CString>,
 }
@@ -378,13 +378,13 @@ pub struct TAPlaylist {
 /// # Safety
 /// A non-null `path` must point to a readable NUL-terminated string for this call.
 #[no_mangle]
-pub unsafe extern "C" fn ta_playlist_open(path: *const c_char) -> *mut TAPlaylist {
-    fn open(path: &str) -> Option<TAPlaylist> {
+pub unsafe extern "C" fn ta_player_v1_playlist_open(path: *const c_char) -> *mut TAPlaylistV1 {
+    fn open(path: &str) -> Option<TAPlaylistV1> {
         let playlist = Playlist::open(path).ok()?;
         let paths = (0..playlist.len())
             .map(|index| CString::new(playlist.score_path(index)?).ok())
             .collect::<Option<Vec<_>>>()?;
-        Some(TAPlaylist {
+        Some(TAPlaylistV1 {
             playlist: Arc::new(playlist),
             paths,
         })
@@ -404,15 +404,15 @@ pub unsafe extern "C" fn ta_playlist_open(path: *const c_char) -> *mut TAPlaylis
 /// # Safety
 /// `playlist` must be live.
 #[no_mangle]
-pub unsafe extern "C" fn ta_playlist_count(playlist: *const TAPlaylist) -> usize {
+pub unsafe extern "C" fn ta_player_v1_playlist_count(playlist: *const TAPlaylistV1) -> usize {
     unsafe { &*playlist }.paths.len()
 }
 
 /// # Safety
 /// `playlist` must be live. The returned string is borrowed from it.
 #[no_mangle]
-pub unsafe extern "C" fn ta_playlist_part_path(
-    playlist: *const TAPlaylist,
+pub unsafe extern "C" fn ta_player_v1_playlist_part_path(
+    playlist: *const TAPlaylistV1,
     index: usize,
 ) -> *const c_char {
     unsafe { &*playlist }
@@ -424,12 +424,12 @@ pub unsafe extern "C" fn ta_playlist_part_path(
 /// # Safety
 /// `playlist` must be live during this call. The player keeps independent ownership.
 #[no_mangle]
-pub unsafe extern "C" fn ta_player_open_playlist(
-    playlist: *const TAPlaylist,
+pub unsafe extern "C" fn ta_player_v1_open_playlist(
+    playlist: *const TAPlaylistV1,
     rate: u32,
     seed: u64,
     fade_frames: u32,
-) -> *mut TAPlayer {
+) -> *mut TAPlayerV1 {
     unsafe { open_playlist(playlist, rate, seed, fade_frames, None) }
 }
 
@@ -437,23 +437,23 @@ pub unsafe extern "C" fn ta_player_open_playlist(
 /// `playlist` must be live and `bank` must point to a readable NUL-terminated
 /// path for this call. Verify the bank against the release digest first.
 #[no_mangle]
-pub unsafe extern "C" fn ta_player_open_playlist_with_bank(
-    playlist: *const TAPlaylist,
+pub unsafe extern "C" fn ta_player_v1_open_playlist_with_bank(
+    playlist: *const TAPlaylistV1,
     rate: u32,
     seed: u64,
     fade_frames: u32,
     bank: *const c_char,
-) -> *mut TAPlayer {
+) -> *mut TAPlayerV1 {
     unsafe { open_playlist(playlist, rate, seed, fade_frames, Some(bank)) }
 }
 
 unsafe fn open_playlist(
-    playlist: *const TAPlaylist,
+    playlist: *const TAPlaylistV1,
     rate: u32,
     seed: u64,
     fade_frames: u32,
     verified_bank: Option<*const c_char>,
-) -> *mut TAPlayer {
+) -> *mut TAPlayerV1 {
     if playlist.is_null() || !(8_000..=384_000).contains(&rate) {
         return std::ptr::null_mut();
     }
@@ -475,7 +475,7 @@ unsafe fn open_playlist(
         .as_ref()
         .is_some_and(|bank| playlist.uses_soundfont(bank, rate));
     Sequence::open(playlist, base, bank).map_or(ptr::null_mut(), |(sequence, worker)| {
-        TAPlayer::new(
+        TAPlayerV1::new(
             Source::Playlist(Box::new(sequence)),
             fade_frames,
             Some(worker),
@@ -487,7 +487,7 @@ unsafe fn open_playlist(
 /// # Safety
 /// `playlist` must be null or a live metadata handle with no calls in flight.
 #[no_mangle]
-pub unsafe extern "C" fn ta_playlist_destroy(playlist: *mut TAPlaylist) {
+pub unsafe extern "C" fn ta_player_v1_playlist_destroy(playlist: *mut TAPlaylistV1) {
     if !playlist.is_null() {
         drop(unsafe { Box::from_raw(playlist) });
     }
@@ -496,9 +496,11 @@ pub unsafe extern "C" fn ta_playlist_destroy(playlist: *mut TAPlaylist) {
 /// # Safety
 /// `player` must be live.
 #[no_mangle]
-pub unsafe extern "C" fn ta_player_sequence_state(player: *const TAPlayer) -> TASequenceState {
+pub unsafe extern "C" fn ta_player_v1_sequence_state(
+    player: *const TAPlayerV1,
+) -> TAPlayerSequenceV1 {
     let state = unsafe { &*player }.sequence.load(Ordering::Acquire);
-    TASequenceState {
+    TAPlayerSequenceV1 {
         part: ((state >> STATUS_BITS) as u32) & (PART_LIMIT as u32 - 1),
         status: (state & STATUS_MASK) as u32,
         part_frames: state >> FRAME_SHIFT,
@@ -511,14 +513,14 @@ pub unsafe extern "C" fn ta_player_sequence_state(player: *const TAPlayer) -> TA
 /// # Safety
 /// `player` must be live. This value never changes after preparation.
 #[no_mangle]
-pub unsafe extern "C" fn ta_player_uses_bank(player: *const TAPlayer) -> bool {
+pub unsafe extern "C" fn ta_player_v1_uses_bank(player: *const TAPlayerV1) -> bool {
     unsafe { &*player }.uses_bank
 }
 
 /// # Safety
 /// `player` must be live. Only one control caller may write commands.
 #[no_mangle]
-pub unsafe extern "C" fn ta_player_set_running(player: *mut TAPlayer, running: bool) {
+pub unsafe extern "C" fn ta_player_v1_set_running(player: *mut TAPlayerV1, running: bool) {
     let player = unsafe { &*player };
     let old = player.command.load(Ordering::Relaxed);
     if (old & 1 != 0) != running {
@@ -531,14 +533,14 @@ pub unsafe extern "C" fn ta_player_set_running(player: *mut TAPlayer, running: b
 /// # Safety
 /// `player` must be live.
 #[no_mangle]
-pub unsafe extern "C" fn ta_player_frames(player: *const TAPlayer) -> u64 {
+pub unsafe extern "C" fn ta_player_v1_frames(player: *const TAPlayerV1) -> u64 {
     unsafe { &*player }.frames.load(Ordering::Acquire)
 }
 
 /// # Safety
 /// `player` must be live.
 #[no_mangle]
-pub unsafe extern "C" fn ta_player_is_quiet(player: *const TAPlayer) -> bool {
+pub unsafe extern "C" fn ta_player_v1_is_quiet(player: *const TAPlayerV1) -> bool {
     let player = unsafe { &*player };
     let command = player.command.load(Ordering::Relaxed);
     command & 1 == 0 && player.quiet.load(Ordering::Acquire) == command
@@ -551,8 +553,8 @@ pub unsafe extern "C" fn ta_player_is_quiet(player: *const TAPlayer) -> bool {
 /// player. Each `frames`-sample prefix must fit in `isize::MAX` bytes; its
 /// samples need not be initialized.
 #[no_mangle]
-pub unsafe extern "C" fn ta_player_render(
-    player: *mut TAPlayer,
+pub unsafe extern "C" fn ta_player_v1_render(
+    player: *mut TAPlayerV1,
     left: *mut f32,
     right: *mut f32,
     frames: u32,
@@ -584,7 +586,7 @@ pub unsafe extern "C" fn ta_player_render(
 /// `player` must be null or a live player handle. No calls
 /// may be in flight or start after entering this function.
 #[no_mangle]
-pub unsafe extern "C" fn ta_player_destroy(player: *mut TAPlayer) {
+pub unsafe extern "C" fn ta_player_v1_destroy(player: *mut TAPlayerV1) {
     if !player.is_null() {
         drop(unsafe { Box::from_raw(player) });
     }

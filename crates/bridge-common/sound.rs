@@ -15,19 +15,19 @@ pub(crate) const OK: i32 = 0;
 pub(crate) const INVALID: i32 = -1;
 pub(crate) const SCORE_ERROR: i32 = -2;
 
-pub struct TASoundScore(ReadingScore);
+pub struct TAReadingScoreV1(ReadingScore);
 pub(crate) const BUSY: i32 = 1;
 pub(crate) const FULL: i32 = 2;
 pub(crate) const LATE: i32 = 3;
 pub(crate) const OUT_OF_ORDER: i32 = 4;
 
-pub struct TASound {
+pub struct TAReadingV1 {
     control: UnsafeCell<SoundControl>,
     audio: UnsafeCell<SoundEngine>,
 }
 
 #[repr(C)]
-pub struct TASoundState {
+pub struct TAReadingStateV1 {
     pub(crate) scene: *const c_char,
     pub(crate) style: *const c_char,
     pub(crate) intensity: i32,
@@ -42,7 +42,7 @@ unsafe fn name<'a>(raw: *const c_char) -> Option<&'a str> {
     CStr::from_ptr(raw).to_str().ok()
 }
 
-unsafe fn state(raw: *const TASoundState) -> Option<SoundState> {
+unsafe fn state(raw: *const TAReadingStateV1) -> Option<SoundState> {
     if !raw.is_aligned() {
         return None;
     }
@@ -79,7 +79,7 @@ unsafe fn status(result: Result<u64, SoundError>, accepted: *mut u64) -> i32 {
 /// `bytes` must provide `len` readable bytes if nonempty. `out` must be
 /// writable for one `u64` if non-null.
 #[no_mangle]
-pub unsafe extern "C" fn ta_sound_seed_from_utf8(
+pub unsafe extern "C" fn ta_reading_v1_seed_from_utf8(
     bytes: *const u8,
     len: usize,
     out: *mut u64,
@@ -105,7 +105,7 @@ pub unsafe extern "C" fn ta_sound_seed_from_utf8(
 /// # Safety
 /// `out` must be writable for one `f32` if non-null.
 #[no_mangle]
-pub unsafe extern "C" fn ta_sound_intensity_from_level(level: i32, out: *mut f32) -> i32 {
+pub unsafe extern "C" fn ta_reading_v1_intensity_from_level(level: i32, out: *mut f32) -> i32 {
     if out.is_null() || !out.is_aligned() {
         return INVALID;
     }
@@ -120,7 +120,10 @@ pub unsafe extern "C" fn ta_sound_intensity_from_level(level: i32, out: *mut f32
 /// `raw` must be null or a readable state. Each non-null name must be
 /// a readable C string for this call.
 #[no_mangle]
-pub unsafe extern "C" fn ta_sound_create(rate: u32, raw: *const TASoundState) -> *mut TASound {
+pub unsafe extern "C" fn ta_reading_v1_create(
+    rate: u32,
+    raw: *const TAReadingStateV1,
+) -> *mut TAReadingV1 {
     let Some((control, audio)) = state(raw).and_then(|state| SoundEngine::prepare(rate, state))
     else {
         return ptr::null_mut();
@@ -128,8 +131,8 @@ pub unsafe extern "C" fn ta_sound_create(rate: u32, raw: *const TASoundState) ->
     boxed_session(control, audio)
 }
 
-fn boxed_session(control: SoundControl, audio: SoundEngine) -> *mut TASound {
-    Box::into_raw(Box::new(TASound {
+fn boxed_session(control: SoundControl, audio: SoundEngine) -> *mut TAReadingV1 {
+    Box::into_raw(Box::new(TAReadingV1 {
         control: UnsafeCell::new(control),
         audio: UnsafeCell::new(audio),
     }))
@@ -152,11 +155,11 @@ unsafe fn write_diagnostic(out: *mut u8, capacity: usize, message: &str) {
 /// `line` is optional, and `message` must be writable for `capacity` bytes
 /// when nonzero. Output regions must not overlap each other or the input.
 #[no_mangle]
-pub unsafe extern "C" fn ta_sound_score_parse(
+pub unsafe extern "C" fn ta_reading_v1_score_parse(
     bytes: *const u8,
     len: usize,
     seed: u64,
-    out: *mut *mut TASoundScore,
+    out: *mut *mut TAReadingScoreV1,
     line: *mut u32,
     message: *mut u8,
     capacity: usize,
@@ -181,7 +184,7 @@ pub unsafe extern "C" fn ta_sound_score_parse(
         match str::from_utf8(bytes) {
             Ok(text) => match ReadingScore::parse(text, seed) {
                 Ok(score) => {
-                    out.write(Box::into_raw(Box::new(TASoundScore(score))));
+                    out.write(Box::into_raw(Box::new(TAReadingScoreV1(score))));
                     return OK;
                 }
                 Err(error) => error,
@@ -206,13 +209,13 @@ pub unsafe extern "C" fn ta_sound_score_parse(
 /// # Safety
 /// `score` must be null or an exclusively owned live score handle.
 #[no_mangle]
-pub unsafe extern "C" fn ta_sound_score_destroy(score: *mut TASoundScore) {
+pub unsafe extern "C" fn ta_reading_v1_score_destroy(score: *mut TAReadingScoreV1) {
     if !score.is_null() {
         drop(Box::from_raw(score));
     }
 }
 
-unsafe fn score_state(score: *const TASoundScore, silence: u32) -> Option<ReadingState> {
+unsafe fn score_state(score: *const TAReadingScoreV1, silence: u32) -> Option<ReadingState> {
     if silence > 1 || !score.is_aligned() {
         return None;
     }
@@ -225,11 +228,11 @@ unsafe fn score_state(score: *const TASoundScore, silence: u32) -> Option<Readin
 /// # Safety
 /// A non-null score must remain live for this call.
 #[no_mangle]
-pub unsafe extern "C" fn ta_sound_create_score(
+pub unsafe extern "C" fn ta_reading_v1_create_score(
     rate: u32,
-    score: *const TASoundScore,
+    score: *const TAReadingScoreV1,
     silence: u32,
-) -> *mut TASound {
+) -> *mut TAReadingV1 {
     score_state(score, silence)
         .and_then(|state| SoundEngine::prepare_reading(rate, state))
         .map_or(ptr::null_mut(), |(control, audio)| {
@@ -238,12 +241,12 @@ pub unsafe extern "C" fn ta_sound_create_score(
 }
 
 /// # Safety
-/// The session, transition and accepted frame follow `ta_sound_apply_state`.
+/// The session, transition and accepted frame follow `ta_reading_v1_apply_state`.
 /// A non-null score must remain live for this call.
 #[no_mangle]
-pub unsafe extern "C" fn ta_sound_apply_score(
-    handle: *mut TASound,
-    score: *const TASoundScore,
+pub unsafe extern "C" fn ta_reading_v1_apply_score(
+    handle: *mut TAReadingV1,
+    score: *const TAReadingScoreV1,
     silence: u32,
     transition: *const c_char,
     frame: u64,
@@ -271,7 +274,7 @@ pub unsafe extern "C" fn ta_sound_apply_score(
 /// # Safety
 /// `handle` must be null or live. Serialize this call with control calls.
 #[no_mangle]
-pub unsafe extern "C" fn ta_sound_next_frame(handle: *const TASound) -> u64 {
+pub unsafe extern "C" fn ta_reading_v1_next_frame(handle: *const TAReadingV1) -> u64 {
     handle
         .as_ref()
         .map_or(0, |h| (&*h.control.get()).next_frame())
@@ -280,7 +283,7 @@ pub unsafe extern "C" fn ta_sound_next_frame(handle: *const TASound) -> u64 {
 /// # Safety
 /// `handle` must be null or live. Serialize this call with control calls.
 #[no_mangle]
-pub unsafe extern "C" fn ta_sound_missed_cues(handle: *const TASound) -> u64 {
+pub unsafe extern "C" fn ta_reading_v1_missed_cues(handle: *const TAReadingV1) -> u64 {
     handle
         .as_ref()
         .map_or(0, |h| (&*h.control.get()).missed_cues())
@@ -291,9 +294,9 @@ pub unsafe extern "C" fn ta_sound_missed_cues(handle: *const TASound) -> u64 {
 /// `raw` follows the creation contract. Non-null `transition` must be a
 /// readable C string and non-null `accepted` writable for one `u64`.
 #[no_mangle]
-pub unsafe extern "C" fn ta_sound_apply_state(
-    handle: *mut TASound,
-    raw: *const TASoundState,
+pub unsafe extern "C" fn ta_reading_v1_apply_state(
+    handle: *mut TAReadingV1,
+    raw: *const TAReadingStateV1,
     transition: *const c_char,
     frame: u64,
     accepted: *mut u64,
@@ -322,8 +325,8 @@ pub unsafe extern "C" fn ta_sound_apply_state(
 /// Non-null `event` must be a readable C string and non-null `accepted`
 /// writable for one `u64`.
 #[no_mangle]
-pub unsafe extern "C" fn ta_sound_trigger(
-    handle: *mut TASound,
+pub unsafe extern "C" fn ta_reading_v1_trigger(
+    handle: *mut TAReadingV1,
     event: *const c_char,
     frame: u64,
     accepted: *mut u64,
@@ -350,8 +353,8 @@ pub unsafe extern "C" fn ta_sound_trigger(
 /// writable region of at least `capacity_frames` stereo pairs that does
 /// not alias the handle.
 #[no_mangle]
-pub unsafe extern "C" fn ta_sound_render(
-    handle: *mut TASound,
+pub unsafe extern "C" fn ta_reading_v1_render(
+    handle: *mut TAReadingV1,
     stereo: *mut f32,
     frames: u32,
     capacity_frames: u32,
@@ -377,7 +380,7 @@ pub unsafe extern "C" fn ta_sound_render(
 /// `handle` must be null or live, with no pending or future control or
 /// render calls.
 #[no_mangle]
-pub unsafe extern "C" fn ta_sound_destroy(handle: *mut TASound) {
+pub unsafe extern "C" fn ta_reading_v1_destroy(handle: *mut TAReadingV1) {
     if !handle.is_null() {
         drop(Box::from_raw(handle));
     }
@@ -390,7 +393,7 @@ mod tests {
 
     #[test]
     fn c_render_rejects_misaligned_storage_before_borrowing_it() {
-        let state = TASoundState {
+        let state = TAReadingStateV1 {
             scene: c"scifi".as_ptr(),
             style: c"ambient".as_ptr(),
             intensity: 3,
@@ -400,11 +403,11 @@ mod tests {
         let mut storage = [0x5ca1_ab1e_u32; 3];
         let stereo = storage.as_mut_ptr().cast::<u8>().wrapping_add(1).cast();
         unsafe {
-            let handle = ta_sound_create(48_000, &state);
+            let handle = ta_reading_v1_create(48_000, &state);
             assert!(!handle.is_null());
-            assert_eq!(ta_sound_render(handle, stereo, 1, 1), INVALID);
-            assert_eq!(ta_sound_next_frame(handle), 0);
-            ta_sound_destroy(handle);
+            assert_eq!(ta_reading_v1_render(handle, stereo, 1, 1), INVALID);
+            assert_eq!(ta_reading_v1_next_frame(handle), 0);
+            ta_reading_v1_destroy(handle);
         }
         assert_eq!(storage, [0x5ca1_ab1e; 3]);
         println!("C render: misaligned storage rejected without writing or advancing");
@@ -413,14 +416,14 @@ mod tests {
     #[test]
     fn c_transport_matches_rust_without_callback_heap_activity() {
         let rate = 44_100;
-        let initial = TASoundState {
+        let initial = TAReadingStateV1 {
             scene: c"scifi".as_ptr(),
             style: c"ambient".as_ptr(),
             intensity: 3,
             seed: 0x97e12fc417cf2010,
             silence: 0,
         };
-        let next = TASoundState {
+        let next = TAReadingStateV1 {
             scene: c"action".as_ptr(),
             style: c"pulse".as_ptr(),
             intensity: 4,
@@ -450,26 +453,33 @@ mod tests {
         let mut c = [0.0; 8192];
         let mut heap = [0; 3];
         unsafe {
-            let handle = ta_sound_create(rate, &initial);
+            let handle = ta_reading_v1_create(rate, &initial);
             assert!(!handle.is_null());
             assert_eq!(
-                ta_sound_apply_state(handle, &next, c"immediate".as_ptr(), 317, ptr::null_mut()),
+                ta_reading_v1_apply_state(
+                    handle,
+                    &next,
+                    c"immediate".as_ptr(),
+                    317,
+                    ptr::null_mut()
+                ),
                 OK
             );
             assert_eq!(
-                ta_sound_trigger(handle, c"porte".as_ptr(), 350, ptr::null_mut()),
+                ta_reading_v1_trigger(handle, c"porte".as_ptr(), 350, ptr::null_mut()),
                 OK
             );
             for block in c.chunks_mut(254) {
                 let size = block.len() as u32 / 2;
-                let (status, counts) =
-                    test_heap::measure(|| ta_sound_render(handle, block.as_mut_ptr(), size, size));
+                let (status, counts) = test_heap::measure(|| {
+                    ta_reading_v1_render(handle, block.as_mut_ptr(), size, size)
+                });
                 assert_eq!(status, OK);
                 for (total, count) in heap.iter_mut().zip(counts) {
                     *total += count;
                 }
             }
-            ta_sound_destroy(handle);
+            ta_reading_v1_destroy(handle);
         }
         assert!(rust.iter().zip(c).all(|(a, b)| a.to_bits() == b.to_bits()));
         assert_eq!(heap, [0; 3]);

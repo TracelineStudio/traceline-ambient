@@ -1,6 +1,7 @@
 /* Portable release probe: no device I/O, just the native callback entry. */
 #include <assert.h>
 #include <inttypes.h>
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/resource.h>
@@ -60,22 +61,22 @@ static uint64_t peak_kib(void) {
 #endif
 }
 
-static TASoundScore *stress_score(uint64_t seed, bool strings) {
-    TASoundScore *score = NULL;
+static TAReadingScoreV1 *stress_score(uint64_t seed, bool strings) {
+    TAReadingScoreV1 *score = NULL;
     uint32_t line = 0;
     uint8_t message[256] = {0};
     const char *text = strings ? reading_strings : reading_lines;
-    int rc = ta_sound_score_parse((const uint8_t *)text, strlen(text), seed,
+    int rc = ta_reading_v1_score_parse((const uint8_t *)text, strlen(text), seed,
                                   &score, &line, message, sizeof message);
-    if (rc != TA_SOUND_OK) fprintf(stderr, "Stress score line %u: %s\n", line, message);
-    assert(rc == TA_SOUND_OK && score);
+    if (rc != TA_READING_V1_OK) fprintf(stderr, "Stress score line %u: %s\n", line, message);
+    assert(rc == TA_READING_V1_OK && score);
     return score;
 }
 
-static void advance_budget(TASound *audio, uint32_t frames, uint32_t block, float *pcm) {
+static void advance_budget(TAReadingV1 *audio, uint32_t frames, uint32_t block, float *pcm) {
     while (frames) {
         uint32_t take = frames < block ? frames : block;
-        assert(ta_sound_render(audio, pcm, take, block) == TA_SOUND_OK);
+        assert(ta_reading_v1_render(audio, pcm, take, block) == TA_READING_V1_OK);
         frames -= take;
     }
 }
@@ -83,17 +84,17 @@ static void advance_budget(TASound *audio, uint32_t frames, uint32_t block, floa
 static void reading_budget(const char *scenario, uint32_t block, bool strings, bool live) {
     enum { RATE = 48000, MEASURES = 4096 };
     assert(block == 128 || block == 256);
-    TASoundState scene = {"scifi", "ambient", 3, 7, 0};
-    TASoundState other = {"taverne", "lofi", 4, 9, 0};
+    TAReadingStateV1 scene = {"scifi", "ambient", 3, 7, 0};
+    TAReadingStateV1 other = {"taverne", "lofi", 4, 9, 0};
     bool first_score = strcmp(scenario, "score") == 0 || strcmp(scenario, "score-score") == 0;
     bool second_score = strcmp(scenario, "scene-score") == 0 || strcmp(scenario, "score-score") == 0;
     bool solo = strcmp(scenario, "scene") == 0 || strcmp(scenario, "score") == 0;
     assert(!live || !solo);
     assert(solo || second_score || strcmp(scenario, "scene-scene") == 0);
-    TASoundScore *a = first_score ? stress_score(7, strings) : NULL;
-    TASoundScore *b = second_score ? stress_score(9, strings) : NULL;
+    TAReadingScoreV1 *a = first_score ? stress_score(7, strings) : NULL;
+    TAReadingScoreV1 *b = second_score ? stress_score(9, strings) : NULL;
     uint64_t empty = peak_kib();
-    TASound *audio = a ? ta_sound_create_score(RATE, a, 0) : ta_sound_create(RATE, &scene);
+    TAReadingV1 *audio = a ? ta_reading_v1_create_score(RATE, a, 0) : ta_reading_v1_create(RATE, &scene);
     assert(audio);
     float pcm[2 * 256];
     // Preserve the scene reference interval. At 300 BPM this is five
@@ -114,40 +115,40 @@ static void reading_budget(const char *scenario, uint32_t block, bool strings, b
             if (i != 0 && live) {
                 // The live window ends before the fade does. Start the opposite
                 // direction in a fresh session, at the same outgoing step.
-                assert(ta_sound_missed_cues(audio) == 0);
-                ta_sound_destroy(audio);
-                const TASoundScore *from = forward ? a : b;
-                audio = from ? ta_sound_create_score(RATE, from, 0)
-                    : ta_sound_create(RATE, forward ? &scene : &other);
+                assert(ta_reading_v1_missed_cues(audio) == 0);
+                ta_reading_v1_destroy(audio);
+                const TAReadingScoreV1 *from = forward ? a : b;
+                audio = from ? ta_reading_v1_create_score(RATE, from, 0)
+                    : ta_reading_v1_create(RATE, forward ? &scene : &other);
                 assert(audio);
                 advance_budget(audio, interval, block, pcm);
             } else if (i != 0) {
                 advance_budget(audio, interval - calls_per_fade * block, block, pcm);
             }
             const char *mode = live ? "lente" : "immediate";
-            const TASoundScore *score = forward ? b : a;
-            int rc = score ? ta_sound_apply_score(audio, score, 0, mode, TA_SOUND_NEXT, NULL)
-                : ta_sound_apply_state(audio, forward ? &other : &scene, mode, TA_SOUND_NEXT, NULL);
-            assert(rc == TA_SOUND_OK);
+            const TAReadingScoreV1 *score = forward ? b : a;
+            int rc = score ? ta_reading_v1_apply_score(audio, score, 0, mode, TA_READING_V1_NEXT, NULL)
+                : ta_reading_v1_apply_state(audio, forward ? &other : &scene, mode, TA_READING_V1_NEXT, NULL);
+            assert(rc == TA_READING_V1_OK);
         }
         if ((!solo && i % calls_per_fade == 0) ||
             (live && (i % calls_per_fade) % (interval / block + 1) == 0) ||
             (solo && i % (interval / block + 1) == 0)) {
             for (size_t cue = 0; cue < 4; cue++) {
-                assert(ta_sound_trigger(audio, "craquement", TA_SOUND_NEXT, NULL) == TA_SOUND_OK);
+                assert(ta_reading_v1_trigger(audio, "craquement", TA_READING_V1_NEXT, NULL) == TA_READING_V1_OK);
             }
         }
         uint64_t start = ticks();
-        int rc = ta_sound_render(audio, pcm, block, block);
+        int rc = ta_reading_v1_render(audio, pcm, block, block);
         timing[i] = ticks() - start;
-        assert(rc == TA_SOUND_OK);
+        assert(rc == TA_READING_V1_OK);
     }
     uint64_t peak = peak_kib();
-    uint64_t missed = ta_sound_missed_cues(audio);
+    uint64_t missed = ta_reading_v1_missed_cues(audio);
     assert(missed == 0);
-    ta_sound_destroy(audio);
-    ta_sound_score_destroy(a);
-    ta_sound_score_destroy(b);
+    ta_reading_v1_destroy(audio);
+    ta_reading_v1_score_destroy(a);
+    ta_reading_v1_score_destroy(b);
     qsort(timing, count, sizeof *timing, by_duration);
     size_t overruns = 0;
     for (size_t i = 0; i < count; i++) overruns += timing[i] >= period;

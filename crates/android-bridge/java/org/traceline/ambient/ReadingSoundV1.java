@@ -6,10 +6,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 /** Control entry points for an app-owned stream. Serialize all handle calls. */
-public final class ReadingSound {
+public final class ReadingSoundV1 {
     static { System.loadLibrary("traceline_ambient_android"); }
 
-    private ReadingSound() {}
+    private ReadingSoundV1() {}
 
     public static final long NEXT = -1;
     public static final long INVALID = -1;

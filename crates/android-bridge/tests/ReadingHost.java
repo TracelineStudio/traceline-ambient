@@ -2,7 +2,7 @@ package org.traceline.ambient;
 
 import java.nio.charset.StandardCharsets;
 
-import static org.traceline.ambient.ReadingSound.*;
+import static org.traceline.ambient.ReadingSoundV1.*;
 
 public final class ReadingHost {
     static { System.loadLibrary("reading_host"); }
@@ -12,7 +12,7 @@ public final class ReadingHost {
     private static native void checkWrittenRender(long session, long seed);
     private static native void checkScoreChange(long session, long seed);
 
-    private static void writtenMusic() throws ReadingSound.ScoreException {
+    private static void writtenMusic() throws ReadingSoundV1.ScoreException {
         long seed = 7;
         byte[] source = writtenText();
         long score = parseScore(source, seed);
@@ -30,7 +30,7 @@ public final class ReadingHost {
             try {
                 parseScore("format 1\nrepeat no\n".getBytes(StandardCharsets.UTF_8), seed);
                 throw new AssertionError("Finite score was accepted");
-            } catch (ReadingSound.ScoreException error) {
+            } catch (ReadingSoundV1.ScoreException error) {
                 equal(error.line, 2);
                 if (!error.getMessage().contains("repeat yes")) throw new AssertionError(error);
             }
@@ -85,7 +85,7 @@ public final class ReadingHost {
         throw new AssertionError("Invalid UTF-8 was accepted");
     }
 
-    public static void main(String[] args) throws ReadingSound.ScoreException {
+    public static void main(String[] args) throws ReadingSoundV1.ScoreException {
         long seed = seedFromUtf8("A\u0000🔔".getBytes(StandardCharsets.UTF_8));
         equal(seed, 0xf0280e509d24c019L);
         equal(seedFromUtf8(new byte[0]), 0xcbf29ce484222325L);

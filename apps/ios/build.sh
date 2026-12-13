@@ -20,11 +20,16 @@ trap 'rm -rf -- "$work"' EXIT
 headers="$work/Headers"
 mkdir -p "$headers"
 cp "$root/crates/ios-bridge/include/"* "$headers/"
-cp "$root/crates/bridge-common/TracelineScore.h" "$headers/"
+cp "$root/crates/bridge-common/"Traceline{Score,ReadingV1}.h "$headers/"
 cat >> "$headers/module.modulemap" <<'MODULE'
 
 module TracelineScoreBridge {
     header "TracelineScore.h"
+    export *
+}
+
+module TracelineReadingBridge {
+    header "TracelineReadingV1.h"
     export *
 }
 MODULE

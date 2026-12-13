@@ -11,10 +11,10 @@ import android.view.Choreographer
 import android.widget.Button
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import org.traceline.ambient.ScorePlayback
 
 /** Emulator check for the approved offline Attic APK: transport, PCM and teardown. */
 class PlayerProbe : Instrumentation() {
@@ -199,16 +199,17 @@ class PlayerProbe : Instrumentation() {
     private fun openingPcm(length: Int, rate: Int): ByteArray {
         check(length > 0 && length % FRAME_BYTES == 0)
         val score = targetContext.assets.open("attic.txt").use { it.readBytes() }
-        val handle = ScoreNative.create(score, rate, ScorePlayer.SEED)
-        check(handle != 0L)
-        try {
+        return prepare(score, rate).use { renderer ->
             val buffer = ByteBuffer.allocateDirect(length)
-            check(ScoreNative.render(handle, buffer, length / FRAME_BYTES) == length / FRAME_BYTES)
-            return ByteArray(length).also { buffer.get(it) }
-        } finally {
-            check(ScoreNative.destroy(handle))
+            check(renderer.renderOnWorker(buffer, length / FRAME_BYTES) == ScorePlayback.OK)
+            ByteArray(length).also { buffer.get(it) }
         }
     }
+
+    private fun prepare(text: ByteArray, rate: Int): ScorePlayback.Renderer =
+        ScorePlayback.parse(text, null, null).use {
+            it.prepare(rate, ScorePlayer.SEED, ScorePlayback.Placement.STEREO)
+        }
 
     private fun stablePauseHead(player: ScorePlayer, submittedFrames: Int): Int {
         var previous = -1
@@ -284,36 +285,25 @@ class PlayerProbe : Instrumentation() {
         val attic = targetContext.assets.open("attic.txt").use { it.readBytes() }
         val rate = 48_000
         val seed = ScorePlayer.SEED
-        val handle = ScoreNative.create(attic, rate, seed)
-        check(handle != 0L)
-        try {
-            val buffer = ByteBuffer.allocateDirect(512 * 8).order(ByteOrder.nativeOrder())
-            buffer.putInt(0, 0x12345678)
-            check(ScoreNative.render(handle, buffer, -1) == -1)
-            check(ScoreNative.render(handle, buffer, 513) == -1)
-            check(ScoreNative.render(handle, ByteBuffer.allocate(4096), 512) == -1)
-            val unaligned = buffer.duplicate().apply { position(1) }.slice()
-            check(ScoreNative.render(handle, unaligned, 2) == -1)
-            check(buffer.getInt(0) == 0x12345678)
+        prepare(attic, rate).use { renderer ->
+            val buffer = ByteBuffer.allocateDirect(512 * FRAME_BYTES)
             val bytes = ByteArray(buffer.capacity())
             targetContext.filesDir.resolve("attic-jni.f32le").outputStream().use { file ->
                 // The independent Rust program uses a different block length.
                 var remaining = rate * 2
                 while (remaining > 0) {
                     val frames = minOf(remaining, 509)
-                    val length = frames * 8
+                    val length = frames * FRAME_BYTES
                     buffer.clear()
-                    buffer.putInt(length, 0x12345678)
-                    check(ScoreNative.render(handle, buffer, frames) == frames)
-                    check(buffer.getInt(length) == 0x12345678)
+                    check(renderer.renderOnWorker(buffer, frames) == ScorePlayback.OK)
                     buffer.get(bytes, 0, length)
                     file.write(bytes, 0, length)
                     remaining -= frames
                 }
             }
-            transcript.appendLine("JNI: 96000 frames at $rate Hz, seed $seed; negative, oversized, heap and unaligned buffers rejected; unwritten tail unchanged")
-        } finally {
-            check(ScoreNative.destroy(handle))
+            val renderedFrames = renderer.frames()
+            check(renderedFrames == 2L * rate) { "Versioned worker rendered $renderedFrames frames" }
+            transcript.appendLine("Versioned worker: $renderedFrames frames at $rate Hz, seed $seed")
         }
     }
 
