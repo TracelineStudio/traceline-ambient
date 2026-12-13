@@ -107,10 +107,25 @@ checks do not limit the standalone player.
 | Marks scanned per step / note and percussion starts per step | 256 / 20 |
 | Events per step, including internal messages and breaths | 32 |
 
+A score uses one texture across all its sections: up to three built-in
+monophonic tracks (an arpeggio counts as `sequence`), or `strings` with
+up to six notes per chord. Both can add percussion. The voices in one
+section can still ring in the next, so putting another texture in a
+separate section does not fit the same score. Split the score instead.
+
+Use the track's synthesiser and up to two oscillators per patch. The
+waves are `saw`, `square`, `triangle` and `sine`. Named lines, `pad`,
+instrument overrides and voice formants are outside the initial mobile
+budget. Synthesiser curves can change only `rate` and `depth`. Leave
+`swell`, `drift`, `track`, `bend`, `drive`, `chorus`, `still`, `delay`,
+`walls` and `shimmer` at zero; the standard room and echo remain
+available. These restrictions do not change standalone playback.
+
 Limits apply after expansion, including copies, `like`, `or:` and
 motifs. In a chord each note counts as a start. A section-wide limit
 reports the section when it is the combination of tracks that exceeds
-it.
+it. A score-wide texture limit reports the section that introduces the
+conflict.
 
 ## When a change takes effect
 
@@ -195,8 +210,10 @@ the exact same text hash; PCM need not be bit-identical across targets.
 
 Use the release native probe in the two bridge guides, at the same rate
 and block sizes for each scenario: one scene, one score, scene–scene,
-scene–score, and score–score. The score load uses eight tracks and up to
-20 note starts on one step; the probe also submits four cues together.
+scene–score, and score–score. Run the score scenarios with both upper
+textures: three monophonic lines with five percussion tracks, and
+six-note string chords with all six percussion tracks. The probe
+submits four cues together.
 Compare the time spent in the callback, not the app's audio routing:
 `p99`, `p99.9`, maximum, missed deadlines and process peak resident
 memory. Look for a score `p99` no greater than 1.5 times the comparable

@@ -45,7 +45,10 @@ Last gone through on 2026-11-28, against the commits of that day.
   the engine validates it on control and loops it at its written point.
   The C ABI serves iOS and the Android callback; JNI stays on control.
   The [cue sketches] offer matched takes. The reading profile's timing
-  probes measure callback work, not how transitions sound.
+  probes measure callback work, not how transitions sound. The first
+  mobile run exceeded the relative p99 budget on iPhone despite no
+  missed callbacks. The reduced texture profile still needs physical
+  qualification; Android has not been measured.
 - **About two hundred tests**, run by hand: see the last entry.
 
 [cue sketches]: ../pieces/sketches/reading-cues.md

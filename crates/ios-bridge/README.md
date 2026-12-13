@@ -90,9 +90,10 @@ lofi overlap with cues. It compares tail latency with a 128-frame period
 at 48 kHz. A simulator timing is not a deadline measurement on a phone.
 
 To measure written playback with the same native entry point, pass
-`--reading-budget SCENARIO BLOCK` to the release C probe. Run each of
+`--reading-budget SCENARIO BLOCK [lines|strings]` to the release C probe. Run each of
 `scene`, `score`, `scene-scene`, `scene-score`, and `score-score` at both
-128 and 256 frames in separate processes at 48 kHz. The probe prints
+128 and 256 frames in separate processes at 48 kHz. Run each score
+scenario once with `lines` and once with `strings`. The probe prints
 its callback percentiles, maximum, overrun count and process peak RSS.
 For iPhone qualification use a disposable device runner linked against
 the same static library, not the simulator. The probe does not run

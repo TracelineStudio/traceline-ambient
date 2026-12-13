@@ -99,8 +99,10 @@ static void budget(TASoundState one, TASoundState two) {
 }
 
 int main(int argc, char **argv) {
-    if (argc == 4 && strcmp(argv[1], "--reading-budget") == 0) {
-        reading_budget(argv[2], (uint32_t)strtoul(argv[3], NULL, 10));
+    if ((argc == 4 || argc == 5) && strcmp(argv[1], "--reading-budget") == 0) {
+        assert(argc == 4 || strcmp(argv[4], "lines") == 0 || strcmp(argv[4], "strings") == 0);
+        reading_budget(argv[2], (uint32_t)strtoul(argv[3], NULL, 10),
+                       argc == 5 && strcmp(argv[4], "strings") == 0);
         return 0;
     }
     const uint8_t seed_bytes[] = {'A', 0, 0xf0, 0x9f, 0x94, 0x94};
@@ -154,7 +156,8 @@ int main(int argc, char **argv) {
     printf("ta_sound_*: %d stereo frames, %zu fixed and %zu mixed calls, exact PCM and one suppressed cue\n", frames, fixed, mixed);
     compatibility();
     check_written_abi(one);
-    ta_sound_score_destroy(stress_score(7));
+    ta_sound_score_destroy(stress_score(7, false));
+    ta_sound_score_destroy(stress_score(7, true));
     if (argc == 2 && strcmp(argv[1], "--budget") == 0) budget(one, two);
     return 0;
 }

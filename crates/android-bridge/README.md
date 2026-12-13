@@ -232,8 +232,9 @@ fresh engine with the same score and seed.
 [player]: ../../apps/android/README.md
 
 The standalone native `reading_host` also accepts `--reading-budget
-SCENARIO BLOCK`. Run `scene`, `score`, `scene-scene`, `scene-score` and
+SCENARIO BLOCK [lines|strings]`. Run `scene`, `score`, `scene-scene`, `scene-score` and
 `score-score` separately at 128 and 256 frames on the physical Android
-hardware. The test works without audio output; its callback timings and
+hardware. Run each score scenario once with `lines` and once with
+`strings`. The test works without audio output; its callback timings and
 peak RSS do not qualify the app mixer, and an emulator does not qualify
 an e-ink reader.

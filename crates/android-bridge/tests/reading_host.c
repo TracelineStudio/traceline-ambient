@@ -211,8 +211,10 @@ JNIEXPORT void JNICALL Java_org_traceline_ambient_ReadingHost_checkScoreChange(
 #else
 #include "../../bridge-common/reading_budget.h"
 int main(int argc, char **argv) {
-    if (argc == 4 && strcmp(argv[1], "--reading-budget") == 0) {
-        reading_budget(argv[2], (uint32_t)strtoul(argv[3], NULL, 10));
+    if ((argc == 4 || argc == 5) && strcmp(argv[1], "--reading-budget") == 0) {
+        assert(argc == 4 || strcmp(argv[4], "lines") == 0 || strcmp(argv[4], "strings") == 0);
+        reading_budget(argv[2], (uint32_t)strtoul(argv[3], NULL, 10),
+                       argc == 5 && strcmp(argv[4], "strings") == 0);
         return 0;
     }
     TASound *candidate = reference();

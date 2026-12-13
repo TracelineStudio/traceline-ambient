@@ -982,6 +982,9 @@ fn reading_profile_refuses_sources_and_limits_with_source_lines() {
         ("[sound kick]\nkit sampled power hard", "sound bank"),
         ("[sound drums]\nkit recorded", "recordings"),
         ("[sound lead]\ncloud 1", "grain clouds"),
+        ("[sound lead]\nwave table", "choose saw"),
+        ("[sound lead]\nvoices 3", "two oscillators"),
+        ("[sound lead]\ndrive 0.3", "effect exceeds"),
     ] {
         confirm(&format!("format 1\n{setting}\n{verse}"), 3, why);
     }
@@ -989,6 +992,7 @@ fn reading_profile_refuses_sources_and_limits_with_source_lines() {
         ("tempo: 96 > 120", 5, "tempo curve"),
         ("again: x:4", 5, "cannot replay audio"),
         ("lead.cloud: 0 > 1", 5, "grain clouds"),
+        ("lead.cutoff: 1000 > 3000", 5, "only rate and depth"),
         ("or: a3\nor: a3\nor: a3\nor: a3", 8, "four versions"),
     ] {
         confirm(&format!("format 1\n{verse}{setting}\n"), line, why);
@@ -1176,21 +1180,48 @@ fn reading_diagnostics_follow_copied_duration_and_varied_tracks() {
     let error = ReadingScore::parse(chord, 7).unwrap_err();
     assert_eq!(error.line, 4, "{error}");
     assert!(
-        error.message.contains("pad or the strings") && !error.message.contains("sampled"),
+        error.message.contains("write the chord on strings") && !error.message.contains("sampled"),
         "{error}"
     );
-    ReadingScore::parse(&chord.replace("sequence:", "pad:"), 7).unwrap();
+    ReadingScore::parse(&chord.replace("sequence:", "strings:"), 7).unwrap();
 }
 
 #[test]
-fn pad_chord_starts_do_not_multiply_pedal_scans() {
+fn string_chord_starts_do_not_multiply_pedal_scans() {
     // Use Shapes' A-minor harmony over the same pedalling pattern for the
-    // entire phrase; none of those six pad notes read the pedal.
+    // entire phrase; none of those six string notes read the pedal.
     let pedal = "ped:1 -:1 ".repeat(43);
-    let text = format!("format 1\ntitle Shapes with a pedal track\n[verse]\nbars 6\npad: [a2 e3 a3 c4 e4 g4]:16\npedal: {pedal}\n");
+    let text = format!("format 1\ntitle Shapes with a pedal track\n[verse]\nbars 6\nstrings: [a2 e3 a3 c4 e4 g4]:16\npedal: {pedal}\n");
     let source = written(&text, 7);
     let (_, mut audio) = SoundEngine::prepare_reading(8_000, source).unwrap();
     assert!(render(&mut audio, 8_000)
         .into_iter()
         .any(|sample| sample != 0.0));
+}
+
+#[test]
+fn reading_budget_binds_the_texture_across_section_tails() {
+    let bed = "format 1\nkey a minor\n[backing bed]\nstrings: [a2 e3 a3 c4 e4 g4]:16\n[verse]\nlike bed\nbars 1\n";
+    ReadingScore::parse(bed, 7).unwrap();
+    let contrast = format!("{bed}[answer]\nbars 1\nlead: e4:16\n");
+    let error = ReadingScore::parse(&contrast, 7).unwrap_err();
+    assert_eq!(error.line, 8);
+    assert!(
+        error.message.contains("cannot share a reading score"),
+        "{error}"
+    );
+    assert!(traceline_score::Piece::parse(&contrast).is_ok());
+
+    let only_mono =
+        "format 1\n[verse]\nbars 1\nlead: e4:16\nbass: a2:16\nsequence: a3:4 e4:4 a4:4 c5:4\n";
+    ReadingScore::parse(only_mono, 7).unwrap();
+    let too_many = format!("{only_mono}[final]\nbars 1\nlead2: a5:16\n");
+    assert!(ReadingScore::parse(&too_many, 7)
+        .unwrap_err()
+        .message
+        .contains("three monophonic tracks"));
+    assert!(ReadingScore::parse(&bed.replace("strings:", "pad:"), 7)
+        .unwrap_err()
+        .message
+        .contains("write chords on strings"));
 }

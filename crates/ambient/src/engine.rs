@@ -1447,6 +1447,11 @@ impl AmbientEngine {
                             .sampled_kit_of(drum)
                             .is_some_and(|kit| soundfont::kit_played(kit, bank, sample_rate))
                     }));
+                    if reading_score {
+                        // The reading profile allows only LFO rate and depth curves;
+                        // neither changes the mix or its EQ frequencies.
+                        machines.keep_mix();
+                    }
                     machines.start_wind_profile(piece.wind_profile);
                     machines.set_tuning(tuning, &piece.sounds);
                     if binaural {

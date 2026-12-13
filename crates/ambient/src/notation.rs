@@ -3922,6 +3922,11 @@ impl Piece {
                 ) || name.contains('.')
                 {
                     let curve = curve(name, written, &sounds).map_err(fail)?;
+                    if reading
+                        && matches!(curve.aim, Aim::Sound(_, setting) if !matches!(setting, Setting::Rate | Setting::Depth))
+                    {
+                        return Err(fail("only rate and depth synthesiser curves fit the reading budget: set other values in their sound blocks".into()));
+                    }
                     if let Some(at) = draft.taken_curves.iter().position(|aim| *aim == curve.aim) {
                         // The one taken with a « like » line gives way.
                         draft.taken_curves.remove(at);
@@ -4073,6 +4078,7 @@ impl Piece {
                 let why = match (&block, key, value) {
                     (Block::Top, "repeat", "no") => Some("repeat no ends the score: use repeat yes and, if needed, loop followed by a section name"),
                     (Block::Sound(_), key, value) => profile::sound(key, value),
+                    (Block::Top, key, value) => profile::room(key, value),
                     _ => None,
                 };
                 if let Some(why) = why {
@@ -4879,7 +4885,7 @@ impl Piece {
                     ),
                 };
                 let correction = if reading {
-                    "write the chord on the pad or the strings".to_string()
+                    "write the chord on strings instead of monophonic tracks".to_string()
                 } else {
                     format!("give the line an instrument that plays everywhere, as in « instrument sampled piano or piano » in [sound {name}], or write the chord on the pad or the strings")
                 };
@@ -4944,8 +4950,13 @@ impl Piece {
             if piece.sections.is_empty() {
                 return Err(PieceError { line: 0, message: "a reading score needs a section: add one, such as [intro], with bars and written tracks".into() });
             }
+            let mut texture = profile::Texture::default();
             for (section, &line) in piece.sections.iter().zip(&section_lines) {
                 profile::check_section(section).map_err(|why| PieceError {
+                    line,
+                    message: why.into(),
+                })?;
+                texture.include(section).map_err(|why| PieceError {
                     line,
                     message: why.into(),
                 })?;

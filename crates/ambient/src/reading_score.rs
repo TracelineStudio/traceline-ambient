@@ -2,7 +2,7 @@
 
 use crate::{
     events::ROOM,
-    piece::{Line, Section, Track, What},
+    piece::{Layer, Line, Section, Track, What},
     Piece, PieceError,
 };
 use std::sync::Arc;
@@ -54,6 +54,52 @@ impl PartialEq for ReadingScore {
 
 impl Eq for ReadingScore {}
 
+/// A ringing note can outlast the section that starts it, so the voice
+/// budget is for the whole score rather than a single step or section.
+#[derive(Default)]
+pub(crate) struct Texture {
+    mono: u32,
+    strings: bool,
+}
+
+impl Texture {
+    pub(crate) fn include(&mut self, section: &Section) -> Result<(), &'static str> {
+        for mark in section
+            .tracks
+            .iter()
+            .flat_map(|line| &line.versions)
+            .flat_map(|track| &track.marks)
+        {
+            match mark.what {
+                What::Chord { .. } => self.strings = true,
+                What::Stack { .. } => return Err("the polyphonic pad exceeds the reading budget: write chords on strings instead"),
+                What::Note { layer: Layer::Named(_), .. } => return Err("named synthesiser lines exceed the reading budget: use built-in sequence, bass or lead tracks"),
+                What::Note { layer, .. } => self.mono |= 1 << layer.place(),
+                _ => {}
+            }
+        }
+        if section.arp.is_some() {
+            self.mono |= 1 << Layer::Sequence.place();
+        }
+        if self.strings && self.mono != 0 {
+            return Err("strings and monophonic tracks cannot share a reading score: keep strings alone with percussion, or use monophonic tracks with percussion");
+        }
+        if self.mono.count_ones() > 3 {
+            return Err("a reading score has at most three monophonic tracks across all sections: combine lines or split the score");
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn room(key: &str, value: &str) -> Option<&'static str> {
+    match key {
+        "walls" | "shimmer" if value.parse::<f32>().is_ok_and(|amount| amount > 0.0) => Some(
+            "extra early reflections and shimmer exceed the reading budget: remove walls or shimmer to use the standard room",
+        ),
+        _ => None,
+    }
+}
+
 pub(crate) fn sound(key: &str, value: &str) -> Option<&'static str> {
     let first = value.split_whitespace().next().unwrap_or("");
     match (key, first) {
@@ -65,7 +111,23 @@ pub(crate) fn sound(key: &str, value: &str) -> Option<&'static str> {
             "reading scores cannot use recordings: choose a built-in synthesiser or drum kit, or remove the recorded voice",
         ),
         ("instrument", "piano") => Some(
-            "the additive piano is not qualified for the reading budget: choose a synthesiser, such as the pad for chords",
+            "the additive piano is not qualified for the reading budget: remove the instrument line to use the track’s synthesiser",
+        ),
+        ("instrument", _) => Some(
+            "instrument overrides exceed the reading budget: remove the instrument line to use the track's synthesiser",
+        ),
+        ("wave", "fm" | "table" | "voice") => Some(
+            "this wave exceeds the reading budget: choose saw, square, triangle or sine",
+        ),
+        ("voices", _) if value.parse::<f32>().is_ok_and(|voices| voices >= 2.5) => Some(
+            "a reading synthesiser uses at most two oscillators: write voices 2 or voices 1",
+        ),
+        ("vowel" | "singer", word) if word != "off" => Some(
+            "voice formants exceed the reading budget: remove the vowel or singer setting",
+        ),
+        ("swell" | "drift" | "track" | "bend" | "drive" | "chorus" | "still" | "delay", _)
+            if value.parse::<f32>().is_ok_and(|amount| amount != 0.0) => Some(
+            "this synthesiser effect exceeds the reading budget: remove the setting or set it to zero",
         ),
         (name, _) if cloud_setting(name) => Some(
             "reading scores cannot use grain clouds: remove the cloud setting",

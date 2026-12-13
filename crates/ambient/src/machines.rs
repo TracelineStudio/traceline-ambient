@@ -1590,6 +1590,8 @@ struct Mono {
     filter: Filter,
     pitch: f32,
     goal: f32,
+    high: f32,
+    lean: f32,
     glide: f32,
     /// For a voice: how hard its pitch is pulled to a note that follows
     /// another, in radians a frame, and whether the note in hand is
@@ -1738,6 +1740,8 @@ impl Mono {
             filter: Filter::new(patch.cutoff, patch.resonance, sample_rate),
             pitch: 110.0,
             goal: 110.0,
+            high: (HIGH_FROM / 110.0).min(1.0),
+            lean: (HIGH_FROM / 110.0).min(1.0).powf(HIGH_LEAN),
             link: LINK_RATE / sample_rate,
             linked: false,
             carried: 0.0,
@@ -2055,6 +2059,8 @@ impl Mono {
                     self.age = 0;
                 }
                 self.goal = hz;
+                self.high = (HIGH_FROM / hz).min(1.0);
+                self.lean = self.high.powf(HIGH_LEAN);
                 if self.sings() {
                     let (vowel, joined) = (self.vowel(), self.level >= 0.01);
                     self.mouth.sing(vowel, hz, joined);
@@ -2142,7 +2148,7 @@ impl Mono {
         // keep a short high note from being a bleep: it rises more
         // slowly, its filter opens less, its two oscillators beat no
         // faster than lower down, and it is leant back in level.
-        let high = (HIGH_FROM / self.goal).min(1.0);
+        let high = self.high;
         if self.hold > 0 {
             self.hold -= 1;
             // A note held at less than its level falls to there from
@@ -2237,6 +2243,8 @@ impl Mono {
             self.shimmer = WAVER_TOP * astray;
             let waver = 1.0 + astray;
             waver * (1.0 + TREMOR_CENTS * self.tremor * (std::f32::consts::LN_2 / 1200.0))
+        } else if self.patch.vibrato == 0.0 {
+            1.0
         } else {
             1.0 + self.patch.vibrato * held * (self.waver * TAU).sin()
         };
@@ -2264,7 +2272,11 @@ impl Mono {
             let hz = self.patch.cutoff * (1.0 + self.patch.opening * self.open * high) * brightness;
             // A note that swells brightens as it does, half an octave
             // either side at the most.
-            let hz = hz * (swell * (bloom - 0.5)).exp2();
+            let hz = if swell == 0.0 {
+                hz
+            } else {
+                hz * (swell * (bloom - 0.5)).exp2()
+            };
             // A filter that follows the note is as open, against the
             // note, at the top of the keyboard as at the bottom.
             let hz = if self.patch.track > 0.0 {
@@ -2423,7 +2435,11 @@ impl Mono {
         };
         // The sub: a pure tone an octave under the note, past the filter.
         self.under = (self.under + 0.5 * step).fract();
-        let sub = self.patch.sub * (self.under * TAU).sin();
+        let sub = if self.patch.sub == 0.0 {
+            0.0
+        } else {
+            self.patch.sub * (self.under * TAU).sin()
+        };
         // At equal strength a high note pierces: it is leant back a
         // little, as a player's hand does going up the keyboard.
         // A fuzz comes before the filter: the oscillators are cut flat
@@ -2472,7 +2488,7 @@ impl Mono {
         // A swell only ever takes away, as a tremolo does: the note is
         // at its written level where it is fullest.
         let leant = 1.0 - BLOOM_DEPTH * swell * (1.0 - bloom);
-        let lean = high.powf(HIGH_LEAN);
+        let lean = self.lean;
         // The tine: struck with the note and past the filter, which sits
         // under the note and would take it away. It dies twice as fast
         // as the brightness of the body falls, and a harder strike rings
@@ -2971,7 +2987,7 @@ pub(crate) fn equalised(filter: &mut Filter, line: f32, depth: f32) -> f32 {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Mix {
     /// How much of each synthesiser goes into the echo and into the
     /// reverberation, and how much chorus each has: see [`SYNTHS`].
@@ -3943,6 +3959,7 @@ pub(crate) struct Machines {
     mix: Mix,
     mix_goal: Mix,
     mix_glide: f32,
+    fixed_mix: bool,
     /// The equaliser of each of [`EQS`], a filter a side, and the hertz
     /// each was last set to.
     eqs: [[Filter; 2]; EQS],
@@ -4051,6 +4068,7 @@ impl Machines {
             mix: Mix::of(sounds),
             mix_goal: Mix::of(sounds),
             mix_glide: smoothing(MIX_GLIDE_SECONDS, rate),
+            fixed_mix: false,
             eqs: std::array::from_fn(|index| {
                 let hertz = Mix::of(sounds).eq_hertz[index];
                 [0, 1].map(|_| Filter::new(hertz, EQ_WIDTH, rate))
@@ -4102,14 +4120,19 @@ impl Machines {
         self.widen.more()
     }
 
+    pub(crate) fn keep_mix(&mut self) {
+        self.fixed_mix = true;
+    }
+
     pub(crate) fn set_heard(&mut self, heard: Heard) {
+        self.fixed_mix = false;
         self.heard = heard;
     }
 
     /// As `set_heard`, with nothing left of what is left out: for
     /// machines that start with it out, where `set_heard` fades it.
     pub(crate) fn hear_at_once(&mut self, heard: Heard) {
-        self.heard = heard;
+        self.set_heard(heard);
         if !heard.is_all() {
             self.mix = self.mix.only(heard);
         }
@@ -4161,6 +4184,7 @@ impl Machines {
         self.kits = kits(sounds);
         // The levels glide to their new values: a jump would click.
         self.mix_goal = Mix::of(sounds);
+        self.fixed_mix = self.fixed_mix && self.mix_goal == self.mix;
         self.pans = pans(sounds);
         if let Some(stage) = &mut self.stage {
             stage.place(self.pans);
@@ -4545,21 +4569,24 @@ impl Machines {
         let strings = self.pad_mouth.tick(strings);
         let (left, right) = self.ensemble.tick(strings);
         let pad = self.phaser.tick(left, right);
-        let goal = if self.heard.is_all() {
-            self.mix_goal
-        } else {
-            self.mix_goal.only(self.heard)
-        };
-        self.mix.glide(&goal, self.mix_glide);
-        let mix = self.mix;
-        for (index, eq) in self.eqs.iter_mut().enumerate() {
-            if mix.eq_hertz[index] != self.eq_hertz[index] {
-                self.eq_hertz[index] = mix.eq_hertz[index];
-                for side in eq {
-                    side.set(mix.eq_hertz[index], EQ_WIDTH, self.sample_rate);
+        if !self.fixed_mix {
+            let goal = if self.heard.is_all() {
+                self.mix_goal
+            } else {
+                self.mix_goal.only(self.heard)
+            };
+            self.mix.glide(&goal, self.mix_glide);
+            for (index, eq) in self.eqs.iter_mut().enumerate() {
+                let hertz = self.mix.eq_hertz[index];
+                if hertz != self.eq_hertz[index] {
+                    self.eq_hertz[index] = hertz;
+                    for side in eq {
+                        side.set(hertz, EQ_WIDTH, self.sample_rate);
+                    }
                 }
             }
         }
+        let mix = self.mix;
         let [eq_left, eq_right] = &mut self.eqs[SYNTHS];
         let pad = (
             equalised(eq_left, pad.0, mix.eq[SYNTHS]),

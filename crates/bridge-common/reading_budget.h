@@ -6,32 +6,29 @@
 #include <sys/resource.h>
 #include <time.h>
 
-#define CHORD_6 "[a2 e3 a3 c4 e4 g4]:4 "
-#define CHORD_4 "[a3 c4 e4 g4]:4 "
 #define FOUR(s) s s s s
-#define BAR_6 FOUR(CHORD_6)
-#define BAR_4 FOUR(CHORD_4)
-#define ROLL FOUR("..x.")
+#define BAR_6 FOUR("[a2 e3 a3 c4 e4 g4]:4 ")
+#define DRUMS "kick: " FOUR("x.x.") "\nsnare: " FOUR("x.x.") "\nhat: " FOUR("xxxx") "\n" \
+              "open: " FOUR("x...") "\ncrash: " FOUR("x...") "\n"
 
-/* The A-minor voicing and oscillator mix of Shapes, with eight tracks.
- * Four simultaneous chord tracks contribute 20 note starts; drums and
- * solo lines enter between chords, not on the same step. */
-static const char reading_stress[] =
-    "format 1\ntitle Shapes callback load\nkey a minor\ntempo 240\n"
-    "shimmer 0.6\nroom even\nwalls 1\nrise 0\n"
-    "[sound sequence]\nwave square\nwidth 0.5\npwm 0.3\ncutoff 900\n"
-    "[sound lead]\nwave sine\ninterval 12\nnoise 0.12\ncutoff 3000\n"
-    "[line hook]\nlike lead\nwave square\nchorus 0.5\n"
-    "[line answer]\nlike pad\nwave table\nchorus 0.5\n"
-    "[all]\nbars 64\nwind 0.4\necho 3\n"
-    "strings: " FOUR(BAR_6) BAR_6 "\n"
-    "pad: " FOUR(BAR_6) BAR_6 "\n"
-    "hook: " FOUR(BAR_4) BAR_4 "\n"
-    "answer: " FOUR(BAR_4) BAR_4 "\n"
-    "sequence: - a3:3 - e4:3 - a4:3 - c5:3\n"
-    "lead: - a4:3 - c5:3 - e5:3 - a5:3\n"
-    "kick: " ROLL "\n"
-    "hat: " ROLL "\n";
+/* The two permitted upper textures: three built-in mono lines, or a
+ * six-note string chord with tails between strikes. Both play percussion. */
+static const char reading_lines[] =
+    "format 1\ntitle Shapes callback load\nkey a minor\ntempo 240\nrise 0\n"
+    "[sound sequence]\nwave square\nwidth 0.5\npwm 0.3\ndetune 7\nlfo cutoff\ncutoff 900\n"
+    "[sound lead]\nwave saw\ninterval 12\nnoise 0.12\nsub 0.3\ncutoff 3000\n"
+    "[sound bass]\nwave square\nlfo width\nsub 0.3\ndetune 7\n"
+    "[all]\nbars 1\nwind 0.4\necho 3\n"
+    "sequence: a3:4 e4:4 a4:4 c5:4\n"
+    "lead: a4:4 c5:4 e5:4 a5:4\n"
+    "bass: a2:4 e3:4 a2:4 c3:4\n"
+    DRUMS;
+
+static const char reading_strings[] =
+    "format 1\ntitle Strings callback load\nkey a minor\ntempo 240\nrise 0\n"
+    "[all]\nbars 1\nwind 0.4\necho 3\n"
+    "strings: " BAR_6 "\n"
+    DRUMS "clap: " FOUR("x...") "\n";
 
 static uint64_t ticks(void) {
     struct timespec time;
@@ -55,18 +52,19 @@ static uint64_t peak_kib(void) {
 #endif
 }
 
-static TASoundScore *stress_score(uint64_t seed) {
+static TASoundScore *stress_score(uint64_t seed, bool strings) {
     TASoundScore *score = NULL;
     uint32_t line = 0;
     uint8_t message[256] = {0};
-    int rc = ta_sound_score_parse((const uint8_t *)reading_stress, sizeof reading_stress - 1,
-                                  seed, &score, &line, message, sizeof message);
+    const char *text = strings ? reading_strings : reading_lines;
+    int rc = ta_sound_score_parse((const uint8_t *)text, strlen(text), seed,
+                                  &score, &line, message, sizeof message);
     if (rc != TA_SOUND_OK) fprintf(stderr, "Stress score line %u: %s\n", line, message);
     assert(rc == TA_SOUND_OK && score);
     return score;
 }
 
-static void reading_budget(const char *scenario, uint32_t block) {
+static void reading_budget(const char *scenario, uint32_t block, bool strings) {
     enum { RATE = 48000, MEASURES = 4096 };
     assert(block == 128 || block == 256);
     TASoundState scene = {"scifi", "ambient", 3, 7, 0};
@@ -75,14 +73,14 @@ static void reading_budget(const char *scenario, uint32_t block) {
     bool second_score = strcmp(scenario, "scene-score") == 0 || strcmp(scenario, "score-score") == 0;
     bool solo = strcmp(scenario, "scene") == 0 || strcmp(scenario, "score") == 0;
     assert(solo || second_score || strcmp(scenario, "scene-scene") == 0);
-    TASoundScore *a = first_score ? stress_score(7) : NULL;
-    TASoundScore *b = second_score ? stress_score(9) : NULL;
+    TASoundScore *a = first_score ? stress_score(7, strings) : NULL;
+    TASoundScore *b = second_score ? stress_score(9, strings) : NULL;
     uint64_t empty = peak_kib();
     TASound *audio = a ? ta_sound_create_score(RATE, a, 0) : ta_sound_create(RATE, &scene);
     assert(audio);
     float pcm[2 * 256];
-    // At 240 BPM a chord begins every 12,000 frames. Starting the overlap
-    // on that tick makes both scores hit all 20 notes in the same callback.
+    // At 240 BPM all melodic tracks start together every 12,000 frames.
+    // Align the decks so the incoming and outgoing peaks share a callback.
     const uint32_t beat = RATE / 4;
     for (uint32_t at = 0; at < beat;) {
         uint32_t take = beat - at < block ? beat - at : block;
@@ -131,6 +129,7 @@ static void reading_budget(const char *scenario, uint32_t block) {
     qsort(timing, count, sizeof *timing, by_duration);
     size_t overruns = 0;
     for (size_t i = 0; i < count; i++) overruns += timing[i] >= period;
+    if (first_score || second_score) printf("Texture: %s\n", strings ? "strings" : "lines");
     printf("%s @ %d Hz / %u frames, %zu calls: p99 %.3f ms, p99.9 %.3f ms, max %.3f ms, period %.3f ms, overruns %zu; process peak RSS KiB before/one/peak=%" PRIu64 "/%" PRIu64 "/%" PRIu64 "; missed cues %" PRIu64 "\n",
            scenario, RATE, block, count, timing[(count * 99 + 99) / 100 - 1] / 1e6, timing[(count * 999 + 999) / 1000 - 1] / 1e6,
            timing[count - 1] / 1e6, period / 1e6, overruns, empty, single, peak, missed);
