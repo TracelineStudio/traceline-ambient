@@ -109,7 +109,7 @@ final class TransportTests: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launch()
-        let playerBar = app.navigationBars["Traceline Ambient"]
+        let playerBar = app.navigationBars["Traceline Score"]
         let settingsBar = app.navigationBars["Settings"]
         let creditsBar = app.navigationBars["Sample credits"]
         XCTAssertFalse(app.buttons["credits"].exists)

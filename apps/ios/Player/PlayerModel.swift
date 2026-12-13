@@ -516,7 +516,7 @@ final class PlayerModel: ObservableObject {
         let part = parts.indices.contains(index) ? parts[index] : nil
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: part?.title ?? work.title,
-            MPMediaItemPropertyArtist: "Traceline Ambient",
+            MPMediaItemPropertyArtist: TracelineAmbientApp.productName,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: part == nil ? elapsed : sequence?.elapsed ?? 0,
             MPNowPlayingInfoPropertyPlaybackRate: state == .playing ? 1.0 : 0.0,
         ]

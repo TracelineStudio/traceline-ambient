@@ -149,7 +149,7 @@ fn bundled_scores_match_direct_rust_in_both_channels() {
         .filter(|path| {
             matches!(
                 path.extension().and_then(|ext| ext.to_str()),
-                Some("txt" | "tlambient")
+                Some("tlscore" | "tlambient" | "txt")
             )
         })
         .collect();

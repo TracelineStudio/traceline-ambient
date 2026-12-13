@@ -36,7 +36,12 @@ fn file_names(dir: &Path) -> Vec<String> {
 pub(super) fn check_score_inventory(root: &Path) {
     let expected: Vec<_> = file_names(&source_root().join("pieces"))
         .into_iter()
-        .filter(|name| name.ends_with(".txt") || name.ends_with(".tlambient"))
+        .filter(|name| {
+            matches!(
+                Path::new(name).extension().and_then(|ext| ext.to_str()),
+                Some("tlscore" | "tlambient" | "txt")
+            )
+        })
         .collect();
     assert_eq!(
         file_names(&root.join("pieces")),

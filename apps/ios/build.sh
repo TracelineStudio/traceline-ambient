@@ -36,6 +36,6 @@ done > "$output/SampleCredits.txt"
 rm -rf -- "$output/pieces" "$output/playlists"
 mkdir -p "$output/pieces" "$output/playlists"
 shopt -s nullglob
-cp crates/ambient/pieces/*.{txt,tlambient} "$output/pieces/"
+cp crates/ambient/pieces/*.{tlscore,tlambient,txt} "$output/pieces/"
 cp crates/ambient/playlists/{nebula,solstice,blazing-rides}.txt "$output/playlists/"
 xcodegen generate --spec "$app/project.yml"

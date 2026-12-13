@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct TracelineAmbientApp: App {
+    static let productName = "Traceline Score"
     @StateObject private var player = PlayerModel()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -30,7 +31,7 @@ struct PlayerView: View {
                     Text("\(title) is unavailable.").foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Traceline Ambient")
+            .navigationTitle(TracelineAmbientApp.productName)
             .toolbar {
                 Button("Open…") { showsDocumentPicker = true }
                     .disabled(player.openingDocument)

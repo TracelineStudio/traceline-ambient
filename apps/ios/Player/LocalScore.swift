@@ -10,7 +10,7 @@ final class LocalScore: @unchecked Sendable {
     let title: String
 
     init(url: URL) throws {
-        guard url.isFileURL, ["tlscore", "tlambient", "txt"].contains(url.pathExtension.lowercased()) else {
+        guard url.isFileURL, Score.filenameExtensions.contains(url.pathExtension.lowercased()) else {
             throw OpenError.message("Choose a .tlscore, .tlambient or score .txt file.")
         }
         let text = try Self.read(url)

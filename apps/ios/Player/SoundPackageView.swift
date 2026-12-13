@@ -129,7 +129,7 @@ private struct SoundPackageCredits: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Traceline Ambient SoundFont")
+                Text("\(TracelineAmbientApp.productName) SoundFont")
                     .font(.headline)
                 Text("The general sound package uses instruments selected from MuseScore_General. It does not include the separate detailed piano bank.")
                 Text(licence)
