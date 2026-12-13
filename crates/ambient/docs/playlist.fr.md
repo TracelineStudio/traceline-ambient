@@ -12,8 +12,12 @@ décrits dans [`notation.fr.md`](notation.fr.md).
 
 ## Jouer une playlist
 
+Préparez le [catalogue musical épinglé][catalog] avant de jouer ses playlists.
+
+[catalog]: ../../../README.md#music-catalog
+
 ```bash
-cargo run -p traceline-score --release --features playback --example play -- --playlist crates/ambient/playlists/evening.txt
+cargo run -p traceline-score --release --features playback --example play -- --playlist target/ambient/score-pack/playlists/evening.txt
 ```
 
 Chaque entrée joue pendant ses minutes, puis la suivante arrive. À tout
@@ -124,7 +128,7 @@ qu'on lui dise sa durée :
 
 ```text
 cargo run -p traceline-score --release --example render -- \
-    --playlist crates/ambient/playlists/nebula.txt --bits 16 \
+    --playlist target/ambient/score-pack/playlists/nebula.txt --bits 16 \
     --out target/ambient/album/Nebula.wav
 ```
 
@@ -140,7 +144,7 @@ légèrement retenus :
 
 ```text
 cargo run -p traceline-score --release --example render -- \
-    --playlist crates/ambient/playlists/nebula.txt --bits 16 --finish \
+    --playlist target/ambient/score-pack/playlists/nebula.txt --bits 16 --finish \
     --out target/ambient/album/Nebula.wav
 ```
 
@@ -224,7 +228,7 @@ s'entend comme un changement.
 Une playlist est aussi un ensemble de scènes. Donnez à chaque entrée le nom
 d'un lieu ou d'un moment, de longues `minutes` pour que rien ne change tout
 seul, `repeat no`, et `vary no` pour que chaque lieu garde sa musique : le meneur tape un nom et la musique suit la table.
-[`playlists/adventure.txt`](../playlists/adventure.txt) est écrite ainsi.
+[`playlists/adventure.txt`](https://github.com/TracelineStudio/traceline-score-music/blob/c3cc3eac0d56b634d95b11770dda4d815e846df8/playlists/adventure.txt) est écrite ainsi.
 
 ## Ce que les playlists ne savent pas encore faire
 

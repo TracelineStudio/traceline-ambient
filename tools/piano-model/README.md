@@ -211,7 +211,7 @@ the table while the blow lasts, and within 0.1 dB once it is past. A table that
 says nothing of it plays as it did, to the bit.
 
 The eleventh thing was heard in music written for a piano (2026-12-02):
-three short pieces in `crates/ambient/pieces/sketches`, a song in the
+three short pieces in `target/ambient/score-pack/sketches`, a song in the
 middle of the keyboard, a chorale low down and a tune at the top
 (`piano-song.txt`, `piano-chorale.txt`, `piano-high.txt`). Each was
 rendered on the table, and the first bars of the song on the recorded
@@ -429,15 +429,16 @@ again. A piece that asks for a sampled piano is played from that copy
 where no bank has a piano, and a piece may ask for it by its name,
 `instrument piano`.
 
-The same piece on the bank's piano and on the table, from the root of the
-repository:
+Stage the [pinned score pack](../../README.md#music-catalog) first. Then
+play the same piece on the bank's piano and on the table from the root of
+the repository:
 
 ```bash
-cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece crates/ambient/pieces/sketches/piano.txt --soundfont target/ambient/traceline-ambient.sf2 --soundfont target/ambient/traceline-ambient-detailed.sf2
+cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece target/ambient/score-pack/sketches/piano.txt --soundfont target/ambient/traceline-ambient.sf2 --soundfont target/ambient/traceline-ambient-detailed.sf2
 ```
 
 ```bash
-cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece crates/ambient/pieces/sketches/piano.txt --piano target/ambient/piano-model/piano.txt
+cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece target/ambient/score-pack/sketches/piano.txt --piano target/ambient/piano-model/piano.txt
 ```
 
 As it starts, `play` says that a piano is played from the measured one.

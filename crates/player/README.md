@@ -115,11 +115,12 @@ A score named after `--` is opened as **Open…** would open it, and not
 played:
 
 ```sh
-cargo run -p traceline-player -- crates/ambient/pieces/sketches/landing.txt
+python3 tools/score-pack.py
+cargo run -p traceline-player -- target/ambient/score-pack/sketches/landing.txt
 ```
 
 1. Choose **Open…** and select a text score, for example
-   `crates/ambient/pieces/nebula-7.txt`. Opening never starts playback.
+   `target/ambient/score-pack/pieces/nebula-7.txt`. Opening never starts playback.
 2. Choose **Play** to start at the beginning on the default sound output.
    The engine's built-in sounds need no SoundFont bank.
 3. Click or drag the segmented **Volume** control. It starts at 50% and

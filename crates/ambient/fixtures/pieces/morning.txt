@@ -1,0 +1,19 @@
+format 1
+title Morning window
+tempo 80
+key d minor
+album shared.txt
+
+[line]
+bars 4
+strings: [d3 a3 f4]:64
+lead: greeting
+
+[answer]
+bars 4
+strings: [bb2 f3 d4]:64
+lead: greeting up 2
+
+[rest]
+bars 4
+bass: d2:16 -:48

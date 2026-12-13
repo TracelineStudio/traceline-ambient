@@ -3544,7 +3544,7 @@ mod tests {
     fn wind_profiles_keep_classic_blocks_mute_and_reload_contracts() {
         // The accepted wind plan requires classic compatibility and the same
         // routing and reload contract for each new colour, in both placements.
-        let sketch = include_str!("../pieces/sketches/wind-breeze.txt");
+        let sketch = include_str!("../fixtures/pieces/wind.txt");
         let omitted = sketch.replace("wind-profile breeze\n", "");
         for spatial in [Spatial::Stereo, Spatial::Binaural] {
             let play = |text: &str, block: usize, heard: Heard, reload: bool| {
@@ -5224,24 +5224,13 @@ mod tests {
             notes.collect::<Vec<_>>().join(" ")
         };
 
-        for (file, text, seed) in [
-            (
-                "solstice-1.txt",
-                include_str!("../pieces/solstice-1.txt"),
-                1,
-            ),
-            (
-                "solstice-2.txt",
-                include_str!("../pieces/solstice-2.txt"),
-                2,
-            ),
-            (
-                "solstice-3.txt",
-                include_str!("../pieces/solstice-3.txt"),
-                3,
-            ),
+        for (file, seed) in [
+            ("solstice-1.txt", 1),
+            ("solstice-2.txt", 2),
+            ("solstice-3.txt", 3),
         ] {
-            let piece = Piece::parse(text).unwrap_or_else(|error| panic!("{file}: {error}"));
+            let piece = Piece::open(crate::catalog_root().join("pieces").join(file))
+                .unwrap_or_else(|error| panic!("{file}: {error}"));
             let seconds = piece.pass_seconds(1).expect("a piece with sections");
             let config = AmbientConfig {
                 seed,

@@ -4973,7 +4973,7 @@ mod tests {
     #[test]
     fn wind_profile_is_one_header_choice_for_sectioned_pieces() {
         // The accepted wind plan owns the names, default and diagnostic cases.
-        let sketch = include_str!("../pieces/sketches/wind-breeze.txt");
+        let sketch = include_str!("../fixtures/pieces/wind.txt");
         let omitted = sketch.replace("wind-profile breeze\n", "");
         let plain = Piece::parse(&omitted).unwrap();
         assert_eq!(plain.wind_profile, WindProfile::Classic);
@@ -6257,8 +6257,8 @@ kick: as floor
         // Taken from another section, a chord keeps its degree.
         assert_eq!(piece.sections[2].written_at(64), written(3, 1, true));
         // A section that writes none gives the band nothing to follow.
-        let attic = Piece::parse(include_str!("../pieces/attic.txt")).unwrap();
-        assert!(attic
+        let score = Piece::parse(include_str!("../fixtures/pieces/courtyard.txt")).unwrap();
+        assert!(score
             .sections
             .iter()
             .all(|section| section.written_at(0).is_none()));
@@ -6713,10 +6713,6 @@ kick: as floor
                 ..
             }
         ));
-        // Nebula is written with its motifs, and its second part with
-        // nothing else.
-        let nebula = shipped_piece(include_str!("../pieces/nebula-1.txt")).expect("Nebula");
-        assert_eq!(nebula.sections().len(), 5);
     }
 
     #[test]
@@ -6909,8 +6905,9 @@ kick: as floor
     }
 
     #[test]
-    fn mirage_is_written_in_a_scale_off_the_chain_and_never_leaves_it() {
-        let piece = Piece::parse(include_str!("../pieces/mirage.txt")).expect("Mirage");
+    #[ignore = "requires the verified score pack"]
+    fn catalog_mirage_is_written_in_a_scale_off_the_chain_and_never_leaves_it() {
+        let piece = catalog_piece("mirage.txt").expect("Mirage");
         let (root, scale) = piece.key.expect("it names its key");
         assert_eq!((root, scale), (4, Scale::PhrygianDominant));
         // Every note its motifs come to, moved up, down, turned over or
@@ -8057,20 +8054,27 @@ kick: as floor
         // A drone holds its notes on one of the engine's own.
         let droned = GENERATED.replace("[drone]", "[drone]\ninstrument sampled cello");
         assert!(error(&droned).message.contains("cannot play a drone"));
-        // Chapel is all sampled, and reads without any bank.
-        let chapel = Piece::parse(include_str!("../pieces/chapel.txt")).expect("Chapel");
+        let sampled = Piece::parse(include_str!("../fixtures/pieces/strings.txt")).unwrap();
+        assert!(matches!(
+            sampled.score.unwrap().parts[0].instrument,
+            Instrument::Sampled(_)
+        ));
+    }
+
+    #[test]
+    #[ignore = "requires the verified score pack"]
+    fn catalog_chapel_and_cloister_keep_their_instrument_palettes() {
+        let chapel = catalog_piece("chapel.txt").expect("Chapel");
         assert!(chapel
             .score
-            .expect("a score")
+            .unwrap()
             .parts
             .iter()
             .all(|part| matches!(part.instrument, Instrument::Sampled(_))));
-
-        // Cloister uses five of them.
-        let cloister = Piece::parse(include_str!("../pieces/cloister.txt")).expect("Cloister");
-        let used: Vec<Instrument> = cloister
+        let cloister = catalog_piece("cloister.txt").expect("Cloister");
+        let used: Vec<_> = cloister
             .score
-            .expect("a score")
+            .unwrap()
             .parts
             .iter()
             .map(|part| part.instrument)
@@ -8141,12 +8145,8 @@ kick: as floor
         assert!(mixed.message.contains("does not say its key"), "{mixed}");
     }
 
-    /// A shipped piece, with its album found where the pieces are.
-    fn shipped_piece(text: &str) -> Result<Piece, PieceError> {
-        Piece::read(text, false, &|name| {
-            let path = format!("{}/pieces/{name}", env!("CARGO_MANIFEST_DIR"));
-            std::fs::read_to_string(path).map_err(|error| error.to_string())
-        })
+    fn catalog_piece(file: &str) -> Result<Piece, PieceError> {
+        Piece::open(crate::catalog_root().join("pieces").join(file))
     }
 
     #[test]
@@ -8261,16 +8261,20 @@ kick: as floor
             "{alone}"
         );
         // From a file, the album is looked for beside the piece.
-        let nebula = Piece::open(concat!(env!("CARGO_MANIFEST_DIR"), "/pieces/nebula-2.txt"));
-        assert_eq!(nebula.expect("Nebula II").title(), "Nebula II");
-        let files = Piece::sources(concat!(env!("CARGO_MANIFEST_DIR"), "/pieces/nebula-1.txt"));
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/pieces/morning.txt");
+        assert_eq!(Piece::open(path).unwrap().title(), "Morning window");
+        let files = Piece::sources(path);
         assert_eq!(files.len(), 2);
-        assert!(files[1].ends_with("pieces/nebula-album.txt"), "{files:?}");
+        assert!(
+            files[1].ends_with("fixtures/pieces/shared.txt"),
+            "{files:?}"
+        );
     }
 
     #[test]
-    fn the_third_part_of_nebula_plays_the_album_theme_in_the_major() {
-        let piece = shipped_piece(include_str!("../pieces/nebula-3.txt")).expect("Nebula III");
+    #[ignore = "requires the verified score pack"]
+    fn catalog_the_third_part_of_nebula_plays_the_album_theme_in_the_major() {
+        let piece = catalog_piece("nebula-3.txt").expect("Nebula III");
         let lead = |section: &str| -> Vec<i32> {
             let section = piece
                 .sections
@@ -8307,8 +8311,9 @@ kick: as floor
     }
 
     #[test]
-    fn the_second_part_of_nebula_plays_the_two_ideas_chosen_by_ear() {
-        let piece = shipped_piece(include_str!("../pieces/nebula-2.txt")).expect("Nebula II");
+    #[ignore = "requires the verified score pack"]
+    fn catalog_the_second_part_of_nebula_plays_the_two_ideas_chosen_by_ear() {
+        let piece = catalog_piece("nebula-2.txt").expect("Nebula II");
         let section = piece
             .sections
             .iter()
@@ -8362,8 +8367,9 @@ kick: as floor
     }
 
     #[test]
-    fn the_fourth_part_of_nebula_plays_the_dance_and_the_theme_at_twice_its_speed() {
-        let piece = shipped_piece(include_str!("../pieces/nebula-4.txt")).expect("Nebula IV");
+    #[ignore = "requires the verified score pack"]
+    fn catalog_the_fourth_part_of_nebula_plays_the_dance_and_the_theme_at_twice_its_speed() {
+        let piece = catalog_piece("nebula-4.txt").expect("Nebula IV");
         // The lead of a section: its notes from A4 up, with their lengths.
         let lead = |name: &str| -> Vec<(i32, usize)> {
             let section = piece
@@ -8407,8 +8413,9 @@ kick: as floor
     }
 
     #[test]
-    fn the_sixth_part_of_nebula_plays_two_melodies_of_its_own_with_no_slide() {
-        let piece = shipped_piece(include_str!("../pieces/nebula-6.txt")).expect("Nebula VI");
+    #[ignore = "requires the verified score pack"]
+    fn catalog_the_sixth_part_of_nebula_plays_two_melodies_of_its_own_with_no_slide() {
+        let piece = catalog_piece("nebula-6.txt").expect("Nebula VI");
         // The lead of a section: its notes, and whether each is slid
         // into.
         let lead = |name: &str| -> Vec<(i32, bool)> {
@@ -8461,8 +8468,9 @@ kick: as floor
     }
 
     #[test]
-    fn the_finale_of_nebula_brings_back_every_melody_and_the_first_theme_last() {
-        let piece = shipped_piece(include_str!("../pieces/nebula-8.txt")).expect("the finale");
+    #[ignore = "requires the verified score pack"]
+    fn catalog_the_finale_of_nebula_brings_back_every_melody_and_the_first_theme_last() {
+        let piece = catalog_piece("nebula-8.txt").expect("the finale");
         let lead = |name: &str| -> Vec<i32> {
             let section = piece
                 .sections
@@ -8508,72 +8516,47 @@ kick: as floor
     }
 
     #[test]
-    fn every_shipped_piece_is_accepted_and_names_its_format() {
+    #[ignore = "requires the verified score pack"]
+    fn catalog_every_shipped_piece_is_accepted_and_names_its_format() {
         let shipped = [
-            ("Nebula", 5, include_str!("../pieces/nebula-1.txt")),
-            ("Lantern", 3, include_str!("../pieces/lantern.txt")),
-            ("Tide", 3, include_str!("../pieces/tide.txt")),
-            ("Shore", 4, include_str!("../pieces/shore.txt")),
-            ("Attic", 4, include_str!("../pieces/attic.txt")),
-            ("Nebula II", 4, include_str!("../pieces/nebula-2.txt")),
-            ("Nebula III", 3, include_str!("../pieces/nebula-3.txt")),
-            ("Nebula IV", 5, include_str!("../pieces/nebula-4.txt")),
-            ("Nebula V", 4, include_str!("../pieces/nebula-5.txt")),
-            ("Nebula VI", 7, include_str!("../pieces/nebula-6.txt")),
-            ("Nebula VII", 4, include_str!("../pieces/nebula-7.txt")),
-            ("Nebula VIII", 7, include_str!("../pieces/nebula-8.txt")),
-            (
-                "Nebula, the run",
-                4,
-                include_str!("../pieces/nebula-run.txt"),
-            ),
-            ("Mirage", 9, include_str!("../pieces/mirage.txt")),
-            ("Shapes", 4, include_str!("../pieces/shapes.txt")),
-            ("Swell", 3, include_str!("../pieces/swell.txt")),
-            ("Drift", 3, include_str!("../pieces/drift.txt")),
-            ("Halo", 2, include_str!("../pieces/halo.txt")),
-            ("Braid", 2, include_str!("../pieces/braid.txt")),
-            ("Distance", 3, include_str!("../pieces/distance.txt")),
-            ("Solstice", 12, include_str!("../pieces/solstice-1.txt")),
-            (
-                "Solstice, part two: the lion",
-                11,
-                include_str!("../pieces/solstice-2.txt"),
-            ),
-            (
-                "Solstice, finale",
-                5,
-                include_str!("../pieces/solstice-3.txt"),
-            ),
-            (
-                "Blazing Rides I: the oath",
-                6,
-                include_str!("../pieces/blazing-rides-1.txt"),
-            ),
-            (
-                "Blazing Rides II: the riders",
-                5,
-                include_str!("../pieces/blazing-rides-2.txt"),
-            ),
-            (
-                "Blazing Rides III: the return",
-                5,
-                include_str!("../pieces/blazing-rides-3.txt"),
-            ),
-            (
-                "Blazing Rides IV: the ascent",
-                7,
-                include_str!("../pieces/blazing-rides-4.txt"),
-            ),
-            ("Foundry", 8, include_str!("../pieces/foundry.txt")),
+            ("Nebula", 5, "nebula-1.txt"),
+            ("Lantern", 3, "lantern.txt"),
+            ("Tide", 3, "tide.txt"),
+            ("Shore", 4, "shore.txt"),
+            ("Attic", 4, "attic.txt"),
+            ("Nebula II", 4, "nebula-2.txt"),
+            ("Nebula III", 3, "nebula-3.txt"),
+            ("Nebula IV", 5, "nebula-4.txt"),
+            ("Nebula V", 4, "nebula-5.txt"),
+            ("Nebula VI", 7, "nebula-6.txt"),
+            ("Nebula VII", 4, "nebula-7.txt"),
+            ("Nebula VIII", 7, "nebula-8.txt"),
+            ("Nebula, the run", 4, "nebula-run.txt"),
+            ("Mirage", 9, "mirage.txt"),
+            ("Shapes", 4, "shapes.txt"),
+            ("Swell", 3, "swell.txt"),
+            ("Drift", 3, "drift.txt"),
+            ("Halo", 2, "halo.txt"),
+            ("Braid", 2, "braid.txt"),
+            ("Distance", 3, "distance.txt"),
+            ("Solstice", 12, "solstice-1.txt"),
+            ("Solstice, part two: the lion", 11, "solstice-2.txt"),
+            ("Solstice, finale", 5, "solstice-3.txt"),
+            ("Blazing Rides I: the oath", 6, "blazing-rides-1.txt"),
+            ("Blazing Rides II: the riders", 5, "blazing-rides-2.txt"),
+            ("Blazing Rides III: the return", 5, "blazing-rides-3.txt"),
+            ("Blazing Rides IV: the ascent", 7, "blazing-rides-4.txt"),
+            ("Foundry", 8, "foundry.txt"),
         ];
-        for (title, sections, text) in shipped {
+        for (title, sections, file) in shipped {
+            let text =
+                std::fs::read_to_string(crate::catalog_root().join("pieces").join(file)).unwrap();
             assert!(
                 text.lines()
                     .any(|line| line.trim() == format!("format {FORMAT}")),
                 "{title} does not name its format"
             );
-            let piece = shipped_piece(text).unwrap_or_else(|error| panic!("{title}: {error}"));
+            let piece = catalog_piece(file).unwrap_or_else(|error| panic!("{title}: {error}"));
             assert_eq!(piece.title(), title);
             assert_eq!(piece.sections().len(), sections);
         }

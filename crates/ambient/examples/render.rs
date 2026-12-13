@@ -31,7 +31,7 @@
 //!
 //! ```text
 //! cargo run -p traceline-score --release --example render -- \
-//!     --piece crates/ambient/pieces/lantern.txt \
+//!     --piece target/ambient/score-pack/pieces/lantern.txt \
 //!     --stems target/ambient/lantern-stems --out target/ambient/lantern.wav
 //! ```
 //!
@@ -52,7 +52,7 @@
 //!
 //! ```text
 //! cargo run -p traceline-score --release --example render -- \
-//!     --playlist crates/ambient/playlists/nebula.txt --bits 16 \
+//!     --playlist target/ambient/score-pack/playlists/nebula.txt --bits 16 \
 //!     --out target/ambient/nebula.wav
 //! ```
 //!

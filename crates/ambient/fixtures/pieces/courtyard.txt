@@ -1,0 +1,14 @@
+format 1
+title Courtyard
+tempo 84
+key a minor
+
+[shade]
+bars 2
+strings: [a2 e3 c4]:32
+lead: e4:8 a4:8 c5:8 b4:8
+
+[steps]
+bars 2
+bass: f2:8 a2:8 e2:8 g2:8
+lead: a4:8 c5:8 b4:8 e4:8

@@ -1149,36 +1149,32 @@ mod tests {
     }
 
     #[test]
-    fn the_second_album_plays_its_three_parts_once_each() {
-        let album = Playlist::open(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/playlists/solstice.txt"
-        ))
-        .expect("Solstice");
+    #[ignore = "requires the verified score pack"]
+    fn catalog_the_second_album_plays_its_three_parts_once_each() {
+        let album =
+            Playlist::open(crate::catalog_root().join("playlists/solstice.txt")).expect("Solstice");
         assert_eq!(album.len(), 3);
         assert!((0..album.len()).all(|index| album.entries[index].passes == Some(1)));
     }
 
     #[test]
-    fn the_piece_in_four_parts_plays_each_once() {
-        let piece = Playlist::open(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/playlists/blazing-rides.txt"
-        ))
-        .expect("Blazing Rides");
+    #[ignore = "requires the verified score pack"]
+    fn catalog_the_piece_in_four_parts_plays_each_once() {
+        let piece = Playlist::open(crate::catalog_root().join("playlists/blazing-rides.txt"))
+            .expect("Blazing Rides");
         assert_eq!(piece.len(), 4);
         assert!((0..piece.len()).all(|index| piece.entries[index].passes == Some(1)));
     }
 
     #[test]
-    fn an_entry_counted_in_passes_is_left_as_its_piece_ends() {
-        let album = Playlist::open(concat!(env!("CARGO_MANIFEST_DIR"), "/playlists/nebula.txt"))
-            .expect("the album");
+    #[ignore = "requires the verified score pack"]
+    fn catalog_an_entry_counted_in_passes_is_left_as_its_piece_ends() {
+        let album =
+            Playlist::open(crate::catalog_root().join("playlists/nebula.txt")).expect("the album");
         // Nebula: a dawn of eight bars and an air of sixteen heard once,
         // then thirty-two bars that come round, at 104 to the minute.
         let bar = 16.0 * 15.0 / 104.0;
-        let piece =
-            Piece::open(concat!(env!("CARGO_MANIFEST_DIR"), "/pieces/nebula-1.txt")).unwrap();
+        let piece = Piece::open(crate::catalog_root().join("pieces/nebula-1.txt")).unwrap();
         assert!((piece.pass_seconds(1).unwrap() - 56.0 * bar).abs() < 1e-9);
         assert!((piece.pass_seconds(2).unwrap() - 88.0 * bar).abs() < 1e-9);
         // The first entry is left so that the fade to the second ends
@@ -1191,6 +1187,19 @@ mod tests {
         // Every part of the album ends on a section quiet enough to be
         // left over: none is cut by the clock.
         assert!((0..album.len()).all(|index| album.entries[index].passes == Some(2)));
+    }
+
+    #[test]
+    fn a_relative_score_plays_one_pass_before_the_next_entry() {
+        // TRA-156: retain the pass and relative-path contract without the catalog.
+        let list = Playlist::open(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/fixtures/playlists/morning.txt"
+        ))
+        .unwrap();
+        assert_eq!(list.len(), 2);
+        // Twelve bars at 80, minus the three-second warm-in and two-second fade.
+        assert!((list.seconds(0) - 31.0).abs() < 1e-9);
         // Passes and minutes are two ways to leave, and a style has no
         // end to count to.
         let both = Playlist::parse("[a]\npiece a.txt\nminutes 3\npasses 2").unwrap_err();
@@ -1263,18 +1272,31 @@ mod tests {
     }
 
     #[test]
-    fn the_shipped_playlists_and_the_example_of_the_reference_are_accepted() {
-        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/playlists");
-        for (file, title, entries) in [
-            ("evening.txt", "An evening of writing", 6),
-            ("adventure.txt", "An adventure", 6),
-        ] {
-            // Read with the pieces they name: none is missing or wrong.
-            let playlist = Playlist::open(format!("{folder}/{file}"))
-                .unwrap_or_else(|error| panic!("{file}: {error}"));
-            assert_eq!(playlist.title(), title);
-            assert_eq!(playlist.len(), entries);
+    #[ignore = "requires the verified score pack"]
+    fn catalog_playlists_resolve_all_relative_score_paths() {
+        let folder = crate::catalog_root().join("playlists");
+        let mut count = 0;
+        for entry in folder.read_dir().unwrap() {
+            let path = entry.unwrap().path();
+            let playlist =
+                Playlist::open(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            match path.file_name().unwrap().to_str().unwrap() {
+                "evening.txt" => assert_eq!(
+                    (playlist.title(), playlist.len()),
+                    ("An evening of writing", 6)
+                ),
+                "adventure.txt" => {
+                    assert_eq!((playlist.title(), playlist.len()), ("An adventure", 6))
+                }
+                _ => assert!(!playlist.is_empty()),
+            }
+            count += 1;
         }
+        assert_eq!(count, 10, "TRA-156: all v1 catalog playlists are checked");
+    }
+
+    #[test]
+    fn the_playlist_example_is_accepted_in_both_languages() {
         // The reference shows the same playlist in both languages.
         let example = |document: &str| -> String {
             let from = document.find("```text\nformat 1").expect("an example") + 8;

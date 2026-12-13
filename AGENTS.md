@@ -79,8 +79,7 @@ These hold everywhere, and tests pin most of them.
 
 ## Setting up from nothing
 
-A fresh clone holds the code, the pieces and the recipes, and none of the
-heavy files. Everything below is run from the root of the repository, and
+A fresh clone holds the code, technical examples, fixtures and recipes. Everything below is run from the root of the repository, and
 everything it makes lands under `target/ambient/`.
 
 **The toolchain.** Rust through `rustup`: `rust-toolchain.toml` picks the
@@ -133,10 +132,12 @@ SoundFont holds, and so what a recipe can take from it:
 cargo run -p traceline-score --release --features soundfont --example bank -- --list target/ambient/bank-sources/MuseScore_General.sf2
 ```
 
-**Hear that it works.** One piece on sampled instruments, with both banks:
+**Hear that it works.** Stage the pinned music catalog with
+`python3 tools/score-pack.py`. Then play a piece on sampled instruments,
+with both banks:
 
 ```bash
-cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece crates/ambient/pieces/chapel.txt --soundfont target/ambient/traceline-ambient.sf2 --soundfont target/ambient/traceline-ambient-detailed.sf2
+cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece target/ambient/score-pack/pieces/chapel.txt --soundfont target/ambient/traceline-ambient.sf2 --soundfont target/ambient/traceline-ambient-detailed.sf2
 ```
 
 As it starts, `play` says what plays each part: a part « played by »
@@ -148,11 +149,11 @@ playlist rendered twice, for loudspeakers and for headphones; the MP3
 needs `lame`:
 
 ```bash
-cargo run -p traceline-score --release --example render -- --playlist crates/ambient/playlists/nebula.txt --bits 16 --out target/ambient/album/Nebula.wav
+cargo run -p traceline-score --release --example render -- --playlist target/ambient/score-pack/playlists/nebula.txt --bits 16 --out target/ambient/album/Nebula.wav
 ```
 
 ```bash
-cargo run -p traceline-score --release --example render -- --playlist crates/ambient/playlists/nebula.txt --bits 16 --binaural --out target/ambient/album/Nebula-binaural.wav
+cargo run -p traceline-score --release --example render -- --playlist target/ambient/score-pack/playlists/nebula.txt --bits 16 --binaural --out target/ambient/album/Nebula-binaural.wav
 ```
 
 ```bash

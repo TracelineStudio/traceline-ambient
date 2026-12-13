@@ -1,0 +1,29 @@
+# What the recording of recording-break.txt is made from: two bars of
+# the engine's own drums. Rendered to a file, they are a recording from
+# outside like any other, with nothing to fetch and no licence to read.
+#
+# Make the recording, from the root of the repository:
+#   mkdir -p target/ambient/recordings
+#   cargo run -p traceline-score --release --example render -- \
+#       --piece crates/ambient/examples/scores/recording-break-source.txt \
+#       --from 0:04.2 --minutes 0.09 --bits 16 \
+#       --out target/ambient/recordings/break.wav
+#
+# It starts a beat before the second pass of the two bars: a render that
+# starts partway in comes in over a tenth of a second, which would soften
+# the first kick. The sketch starts its notes that beat into the file.
+
+format 1
+title Recording sketch: the source of the break
+tempo 100
+
+[sound drums]
+kit hard
+reverb 0.12
+
+[beat]
+bars 2
+kick:  x.....x...x..... x.....x..xx.....
+snare: ....X.......X... ....X.......X..o
+hat:   x.x.x.x.x.x.x.x. x.x.x.x.x.x.x...
+open:  ................ ..............x.

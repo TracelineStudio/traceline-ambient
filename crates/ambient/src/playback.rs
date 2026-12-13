@@ -1109,9 +1109,7 @@ mod tests {
 
     #[test]
     fn fresh_score_callback_obeys_latest_mute_and_software_pause() {
-        let piece =
-            Piece::open(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("pieces/chapel.txt"))
-                .unwrap();
+        let piece = Piece::parse(include_str!("../fixtures/pieces/courtyard.txt")).unwrap();
         let config = AmbientConfig::default();
         let mut reference = AmbientEngine::with_piece(config, piece.clone());
         let mut positive = [0.0; 4096];

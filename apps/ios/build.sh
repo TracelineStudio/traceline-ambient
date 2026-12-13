@@ -10,6 +10,7 @@ export IPHONEOS_DEPLOYMENT_TARGET=17.0
 export CARGO_TARGET_DIR="$root/target/ios-rust"
 output="$app/Generated"
 mkdir -p "$output"
+python3 "$root/tools/score-pack.py" --layout ios --output "$output/Catalog"
 for target in aarch64-apple-ios aarch64-apple-ios-sim; do
     cargo build --locked --release -p traceline-ambient-ios --target "$target"
 done
@@ -31,11 +32,4 @@ for document in NOTICE crates/ambient/assets/lofi/README.md crates/ambient/asset
     cat "$document"
     printf '\n\n'
 done > "$output/SampleCredits.txt"
-# Keep the paths authored in each playlist, without shipping other playlists
-# or the sketches directory.
-rm -rf -- "$output/pieces" "$output/playlists"
-mkdir -p "$output/pieces" "$output/playlists"
-shopt -s nullglob
-cp crates/ambient/pieces/*.{tlscore,tlambient,txt} "$output/pieces/"
-cp crates/ambient/playlists/{nebula,solstice,blazing-rides}.txt "$output/playlists/"
 xcodegen generate --spec "$app/project.yml"
