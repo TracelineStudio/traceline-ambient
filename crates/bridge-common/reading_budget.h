@@ -11,8 +11,11 @@
                    "[a2 e3 a3 c4 e4 g4] [a2 e3 a3 c4 e4 f4] ")
 #define MODULATION "sequence.rate: 0.04 > 8 > 0.2\nsequence.depth: 0.4 > 1 > 0.4\n" \
                    "bass.rate: 0.125 > 9\nbass.depth: 0.3 > 0.8\nlead.depth: 0.2 > 0.6\n"
-#define DRUMS "kick: " FOUR("x.x.") "\nsnare: " FOUR("x.x.") "\nhat: " FOUR("xxxx") "\n" \
-              "open: " FOUR("x...") "\ncrash: " FOUR("x...") "\n"
+/* Each drum strikes at steps 0 and 5, where the incoming and outgoing
+ * score decks start the overlap. */
+#define OVERLAP_ACCENTS "x....x..x......."
+#define DRUMS "kick: x.x..xx.x.x.....\nsnare: x...xx..x...x...\nhat: " FOUR("xxxx") "\n" \
+              "open: " OVERLAP_ACCENTS "\ncrash: " OVERLAP_ACCENTS "\n"
 
 /* The two permitted upper textures: three built-in mono lines, or a
  * six-note string chord with tails between strikes. Both play percussion. */
@@ -33,7 +36,7 @@ static const char reading_strings[] =
     "[all]\nbars 1\nwind 0.4\necho 3\n"
     MODULATION
     "strings: " BAR_6 "\n"
-    DRUMS "clap: " FOUR("x...") "\n";
+    DRUMS "clap: " OVERLAP_ACCENTS "\n";
 
 static uint64_t ticks(void) {
     struct timespec time;
@@ -85,7 +88,7 @@ static void reading_budget(const char *scenario, uint32_t block, bool strings) {
     assert(audio);
     float pcm[2 * 256];
     // Preserve the scene reference interval. At 300 BPM this is five
-    // score steps, so every switch aligns the two melodic starts.
+    // score steps, so both decks start notes and percussion together.
     const uint32_t interval = RATE / 4;
     for (uint32_t at = 0; at < interval;) {
         uint32_t take = interval - at < block ? interval - at : block;
