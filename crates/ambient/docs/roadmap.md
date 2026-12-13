@@ -5267,6 +5267,11 @@ exactly on one setup and makes matched excerpts for the strongest
 measured difference. A separate listening file starts with no verdict.
 The report is not a CI check and does not change how anything plays.
 
+The same tool has a quick offline mode for changes meant to preserve
+sound. It compares 15 seconds of Morning window with its companion,
+generated ambient and Market arcade. This is a measurement, not a
+listening verdict or coverage of the shipped catalog.
+
 Still wanted:
 
 - **Extend the trace to each shipped piece**, so a change to the engine

@@ -279,7 +279,9 @@ The crate is not published on crates.io yet.
 | `bank` | builds a bank of sampled instruments from its recipe |
 
 The optional [sound comparison recipe](tools/sound-compare/README.md)
-renders two revisions and prepares matched excerpts for listening.
+renders two revisions. Use the quick offline check for exact sample
+matches on three fixtures, or the full report for matched excerpts to
+listen to.
 
 ## Where things stand
 

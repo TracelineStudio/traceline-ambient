@@ -18,7 +18,49 @@ Rust toolchain and host target for both builds, rather than switching to
 the respective revisions' toolchains. Use a standard Cargo setup with no
 revision-specific compiler or build overrides.
 
-## Recipe
+## Quick exact check
+
+Use `--quick` instead of `--name` to check a change meant to preserve
+sound. Both revisions must have the tracked fixtures and a compatible
+`render` example. Install the toolchain and warm Cargo's dependency
+cache for both revisions first (for example, run `cargo fetch --locked`
+in each checkout with the same toolchain).
+
+```sh
+python3 tools/sound-compare/compare.py 34d4720 f4b0297 --quick
+```
+
+This mode builds each side independently, even for the same commit, in
+a separate temporary source tree and target directory. Both builds use
+the active toolchain and its host target, with `--locked --offline`, no
+features and the release profile. The quick check does not stage the
+music pack or use a SoundFont, external recording or mastering.
+
+Each render takes the first 15 seconds (720,000 frames) at 48 kHz,
+stereo IEEE Float32, with seed 1. It checks Morning window with the
+companion named by the score, generated ambient, and Market arcade's
+lofi groove. The written scores come from `crates/ambient/fixtures/` in
+the respective commits, not the working tree.
+
+Results go to standard output. Changed score or companion paths or
+bytes are reported separately; that case's PCM is not compared. For
+unchanged inputs, the tool checks the format and duration, rejects
+empty, silent or non-finite renders, and reports an exact sample-bit
+match or the first differing frame (zero-based), channel and sample
+bits. It removes the temporary builds and audio on exit.
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | All three cases match exactly |
+| 1 | At least one case differs with unchanged inputs |
+| 2 | Inputs changed and no comparable case differs |
+| 3 | The check could not complete, such as a missing fixture, build failure or invalid render |
+
+A quick match covers only these inputs, settings and the start of each
+render. It is not a listening verdict or a substitute for the full
+report.
+
+## Full listening report recipe
 
 | Score | Seed | Input |
 | --- | --- | --- |
