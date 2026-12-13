@@ -50,7 +50,9 @@ Last gone through on 2026-11-28, against the commits of that day.
   missed callbacks. The reduced texture profile still exceeded the
   relative budget for fades at 128 frames. The renderer now skips the
   unused voice group and updates modulation without rebuilding patches;
-  the new path still needs physical qualification. Android has not been
+  that change also missed the relative target at 128 frames on iPhone.
+  Preparing score frames ahead of immediate overlaps has been tried
+  locally; it still needs physical qualification. Android has not been
   measured.
 - **About two hundred tests**, run by hand: see the last entry.
 

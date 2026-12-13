@@ -141,6 +141,14 @@ conflict.
   the fade.
 - `immediate` starts at the accepted output frame and fades over 50 ms.
   This is a mix duration, not a limit on preparation or device latency.
+  Control renders 50 ms of a score ahead, or 100 ms for a replacement
+  that may enter and leave in consecutive fades. While playing normally,
+  each score replaces one buffered frame for each one consumed. During
+  an immediate crossfade it consumes those frames without refilling.
+  The buffer includes phrase and tempo markers; cues stay live and
+  silence freezes consumption. Scenes are never rendered ahead. At
+  48 kHz the longer reserve holds 4,800 stereo frames and their markers.
+  This shifts preparation work off the callback, not out of the engine.
 
 A new style, scene seed, or score target prepares a fresh deck on the
 producer, never in the callback. At most two decks render at a time. Once

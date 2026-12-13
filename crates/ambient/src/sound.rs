@@ -6,6 +6,7 @@ use crate::{
 };
 use std::{
     cell::UnsafeCell,
+    collections::VecDeque,
     mem::MaybeUninit,
     ptr,
     sync::{
@@ -290,7 +291,7 @@ struct Change {
     target: Target,
     silence: bool,
     transition: Transition,
-    prepared: Option<Box<AmbientEngine>>,
+    prepared: Option<Box<Deck>>,
     place: Option<PlaceSound>,
 }
 
@@ -304,11 +305,11 @@ struct Shared {
     active_score: AtomicU64,
     cues: Lane<SoundEvent, { 2 * INDEX_BITS }>,
     missed: AtomicU64,
-    retired: [AtomicPtr<AmbientEngine>; 4],
+    retired: [AtomicPtr<Deck>; 4],
 }
 
 impl Shared {
-    fn retire(&self, engine: Box<AmbientEngine>) {
+    fn retire(&self, engine: Box<Deck>) {
         let raw = Box::into_raw(engine);
         for slot in &self.retired {
             if slot
@@ -511,9 +512,7 @@ impl SoundControl {
             }
             let prepared = new_deck.then(|| {
                 self.resident += 1;
-                let mut deck = build(state, self.rate);
-                deck.start_under_transport_fade();
-                deck
+                Deck::build(state, self.rate, true)
             });
             // A deferred scene-only command may still replace the place
             // even when its scene matches the producer's previous target.
@@ -590,13 +589,14 @@ impl SoundControl {
 /// The single audio consumer. Drop it on the control side after stopping audio.
 pub struct SoundEngine {
     shared: Arc<Shared>,
-    current: Box<AmbientEngine>,
+    current: Box<Deck>,
     active: Target,
     pending: Option<Change>,
     owns_credit: bool,
     volume: Volume,
     cues: Cues,
-    outgoing: Option<Box<AmbientEngine>>,
+    outgoing: Option<Box<Deck>>,
+    use_reserve: bool,
     rate: u32,
     fade: u32,
     elapsed: u32,
@@ -640,23 +640,96 @@ impl Volume {
     }
 }
 
-fn build(state: &ReadingState, rate: u32) -> Box<AmbientEngine> {
-    Box::new(match &state.source {
-        SoundSource::Scene {
-            scene,
-            style,
-            intensity,
-            seed,
-        } => AmbientEngine::new(AmbientConfig {
-            sample_rate: rate,
-            style: *style,
-            atmosphere: scene.atmosphere(),
-            seed: *seed,
-            intensity: intensity.as_unit(),
-            ..AmbientConfig::default()
-        }),
-        SoundSource::Score(score) => AmbientEngine::with_reading_piece(rate, score),
-    })
+fn immediate_frames(rate: u32) -> u32 {
+    (rate + 10) / 20
+}
+
+struct ScoreFrame {
+    pcm: [f32; 2],
+    phrase: bool,
+    four_bars: u32,
+}
+
+struct Deck {
+    engine: AmbientEngine,
+    // Only a written score is independent of later atmosphere and intensity changes.
+    ahead: VecDeque<ScoreFrame>,
+}
+
+impl Deck {
+    fn build(state: &ReadingState, rate: u32, replacing: bool) -> Box<Self> {
+        let engine = match &state.source {
+            SoundSource::Scene {
+                scene,
+                style,
+                intensity,
+                seed,
+            } => AmbientEngine::new(AmbientConfig {
+                sample_rate: rate,
+                style: *style,
+                atmosphere: scene.atmosphere(),
+                seed: *seed,
+                intensity: intensity.as_unit(),
+                ..AmbientConfig::default()
+            }),
+            SoundSource::Score(score) => AmbientEngine::with_reading_piece(rate, score),
+        };
+        let mut deck = Box::new(Self {
+            engine,
+            ahead: VecDeque::new(),
+        });
+        if replacing {
+            deck.engine.start_under_transport_fade();
+        }
+        if matches!(state.source, SoundSource::Score(_)) {
+            // A replacement may enter and immediately leave in consecutive fades.
+            let frames = immediate_frames(rate) as usize * if replacing { 2 } else { 1 };
+            deck.ahead.reserve_exact(frames);
+            for _ in 0..frames {
+                deck.prepare_frame();
+            }
+        }
+        deck
+    }
+
+    fn prepare_frame(&mut self) {
+        let phrase = self.engine.at_reading_phrase_start();
+        let four_bars = self.engine.reading_four_bars();
+        let mut pcm = [0.0; 2];
+        self.engine.render(&mut pcm);
+        self.ahead.push_back(ScoreFrame {
+            pcm,
+            phrase,
+            four_bars,
+        });
+    }
+
+    fn frame(&mut self, spend: bool) -> [f32; 2] {
+        if let Some(frame) = self.ahead.pop_front() {
+            // Refill only a slot just consumed; storage stays with the retired deck.
+            if !spend {
+                self.prepare_frame();
+            }
+            frame.pcm
+        } else {
+            let mut pcm = [0.0; 2];
+            self.engine.render(&mut pcm);
+            pcm
+        }
+    }
+
+    fn at_phrase(&self) -> bool {
+        self.ahead.front().map_or_else(
+            || self.engine.at_reading_phrase_start(),
+            |frame| frame.phrase,
+        )
+    }
+
+    fn four_bars(&self) -> u32 {
+        self.ahead
+            .front()
+            .map_or_else(|| self.engine.reading_four_bars(), |frame| frame.four_bars)
+    }
 }
 
 impl SoundEngine {
@@ -673,7 +746,7 @@ impl SoundEngine {
         if !(8_000..=384_000).contains(&rate) {
             return None;
         }
-        let current = build(&state, rate);
+        let current = Deck::build(&state, rate, false);
         let target = state.target(1);
         let scores = [
             match &state.source {
@@ -724,6 +797,7 @@ impl SoundEngine {
                 volume,
                 cues,
                 outgoing: None,
+                use_reserve: false,
                 rate,
                 fade: 0,
                 elapsed: 0,
@@ -781,12 +855,13 @@ impl SoundEngine {
     fn start(&mut self, change: Change) {
         let frames = match change.transition {
             Transition::Phrase => (self.rate + 2) / 4,
-            Transition::Lente => self.current.reading_four_bars(),
-            Transition::Immediate => (self.rate + 10) / 20,
+            Transition::Lente => self.current.four_bars(),
+            Transition::Immediate => immediate_frames(self.rate),
         };
         let replacing = change.target.replaces(self.active);
         if let Some(incoming) = change.prepared {
             if replacing {
+                self.use_reserve = change.transition == Transition::Immediate;
                 self.outgoing = Some(std::mem::replace(&mut self.current, incoming));
                 self.fade = frames;
             } else {
@@ -796,7 +871,7 @@ impl SoundEngine {
         if let Target::Scene(next) = change.target {
             if let Target::Scene(old) = self.active {
                 if !replacing && next.scene != old.scene {
-                    self.current.glide_atmosphere(
+                    self.current.engine.glide_atmosphere(
                         next.scene.atmosphere(),
                         change.place.unwrap(),
                         frames,
@@ -804,7 +879,7 @@ impl SoundEngine {
                     self.fade = frames;
                 }
             }
-            self.current.set_intensity(next.intensity.as_unit());
+            self.current.engine.set_intensity(next.intensity.as_unit());
         }
         self.active = change.target;
         self.shared
@@ -835,13 +910,15 @@ impl SoundEngine {
             && self.fade != 0
         {
             // A new target can replace a frozen overlap only at zero gain.
-            self.current.finish_reading_scene_fade();
+            if matches!(self.active, Target::Scene(_)) {
+                self.current.engine.finish_reading_scene_fade();
+            }
             self.finish_fade();
         }
         if !self.volume.silent
             && self.fade == 0
             && self.pending.as_ref().is_some_and(|change| {
-                change.transition != Transition::Phrase || self.current.at_reading_phrase_start()
+                change.transition != Transition::Phrase || self.current.at_phrase()
             })
         {
             let change = self.pending.take().unwrap();
@@ -860,11 +937,10 @@ impl SoundEngine {
             self.release_credit();
             return [0.0; 2];
         }
-        let mut out = [0.0; 2];
-        self.current.render(&mut out);
+        let spend = self.use_reserve && self.outgoing.is_some();
+        let mut out = self.current.frame(spend);
         if let Some(outgoing) = &mut self.outgoing {
-            let mut old = [0.0; 2];
-            outgoing.render(&mut old);
+            let old = outgoing.frame(spend);
             let enter = self.elapsed as f32 / self.fade as f32;
             for i in 0..2 {
                 out[i] = old[i] * (1.0 - enter) + out[i] * enter;
