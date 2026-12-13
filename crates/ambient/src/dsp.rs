@@ -3,6 +3,37 @@
 
 use crate::rng::Rng;
 
+/// A low-cost sine approximation for short resonances and quiet tones.
+#[derive(Default)]
+pub(crate) struct Tone {
+    phase: f32,
+    pub(crate) step: f32,
+}
+
+impl Tone {
+    pub(crate) fn new(step: f32) -> Self {
+        Self { phase: 0.0, step }
+    }
+
+    pub(crate) fn tick(&mut self) -> f32 {
+        let x = 2.0 * self.phase - 1.0;
+        let y = 4.0 * x * (1.0 - x.abs());
+        self.advance();
+        y + 0.225 * (y * y.abs() - y)
+    }
+
+    pub(crate) fn advance(&mut self) {
+        self.phase += self.step;
+        if self.phase >= 1.0 {
+            self.phase -= 1.0;
+        }
+    }
+}
+
+pub(crate) fn triangle(t: f32) -> f32 {
+    1.0 - (2.0 * t - 1.0).abs()
+}
+
 /// White noise from a 32-bit xorshift: cheap enough to run per frame.
 pub(crate) struct Noise(u32);
 

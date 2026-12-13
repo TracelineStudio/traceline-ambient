@@ -6,9 +6,9 @@ cue names are exact and case-sensitive, and separate from notation.
 
 | Field | Names |
 | --- | --- |
-| Scene | `polar`, `thriller`, `scifi`, `grotte`, `taverne`, `feucamp`, `foret`, `action` |
+| Scene | `polar`, `thriller`, `scifi`, `grotte`, `taverne`, `feucamp`, `foret`, `action`, `train`, `sousmarin`, `laboratoire` |
 | Style | `lofi`, `ambient`, `folk`, `pulse` |
-| Event | `battement`, `pluie_debut`, `pluie_fin`, `cloche`, `craquement`, `porte`, `pas`, `alarme` |
+| Event | `battement`, `pluie_debut`, `pluie_fin`, `cloche`, `craquement`, `porte`, `pas`, `alarme`, `aiguillage`, `trompe`, `plongeon`, `bulles`, `arc` |
 | Transition | `phrase`, `lente`, `immediate` |
 
 Prepare the two halves on the control side. Give the app's one audio
@@ -44,6 +44,36 @@ at the next loop start, band decision or harmonic turn, not on held notes.
 A gain ramp can react faster, but cannot change notes already chosen.
 `seed_from_text` is FNV-1a 64 over exact UTF-8 bytes: `4f2a91` becomes
 `0x97e12fc417cf2010`. There is no normalization, trimming, or hex parsing.
+
+## Train, underwater and laboratory
+
+| Scene | Sound at level 1 | Change up to level 5 |
+| --- | --- | --- |
+| `train` | An interior roll, soft double rail joints and rare metal rubs | Joints tighten from every two beats to twice a beat; the roll and metal harden |
+| `sousmarin` | Distant wash, muffled bubbles and the short reflection of a pool | The regulator exhales more often and the noise darkens; bubbles gather around the breath |
+| `laboratoire` | Electrical hum, low bubbling, occasional glass | Two uneven machine cycles shorten, with more activity and soft sparks |
+
+These three places are synthesised and work in all four styles. Train
+joints use the style clock, including Ambient's virtual 80 BPM grid;
+they do not change the music's tempo or phase. Lofi keeps its groove,
+using synthetic keys and a rhythm box only in the three new scenes.
+Older Lofi scenes still use their original instruments; timbres blend
+when the same deck fades between the two kinds of scene.
+
+Aiguillage plays rail strikes; trompe is a distant two-tone horn.
+Plongeon adds a splash and submerged tail, bulles a cluster of small
+resonances, and arc a soft fizz. Submit the five cues explicitly; the
+continuous place does not trigger them. No cue changes the place. The
+place glides between intensity levels, shares the transport fade and
+freezes with the music after the silence ramp. A written score does not
+inherit a generated place, even when it follows a scene. No notation
+keyword was added. Rust consumers with exhaustive matches on `Scene` or
+`SoundEvent` must handle the new variants.
+
+See the [matched place sketches] for A/B takes at level 3 and the nine
+unnormalised level 1, 3 and 5 excerpts.
+
+[matched place sketches]: ../pieces/sketches/reading-places.md
 
 ## Play a written score
 
@@ -233,10 +263,34 @@ live probe times that synthesis, not the wait for a phrase boundary.
 Compare each overlap only to the same mode and block's scene–scene row.
 Compare the time spent in the callback, not the app's audio routing:
 `p99`, `p99.9`, maximum, missed deadlines and process peak resident
-memory. Look for a score `p99` no greater than 1.5 times the comparable
-generated case, maximum below half a buffer period, and no overruns on
-the slowest device. A simulator or desktop reading is not a measurement
-on a phone or e-ink reader. A timing result is not a listening judgment.
+memory. Require `p99` strictly below 1.5 times the comparable generated
+case, maximum below half a buffer period, and no overruns on the slowest
+device. A simulator or desktop reading is not a measurement on a phone
+or e-ink reader. A timing result is not a listening judgment.
+
+For the three places, append `[lines|strings] --place PLACE STYLE` to
+`--reading-budget SCENARIO BLOCK` or `--reading-budget-live SCENARIO
+BLOCK`. `PLACE` is `train`, `sousmarin`, `laboratoire` or `control`; the
+control uses SciFi and Tavern. The probes keep the same style, level 5,
+command schedule and four simultaneous `arc` cues in each pair. The
+original invocations keep their timings, scenes and cues unchanged.
+
+Run `scene` solo, `scene-scene` with a shared seed (one deck),
+`scene-deck` with different seeds (two decks), and `scene-score` in both
+modes (both directions, lines and strings). Use separate processes for
+peak RSS. For each place, compare solo with `control` solo, one-deck
+with `control` one-deck, and two-deck or score overlap with `control`
+`scene-deck` in the same mode, style and block size. Use the raw
+nanosecond values for the strict inequality. At minimum, include Lofi
+and Ambient on the target e-ink reader. A skipped physical run is not
+proof of the threshold.
+
+To compare historical PCM, build the same `reading_history` example
+against both revisions on one target. Compare stdout byte for byte. It
+exercises the original eight scenes and cues and all four styles at
+44.1 and 48 kHz, with fixed and varying blocks. The ignored
+`scene_pcm_transcript` transport test adds its longer transition and
+silence journey.
 
 See the [iOS bridge checks](../../ios-bridge/README.md), the
 [Android JNI and native callback guide](../../android-bridge/README.md),

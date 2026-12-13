@@ -81,25 +81,37 @@ static void advance_budget(TAReadingV1 *audio, uint32_t frames, uint32_t block, 
     }
 }
 
-static void reading_budget(const char *scenario, uint32_t block, bool strings, bool live) {
+static void reading_budget(const char *scenario, uint32_t block, bool strings, bool live,
+                           const char *place, const char *style) {
     enum { RATE = 48000, MEASURES = 4096 };
     assert(block == 128 || block == 256);
     TAReadingStateV1 scene = {"scifi", "ambient", 3, 7, 0};
     TAReadingStateV1 other = {"taverne", "lofi", 4, 9, 0};
+    bool deck = strcmp(scenario, "scene-deck") == 0;
     bool first_score = strcmp(scenario, "score") == 0 || strcmp(scenario, "score-score") == 0;
     bool second_score = strcmp(scenario, "scene-score") == 0 || strcmp(scenario, "score-score") == 0;
+    if (place) {
+        const char *places[] = {"control", "train", "sousmarin", "laboratoire"};
+        const char *partners[] = {"taverne", "sousmarin", "laboratoire", "train"};
+        size_t index = 0;
+        while (index < sizeof places / sizeof *places && strcmp(places[index], place) != 0) index++;
+        assert(index < sizeof places / sizeof *places);
+        scene = (TAReadingStateV1){index == 0 ? "scifi" : place, style, 5, 7, 0};
+        other = (TAReadingStateV1){partners[index], style, 5, deck ? 9 : 7, 0};
+    }
     bool solo = strcmp(scenario, "scene") == 0 || strcmp(scenario, "score") == 0;
     assert(!live || !solo);
-    assert(solo || second_score || strcmp(scenario, "scene-scene") == 0);
+    assert(!deck || place);
+    assert(solo || second_score || deck || strcmp(scenario, "scene-scene") == 0);
     TAReadingScoreV1 *a = first_score ? stress_score(7, strings) : NULL;
     TAReadingScoreV1 *b = second_score ? stress_score(9, strings) : NULL;
     uint64_t empty = peak_kib();
     TAReadingV1 *audio = a ? ta_reading_v1_create_score(RATE, a, 0) : ta_reading_v1_create(RATE, &scene);
     assert(audio);
     float pcm[2 * 256];
-    // Preserve the scene reference interval. At 300 BPM this is five
-    // score steps, so both decks start notes and percussion together.
-    const uint32_t interval = RATE / 4;
+    // Preserve the old reference. The matched place rows leave enough time for
+    // all four arcs to end, and start both score textures on drum steps.
+    const uint32_t interval = place ? (RATE * 2 / 5) : RATE / 4;
     advance_budget(audio, interval, block, pcm);
     uint64_t single = peak_kib();
     uint64_t timing[MEASURES];
@@ -107,7 +119,7 @@ static void reading_budget(const char *scenario, uint32_t block, bool strings, b
     // Two seconds fit inside four bars even at the maximum score tempo (300 BPM).
     const uint32_t fade = live ? 2 * RATE : RATE / 20;
     const uint32_t calls_per_fade = (fade + block - 1) / block;
-    const size_t group = calls_per_fade * (live ? 2 : 1);
+    const size_t group = calls_per_fade * (live || place ? 2 : 1);
     const size_t count = solo ? MEASURES : MEASURES / group * group;
     for (size_t i = 0; i < count; i++) {
         if (!solo && i % calls_per_fade == 0) {
@@ -135,7 +147,7 @@ static void reading_budget(const char *scenario, uint32_t block, bool strings, b
             (live && (i % calls_per_fade) % (interval / block + 1) == 0) ||
             (solo && i % (interval / block + 1) == 0)) {
             for (size_t cue = 0; cue < 4; cue++) {
-                assert(ta_reading_v1_trigger(audio, "craquement", TA_READING_V1_NEXT, NULL) == TA_READING_V1_OK);
+                assert(ta_reading_v1_trigger(audio, place ? "arc" : "craquement", TA_READING_V1_NEXT, NULL) == TA_READING_V1_OK);
             }
         }
         uint64_t start = ticks();
@@ -149,23 +161,53 @@ static void reading_budget(const char *scenario, uint32_t block, bool strings, b
     ta_reading_v1_destroy(audio);
     ta_reading_v1_score_destroy(a);
     ta_reading_v1_score_destroy(b);
+    if (place && !solo) {
+        uint64_t direction[MEASURES / 2];
+        for (size_t side = 0; side < 2; side++) {
+            size_t samples = 0;
+            for (size_t i = 0; i < count; i++) {
+                if (i / calls_per_fade % 2 == side) direction[samples++] = timing[i];
+            }
+            qsort(direction, samples, sizeof *direction, by_duration);
+            printf("%s: %zu calls, p99_ns=%" PRIu64 " p999_ns=%" PRIu64 " max_ns=%" PRIu64 "\n",
+                   side == 0 ? "forward" : "reverse", samples,
+                   direction[(samples * 99 + 99) / 100 - 1],
+                   direction[(samples * 999 + 999) / 1000 - 1], direction[samples - 1]);
+        }
+    }
     qsort(timing, count, sizeof *timing, by_duration);
     size_t overruns = 0;
     for (size_t i = 0; i < count; i++) overruns += timing[i] >= period;
     if (live) puts("Overlap: live synthesis (lente)");
+    if (place) {
+        const char *from = first_score ? (strings ? "strings score" : "lines score") : scene.scene;
+        const char *to = second_score ? (strings ? "strings score" : "lines score") : other.scene;
+        printf("Matched place row: %s (%s%s%s), style %s, intensity 5\n",
+               place, from, solo ? "" : " <-> ", solo ? "" : to, style);
+    }
     if (first_score || second_score) printf("Texture: %s\n", strings ? "strings" : "lines");
     printf("%s @ %d Hz / %u frames, %zu calls: p99 %.3f ms, p99.9 %.3f ms, max %.3f ms, period %.3f ms, overruns %zu; process peak RSS KiB before/one/peak=%" PRIu64 "/%" PRIu64 "/%" PRIu64 "; missed cues %" PRIu64 "\n",
            scenario, RATE, block, count, timing[(count * 99 + 99) / 100 - 1] / 1e6, timing[(count * 999 + 999) / 1000 - 1] / 1e6,
            timing[count - 1] / 1e6, period / 1e6, overruns, empty, single, peak, missed);
+    if (place) printf("p99_ns=%" PRIu64 " p999_ns=%" PRIu64 " max_ns=%" PRIu64 " period_ns=%" PRIu64 "\n",
+                      timing[(count * 99 + 99) / 100 - 1], timing[(count * 999 + 999) / 1000 - 1],
+                      timing[count - 1], period);
 }
 
 static bool run_budget(int argc, char **argv) {
     if (argc < 2 || (strcmp(argv[1], "--reading-budget") != 0 &&
                      strcmp(argv[1], "--reading-budget-live") != 0)) return false;
-    assert(argc == 4 || argc == 5);
-    assert(argc == 4 || strcmp(argv[4], "lines") == 0 || strcmp(argv[4], "strings") == 0);
-    reading_budget(argv[2], (uint32_t)strtoul(argv[3], NULL, 10),
-                   argc == 5 && strcmp(argv[4], "strings") == 0,
-                   strcmp(argv[1], "--reading-budget-live") == 0);
+    int next = 4;
+    bool strings = false;
+    if (next < argc && strcmp(argv[next], "--place") != 0) {
+        assert(strcmp(argv[next], "lines") == 0 || strcmp(argv[next], "strings") == 0);
+        strings = strcmp(argv[next++], "strings") == 0;
+    }
+    bool matched = next < argc;
+    assert(argc >= 4);
+    assert(!matched || (argc == next + 3 && strcmp(argv[next], "--place") == 0));
+    reading_budget(argv[2], (uint32_t)strtoul(argv[3], NULL, 10), strings,
+                   strcmp(argv[1], "--reading-budget-live") == 0,
+                   matched ? argv[next + 1] : NULL, matched ? argv[next + 2] : NULL);
     return true;
 }

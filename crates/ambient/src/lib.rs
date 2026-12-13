@@ -47,14 +47,14 @@
 //! | Module | Is |
 //! | --- | --- |
 //! | `voice` | the ambient instrument: harmonics that move, a breath, a floating pitch |
-//! | `band`, `sample` | the lofi instruments: recorded electric piano and drums, a bass; `sample` also reads a recording a piece is given |
+//! | `band`, `sample` | the lofi instruments: electric piano and drums (recorded or synthesised) and a bass; `sample` also reads a recording a piece is given |
 //! | `wear` | what a recording is heard through: a tape's wobble, dulled top, squeeze and hiss, a record's crackle |
 //! | `machines` | a written piece's instruments: string ensemble and phaser, synthesisers, rhythm box, wind, tape echo |
 //! | `cloud` | a cloud of grains: a sound's last seconds played back as many short pieces of it, and held |
 //! | `vocoder` | a recorded voice that shapes a line: the line's notes give the pitch, the voice the articulation |
 //! | `wavetable` | the `table` wave of those synthesisers: the rows of shapes, and how one is read between two |
 //! | `piano` | the engine's own piano: a grand played from a table of its partials, which `tools/piano-model` writes and `assets/piano` holds; and its free strings, which answer under the pedal |
-//! | `place` | rain, air, fire, drips and birdsong, from noise |
+//! | `place` | synthesised places for atmospheres and reading scenes |
 //! | `reverb` | the space |
 //! | `spatial` | placement around the head, for headphones |
 //! | `engine` | the clock and the mixing desk |

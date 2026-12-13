@@ -2,8 +2,9 @@
 //!
 //! The groove says what is played; this module makes the sound of it. The
 //! keys are a recorded Rhodes electric piano and the drums a recorded kit,
-//! played back by the sampler; the bass is synthesised, which a low, round
-//! note allows. On top sits what gives the style its name: everything
+//! played back by the sampler. For the three synthesised reading places,
+//! the same groove plays on modelled tines and a rhythm box. The bass is
+//! always synthesised. On top sits what gives the style its name: everything
 //! passes through a worn tape — the pitch wobbles a little, the top end is
 //! rolled off — and a record crackles underneath. That wear is made by
 //! the `wear` module; the band says what goes on the tape and where the
@@ -12,14 +13,16 @@
 //! The recordings are listed, with their licences, in
 //! `assets/lofi/README.md`.
 
-use crate::dsp::Widen;
+use crate::dsp::{Tone, Widen};
 use crate::groove::{Drum, Event, Tape};
+use crate::machines::Box1;
 use crate::piano::{Piano, Table};
 use crate::rng::Rng;
 use crate::sample::{Hit, Sample, Sampler};
 use crate::spatial::Pair;
 use crate::tuning::Tuning;
 use crate::wear::Wear;
+use crate::DrumKit;
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
@@ -396,6 +399,10 @@ impl Kit {
     pub(crate) fn tick(&mut self, drift: f64) -> (f32, f32) {
         self.drums.tick(drift)
     }
+
+    fn advance(&mut self, drift: f64) {
+        self.drums.advance(drift);
+    }
 }
 
 /// The recorded electric piano on its own, for whoever has notes for it:
@@ -466,6 +473,10 @@ impl Keys {
 
     pub(crate) fn tick(&mut self, drift: f64) -> (f32, f32) {
         self.keys.tick(drift)
+    }
+
+    fn advance(&mut self, drift: f64) {
+        self.keys.advance(drift);
     }
 }
 
@@ -550,6 +561,137 @@ impl Grand {
         let (left, right) = self.piano.tick();
         (GRAND_LEVEL * left, GRAND_LEVEL * right)
     }
+}
+
+#[derive(Default)]
+struct Tine {
+    tone: Tone,
+    delay: u32,
+    hold: u32,
+    age: u32,
+    level: f32,
+    pan: f32,
+}
+
+/// The same groove events played without a sample bank. A fixed number of
+/// tines is enough for the keys of several chords to ring over one another.
+pub(crate) struct ReadingBand {
+    keys: [Tine; 12],
+    drums: [Box1; Drum::COUNT],
+    active_keys: u16,
+    active_drums: u8,
+    rate: f32,
+}
+
+impl ReadingBand {
+    pub(crate) fn new(mut rng: Rng, rate: f32) -> Self {
+        Self {
+            keys: Default::default(),
+            drums: Drum::NAMED.map(|(_, drum)| Box1::new(drum, &mut rng, rate)),
+            active_keys: 0,
+            active_drums: 0,
+            rate,
+        }
+    }
+
+    pub(crate) fn play(&mut self, event: &Event) {
+        match *event {
+            Event::Key {
+                note,
+                velocity,
+                seconds,
+                late,
+            } => {
+                let index = self
+                    .keys
+                    .iter()
+                    .enumerate()
+                    .min_by(|(_, a), (_, b)| a.level.total_cmp(&b.level))
+                    .map(|(index, _)| index)
+                    .unwrap();
+                self.active_keys |= 1 << index;
+                let hz = 440.0 * 2.0_f32.powf((note - 69) as f32 / 12.0);
+                self.keys[index] = Tine {
+                    tone: Tone::new(hz / self.rate),
+                    delay: (late.max(0.0) * f64::from(self.rate)) as u32,
+                    hold: (seconds * f64::from(self.rate)) as u32,
+                    age: 0,
+                    level: 0.53 * velocity,
+                    pan: ((note - 64) as f32 / 30.0).clamp(-0.5, 0.5),
+                };
+            }
+            Event::Drum {
+                drum,
+                velocity,
+                late,
+            } => {
+                let gain = match drum {
+                    Drum::Kick => 0.60,
+                    Drum::Snare => 0.36,
+                    _ => 0.26,
+                };
+                let index = drum.place();
+                self.drums[index].play(gain * velocity, late, DrumKit::Dry);
+                self.active_drums |= 1 << index;
+            }
+            Event::Bass { .. } => (),
+        }
+    }
+
+    fn tick<const AUDIBLE: bool>(&mut self) -> ((f32, f32), (f32, f32)) {
+        let mut keys = (0.0, 0.0);
+        let mut active = self.active_keys;
+        while active != 0 {
+            let index = active.trailing_zeros() as usize;
+            active &= active - 1;
+            let key = &mut self.keys[index];
+            if key.level < 0.00001 {
+                self.active_keys &= !(1 << index);
+                continue;
+            }
+            if key.delay != 0 {
+                key.delay -= 1;
+                continue;
+            }
+            if AUDIBLE {
+                let attack = (key.age as f32 * (330.0 / self.rate)).min(1.0);
+                let fundamental = key.tone.tick();
+                let tine = fundamental * (1.34 - 0.45 * fundamental * fundamental);
+                let sample = attack * sample_envelope(key, self.rate) * tine;
+                keys.0 += sample * (1.0 - key.pan);
+                keys.1 += sample * (1.0 + key.pan);
+            } else {
+                key.tone.advance();
+                sample_envelope(key, self.rate);
+            }
+        }
+        let mut drums = (0.0, 0.0);
+        let mut active = self.active_drums;
+        while active != 0 {
+            let index = active.trailing_zeros() as usize;
+            active &= active - 1;
+            let drum = &mut self.drums[index];
+            if AUDIBLE {
+                let sample = drum.tick();
+                let pan = [0.0, 0.10, -0.26, 0.08, -0.18, 0.27][index];
+                drums.0 += sample * (1.0 - pan);
+                drums.1 += sample * (1.0 + pan);
+            } else {
+                drum.advance();
+            }
+            if !drum.active() {
+                self.active_drums &= !(1 << index);
+            }
+        }
+        (keys, drums)
+    }
+}
+
+fn sample_envelope(key: &mut Tine, rate: f32) -> f32 {
+    let fall = if key.age < key.hold { 2.6 } else { 23.0 };
+    key.age += 1;
+    key.level *= 1.0 - fall / rate;
+    key.level
 }
 
 pub(crate) struct Band {
@@ -682,17 +824,53 @@ impl Band {
         self.wear.led = Some(taped);
     }
 
+    #[cfg(test)]
     pub(crate) fn tick(&mut self, heard: [f32; 3]) -> BandFrame {
+        self.tick_reading(heard, None)
+    }
+
+    pub(crate) fn tick_reading(
+        &mut self,
+        heard: [f32; 3],
+        reading: Option<(&mut ReadingBand, f32)>,
+    ) -> BandFrame {
         // The recordings are read at the tape's speed, which wobbles.
         let drift = self.wear.drift();
-        let mut keys = match &mut self.grand {
-            Some(grand) => grand.tick(),
-            None => self.keys.tick(drift),
+        let sampled = reading.as_ref().is_none_or(|(_, gain)| *gain < 1.0);
+        let (mut keys, mut drums) = if sampled {
+            let keys = match &mut self.grand {
+                Some(grand) => grand.tick(),
+                None => self.keys.tick(drift),
+            };
+            (keys, self.kit.tick(drift))
+        } else {
+            self.keys.advance(drift);
+            self.kit.advance(drift);
+            ((0.0, 0.0), (0.0, 0.0))
         };
+        if let Some((players, gain)) = reading {
+            if gain > 0.0 {
+                let (tines, box_drums) = players.tick::<true>();
+                if sampled {
+                    let blend = |old: (f32, f32), new: (f32, f32)| {
+                        (
+                            old.0 * (1.0 - gain) + new.0 * gain,
+                            old.1 * (1.0 - gain) + new.1 * gain,
+                        )
+                    };
+                    keys = blend(keys, tines);
+                    drums = blend(drums, box_drums);
+                } else {
+                    keys = tines;
+                    drums = box_drums;
+                }
+            } else {
+                players.tick::<false>();
+            }
+        }
         if self.keys_chorus > 0.0 {
             keys = self.chorus.tick(keys, self.keys_chorus);
         }
-        let drums = self.kit.tick(drift);
         let [heard_keys, heard_bass, heard_drums] = heard;
         let keys = (heard_keys * keys.0, heard_keys * keys.1);
         let drums = (heard_drums * drums.0, heard_drums * drums.1);

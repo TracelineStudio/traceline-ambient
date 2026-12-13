@@ -338,11 +338,14 @@ pub enum Scene {
     Feucamp,
     Foret,
     Action,
+    Train,
+    Sousmarin,
+    Laboratoire,
 }
 
 impl Scene {
     /// All accepted application names. Matching is exact and case-sensitive.
-    pub const NAMED: [(&'static str, Self); 8] = [
+    pub const NAMED: [(&'static str, Self); 11] = [
         ("polar", Self::Polar),
         ("thriller", Self::Thriller),
         ("scifi", Self::SciFi),
@@ -351,6 +354,9 @@ impl Scene {
         ("feucamp", Self::Feucamp),
         ("foret", Self::Foret),
         ("action", Self::Action),
+        ("train", Self::Train),
+        ("sousmarin", Self::Sousmarin),
+        ("laboratoire", Self::Laboratoire),
     ];
 
     /// The scene for an application name, or `None` for an unknown name.
@@ -361,7 +367,12 @@ impl Scene {
             .map(|(_, scene)| *scene)
     }
 
-    /// What to give the engine when this scene plays.
+    pub(crate) const fn has_reading_place(self) -> bool {
+        matches!(self, Self::Train | Self::Sousmarin | Self::Laboratoire)
+    }
+
+    /// The scene's atmosphere. The reading transport adds the synthetic
+    /// train, underwater and laboratory textures separately.
     pub const fn atmosphere(self) -> Atmosphere {
         match self {
             Self::Polar => Atmosphere::NOIR,
@@ -372,6 +383,24 @@ impl Scene {
             Self::Feucamp => Atmosphere::FIRESIDE,
             Self::Foret => Atmosphere::FOREST,
             Self::Action => Atmosphere::ACTION,
+            Self::Train => Atmosphere {
+                modes: [0.8, 1.5, 2.0, 3.0, 0.9, 0.0],
+                brightness: 0.84,
+                space: 0.95,
+                ..Atmosphere::NEUTRAL
+            },
+            Self::Sousmarin => Atmosphere {
+                modes: [1.4, 0.8, 1.0, 2.6, 1.8, 0.0],
+                brightness: 0.73,
+                space: 1.22,
+                ..Atmosphere::NEUTRAL
+            },
+            Self::Laboratoire => Atmosphere {
+                modes: [3.0, 1.5, 2.1, 0.9, 0.0, 0.0],
+                brightness: 0.98,
+                space: 1.03,
+                ..Atmosphere::NEUTRAL
+            },
         }
     }
 }

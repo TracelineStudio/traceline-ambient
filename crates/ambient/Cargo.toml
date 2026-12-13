@@ -18,6 +18,7 @@ description = "Music from plain text: a seeded, allocation-free engine that play
 [features]
 playback = ["dep:cpal"]
 soundfont = ["dep:rustysynth"]
+reading-sketch = []
 
 [dependencies]
 cpal = { workspace = true, optional = true }

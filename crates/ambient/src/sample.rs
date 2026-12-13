@@ -146,7 +146,6 @@ pub(crate) struct Hit {
 
 #[derive(Clone, Copy, Default)]
 struct Voice {
-    active: bool,
     sample: usize,
     position: f64,
     step: f64,
@@ -163,12 +162,13 @@ struct Voice {
     rise: f32,
 }
 
-const VOICES: usize = 32;
+const VOICES: usize = u32::BITS as usize;
 
 pub(crate) struct Sampler {
     /// The recordings, shared by every sampler made from this one.
     bank: std::sync::Arc<Vec<Sample>>,
     voices: [Voice; VOICES],
+    active: u32,
     sample_rate: f64,
 }
 
@@ -177,6 +177,7 @@ impl Sampler {
         Self {
             bank: std::sync::Arc::new(bank),
             voices: [Voice::default(); VOICES],
+            active: 0,
             sample_rate,
         }
     }
@@ -187,6 +188,7 @@ impl Sampler {
         Self {
             bank,
             voices: [Voice::default(); VOICES],
+            active: 0,
             sample_rate,
         }
     }
@@ -197,6 +199,7 @@ impl Sampler {
         Self {
             bank: self.bank.clone(),
             voices: [Voice::default(); VOICES],
+            active: 0,
             sample_rate: self.sample_rate,
         }
     }
@@ -206,16 +209,18 @@ impl Sampler {
         let Some(sample) = self.bank.get(hit.sample) else {
             return;
         };
-        let slot = match self.voices.iter().position(|voice| !voice.active) {
-            Some(free) => free,
-            None => (0..VOICES)
+        let slot = self.active.trailing_ones() as usize;
+        let slot = if slot < VOICES {
+            slot
+        } else {
+            (0..VOICES)
                 .min_by(|a, b| self.voices[*a].level.total_cmp(&self.voices[*b].level))
-                .unwrap_or(0),
+                .unwrap_or(0)
         };
+        self.active |= 1 << slot;
         let angle = (hit.pan.clamp(-1.0, 1.0) + 1.0) * std::f32::consts::FRAC_PI_4;
         let frames = |seconds: f64| (seconds.max(0.0) * self.sample_rate) as u32;
         self.voices[slot] = Voice {
-            active: true,
             sample: hit.sample,
             // Read backwards, a note starts where it would have got to
             // by the time it was let go, and comes back from there.
@@ -244,25 +249,40 @@ impl Sampler {
     /// One frame of everything playing. `drift` bends every pitch by that
     /// ratio, for the slow wobble of a tape.
     pub(crate) fn tick(&mut self, drift: f64) -> (f32, f32) {
+        self.tick_voices::<true>(drift)
+    }
+
+    pub(crate) fn advance(&mut self, drift: f64) {
+        self.tick_voices::<false>(drift);
+    }
+
+    fn tick_voices<const AUDIBLE: bool>(&mut self, drift: f64) -> (f32, f32) {
         let (mut left, mut right) = (0.0f32, 0.0f32);
-        for voice in &mut self.voices {
-            if !voice.active {
-                continue;
-            }
+        let mut active = self.active;
+        // Slot order is part of the sum: leaving holes must not reorder notes.
+        while active != 0 {
+            let index = active.trailing_zeros() as usize;
+            active &= active - 1;
+            let voice = &mut self.voices[index];
             if voice.delay > 0 {
                 voice.delay -= 1;
                 continue;
             }
             let sample = &self.bank[voice.sample];
-            let value = sample.at(voice.position) * voice.level;
-            let value = if voice.risen < 1.0 {
+            let rising = voice.risen < 1.0;
+            if rising {
                 voice.risen += voice.rise;
-                value * voice.risen.min(1.0)
-            } else {
-                value
-            };
-            left += value * voice.left;
-            right += value * voice.right;
+            }
+            if AUDIBLE {
+                let value = sample.at(voice.position) * voice.level;
+                let value = if rising {
+                    value * voice.risen.min(1.0)
+                } else {
+                    value
+                };
+                left += value * voice.left;
+                right += value * voice.right;
+            }
             voice.position += voice.step * drift;
             if voice.hold > 0 {
                 voice.hold -= 1;
@@ -277,7 +297,7 @@ impl Sampler {
                 voice.position >= sample.frames.len() as f64
             };
             if over || voice.level < 1e-5 {
-                voice.active = false;
+                self.active &= !(1 << index);
             }
         }
         (left, right)
@@ -383,7 +403,7 @@ mod tests {
         // The release takes the note 60 dB down in 0.1 s; the voice is freed a
         // little lower still.
         assert!(heard[500..].iter().all(|s| *s == 0.0));
-        assert!(sampler.voices.iter().all(|voice| !voice.active));
+        assert_eq!(sampler.active, 0);
     }
 
     #[test]
@@ -485,7 +505,7 @@ mod tests {
         });
         let all: Vec<f32> = (0..6_000).map(|_| early.tick(1.0).0).collect();
         assert!(all[5_200..].iter().all(|s| *s == 0.0));
-        assert!(early.voices.iter().all(|voice| !voice.active));
+        assert_eq!(early.active, 0);
     }
 
     #[test]

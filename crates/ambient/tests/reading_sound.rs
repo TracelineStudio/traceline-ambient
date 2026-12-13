@@ -1279,3 +1279,432 @@ fn reading_budget_counts_only_tracks_that_can_start_voices() {
         "{error}"
     );
 }
+
+#[test]
+fn new_reading_place_names_and_cues_are_exact_and_share_four_voices() {
+    // The new reading vocabulary accepts literal markers, not score keywords.
+    for (name, scene) in [
+        ("train", Scene::Train),
+        ("sousmarin", Scene::Sousmarin),
+        ("laboratoire", Scene::Laboratoire),
+    ] {
+        assert_eq!(Scene::named(name), Some(scene));
+        assert_eq!(Scene::named(&name.to_uppercase()), None);
+        assert_eq!(traceline_score::Atmosphere::named(name), None);
+    }
+    let events = [
+        ("aiguillage", SoundEvent::Aiguillage),
+        ("trompe", SoundEvent::Trompe),
+        ("plongeon", SoundEvent::Plongeon),
+        ("bulles", SoundEvent::Bulles),
+        ("arc", SoundEvent::Arc),
+    ];
+    let rate = 8_000;
+    let place = SoundState {
+        scene: Scene::Train,
+        ..state()
+    };
+    let (mut control, audio) = SoundEngine::prepare(rate, place).unwrap();
+    let (_, mut no_events) = SoundEngine::prepare(rate, place).unwrap();
+    let (mut four, mut four_events) = SoundEngine::prepare(rate, place).unwrap();
+    let r = u64::from(rate);
+    for (i, (name, cue)) in events.into_iter().enumerate() {
+        assert_eq!(SoundEvent::named(name), Some(cue));
+        assert_eq!(SoundEvent::named(&name.to_uppercase()), None);
+        let at = r * (1 + 2 * i as u64);
+        assert_eq!(control.trigger_at(at, cue), Ok(at));
+        assert_eq!(four.trigger_at(at, cue), Ok(at));
+    }
+    for (i, (_, cue)) in events.into_iter().enumerate() {
+        assert_eq!(control.trigger_at(r * 11, cue), Ok(r * 11));
+        if i < 4 {
+            assert_eq!(four.trigger_at(r * 11, cue), Ok(r * 11));
+        }
+    }
+    let mut track = Track {
+        audio,
+        pcm: Vec::new(),
+        blocks: &[128, 13, 256, 91],
+        block: 0,
+        heap: [0; 3],
+    };
+    track.to(13 * r);
+    let no_events = render(&mut no_events, 13 * rate as usize);
+    let four_events = render(&mut four_events, 13 * rate as usize);
+    assert_eq!(control.missed_cues(), 1);
+    assert_eq!(track.heap, [0; 3]);
+    assert!(bits(&track.pcm, &four_events));
+    for (i, (name, _)) in events.into_iter().enumerate() {
+        let start = 2 * (1 + 2 * i) * rate as usize;
+        let end = start + 3 * rate as usize;
+        let actual = &track.pcm[start..end];
+        let witness = &no_events[start..end];
+        assert!(bits(&actual[..2], &witness[..2]));
+        let peak = actual
+            .iter()
+            .zip(witness)
+            .map(|(a, b)| (a - b).abs())
+            .fold(0.0, f32::max);
+        assert!(peak > 0.001 && peak < 0.060, "{name}: {peak}");
+        assert!(bits(
+            &actual[end - start - 64..],
+            &witness[end - start - 64..]
+        ));
+        println!("{name}: cue-only peak {peak:.6}; starts and ends on the same music");
+    }
+}
+
+#[test]
+fn new_reading_places_keep_phase_across_blocks_and_a_silent_overlap() {
+    // The approved plan keeps the place on the renderer's clock, including
+    // same-deck fades and changes to intensity while it is sounding.
+    let rate = 8_000;
+    let (end, at, mute, unmute, ramp) = (18_000u64, 1_731, 2_005, 3_087, 240);
+    for (place, next) in [
+        (Scene::Train, Scene::Sousmarin),
+        (Scene::Sousmarin, Scene::Laboratoire),
+        (Scene::Laboratoire, Scene::Train),
+        (Scene::Train, Scene::Taverne),
+        (Scene::Taverne, Scene::Train),
+    ] {
+        for (_, style) in Style::NAMED {
+            let play = |blocks, pause: bool| {
+                let a = SoundState {
+                    scene: place,
+                    style,
+                    intensity: Intensity::new(1).unwrap(),
+                    ..state()
+                };
+                let b = SoundState {
+                    scene: next,
+                    intensity: Intensity::new(3).unwrap(),
+                    ..a
+                };
+                let (mut control, audio) = SoundEngine::prepare(rate, a).unwrap();
+                let mut track = Track {
+                    audio,
+                    pcm: Vec::new(),
+                    blocks,
+                    block: 0,
+                    heap: [0; 3],
+                };
+                assert_eq!(control.apply_state_at(at, &b, Transition::Lente), Ok(at));
+                if pause {
+                    assert_eq!(
+                        control.apply_state_at(
+                            mute,
+                            &SoundState { silence: true, ..b },
+                            Transition::Immediate
+                        ),
+                        Ok(mute)
+                    );
+                    assert_eq!(control.trigger_at(mute + 1, SoundEvent::Arc), Ok(mute + 1));
+                    assert_eq!(
+                        control.apply_state_at(unmute, &b, Transition::Immediate),
+                        Ok(unmute)
+                    );
+                }
+                let frozen = if pause { unmute - mute - ramp } else { 0 };
+                track.to(end + frozen);
+                assert_eq!(track.heap, [0; 3]);
+                assert_eq!(control.missed_cues(), u64::from(pause));
+                track.pcm
+            };
+            let a = play(&[256], false);
+            let b = play(&[17, 7, 509, 64], true);
+            let frame = |n: u64| 2 * n as usize;
+            assert!(
+                bits(&a[..frame(mute + 1)], &b[..frame(mute + 1)]),
+                "{place:?} {style:?}"
+            );
+            assert!(b[frame(mute + ramp)..frame(unmute)]
+                .iter()
+                .all(|sample| *sample == 0.0));
+            assert!(
+                bits(&a[frame(mute + 2 * ramp)..], &b[frame(unmute + ramp)..]),
+                "{place:?} {style:?}"
+            );
+        }
+    }
+    println!("five place pairs, four style grids: same PCM before silence and after resuming the in-deck fade; zero heap operations");
+}
+
+#[test]
+#[ignore = "requires the verified score pack"]
+fn catalog_places_use_the_declared_fades_both_ways_without_callback_heap() {
+    // The approved plan keeps all three transition clocks when switching
+    // between a place and either pinned catalog score.
+    let rate = 8_000;
+    let at = 2_000usize;
+    let shapes = written(&shapes(), 7);
+    let drift = written(&drift(), 7);
+    let frames = |bars: usize, bpm: i32| 240.0 * bars as f64 * f64::from(rate) / f64::from(bpm);
+    for (scene, style, scene_bpm, score, score_bpm, successor) in [
+        (Scene::Train, Style::Ambient, Some(80), &shapes, 96, &drift),
+        (Scene::Sousmarin, Style::Folk, Some(72), &drift, 88, &shapes),
+        (
+            Scene::Laboratoire,
+            Style::Pulse,
+            Some(96),
+            &shapes,
+            96,
+            &drift,
+        ),
+        (Scene::Train, Style::Lofi, None, &drift, 88, &shapes),
+    ] {
+        let place = SoundState {
+            scene,
+            style,
+            intensity: Intensity::new(5).unwrap(),
+            ..state()
+        }
+        .into();
+        for (from, to, bpm) in [(&place, score, scene_bpm), (score, &place, Some(score_bpm))] {
+            for mode in [Transition::Immediate, Transition::Phrase, Transition::Lente] {
+                // The Lofi rules draw integer tempi from 64–84 and allow the
+                // last chord to take a 16-bar phrase through bar 19.
+                let (latest_start, longest_fade) = match mode {
+                    Transition::Immediate => (at, 400),
+                    Transition::Phrase => (
+                        bpm.map_or_else(|| frames(19, 64), |n| frames(4, n)).ceil() as usize + 1,
+                        2_000,
+                    ),
+                    Transition::Lente => (at, frames(4, bpm.unwrap_or(64)).round() as usize),
+                };
+                let limit = latest_start + longest_fade + 200;
+                let (mut control, audio) =
+                    SoundEngine::prepare_reading(rate, from.clone()).unwrap();
+                let (_, mut old) = SoundEngine::prepare_reading(rate, from.clone()).unwrap();
+                let (mut other, mut incoming) =
+                    SoundEngine::prepare_reading(rate, from.clone()).unwrap();
+                other
+                    .apply_reading_state_at(0, to, Transition::Immediate)
+                    .unwrap();
+                assert_eq!(
+                    control.apply_reading_state_at(at as u64, to, mode),
+                    Ok(at as u64)
+                );
+                let mut track = Track {
+                    audio,
+                    pcm: Vec::new(),
+                    blocks: &[117, 17, 256, 91],
+                    block: 0,
+                    heap: [0; 3],
+                };
+                track.to(limit as u64);
+                assert_eq!(track.heap, [0; 3]);
+                let old = render(&mut old, limit);
+                let actual = &track.pcm;
+                let first = actual
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .zip(old.as_chunks::<2>().0)
+                    .position(|(a, b)| !bits(a, b))
+                    .expect("the fade must start")
+                    - 1;
+                let on_bar = |n, b| (frames(b, n).ceil() as usize).abs_diff(first) <= 1;
+                assert!(
+                    match (mode, bpm) {
+                        (Transition::Phrase, Some(n)) => on_bar(n, 4),
+                        (Transition::Phrase, None) =>
+                            (64..=84).any(|n| (16..=19).any(|b| on_bar(n, b))),
+                        _ => first == at,
+                    },
+                    "{scene:?} {style:?} {mode:?}: first={first}"
+                );
+                let incoming = render(&mut incoming, limit - first);
+                let last = actual[2 * first..]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .zip(incoming.as_chunks::<2>().0)
+                    .rposition(|(a, b)| !bits(a, b))
+                    .expect("the outgoing deck must contribute");
+                let fade = last + 1;
+                assert!(
+                    match (mode, bpm) {
+                        (Transition::Immediate, _) => fade == 400,
+                        (Transition::Phrase, _) => fade == 2_000,
+                        (Transition::Lente, Some(n)) => fade == frames(4, n).round() as usize,
+                        (Transition::Lente, None) =>
+                            (64..=84).any(|n| fade == frames(4, n).round() as usize),
+                    },
+                    "{scene:?} {style:?} {mode:?}: fade={fade}"
+                );
+                assert!(limit - first - fade >= 199);
+                assert_eq!(
+                    control.apply_reading_state_at(limit as u64, successor, Transition::Immediate),
+                    Ok(limit as u64)
+                );
+                track.to(limit as u64 + 600);
+                assert_eq!(track.heap, [0; 3]);
+                println!("{scene:?} {style:?} {mode:?}: {first}..{}; incoming-only after fade; replacement rendered", first + fade);
+            }
+        }
+    }
+}
+
+#[cfg(feature = "reading-sketch")]
+#[test]
+fn train_rail_joints_follow_the_ambient_grid_at_all_five_levels() {
+    // The approved profiles put a joint every two Ambient beats at 1–2,
+    // every beat at 3–4, and twice a beat at 5. Pair A and B changes only
+    // joint gain; the roll and music cancel from this comparison.
+    let rate = 48_000u32;
+    let end = rate as usize * 7;
+    for level in 1..=5 {
+        let train = SoundState {
+            scene: Scene::Train,
+            intensity: Intensity::new(level).unwrap(),
+            ..state()
+        };
+        let (_, mut a) = SoundEngine::prepare_sketch(rate, train, false, false).unwrap();
+        let (_, mut b) = SoundEngine::prepare_sketch(rate, train, true, false).unwrap();
+        let a = render(&mut a, end);
+        let b = render(&mut b, end);
+        let rise = |seconds: f64| {
+            let start = (seconds * f64::from(rate)) as usize;
+            let n = rate as usize / 50;
+            let rms = |frame: usize| {
+                let span = 2 * frame..2 * (frame + n);
+                (a[span.clone()]
+                    .iter()
+                    .zip(&b[span])
+                    .map(|(a, b)| (a - b).powi(2))
+                    .sum::<f32>()
+                    / (2 * n) as f32)
+                    .sqrt()
+            };
+            rms(start + n) - rms(start - 2 * n)
+        };
+        let every_two = rise(4.5);
+        let quarter = rise(5.25);
+        let eighth = rise(5.625);
+        assert!(every_two > 0.0007, "level {level}: {every_two}");
+        assert_eq!(quarter > 0.0007, level >= 3, "level {level}: {quarter}");
+        assert_eq!(eighth > 0.0007, level == 5, "level {level}: {eighth}");
+        println!("level {level}: rail-pair RMS rises on two beats {every_two:.6}, beat {quarter:.6}, half-beat {eighth:.6}");
+    }
+}
+
+#[test]
+fn a_reading_place_changes_intensity_without_restart_and_finishes_its_lofi_fade() {
+    // The approved place fade is a same-reader change, even for Lofi.
+    let rate = 8_000u32;
+    let r = u64::from(rate);
+    for (from, to) in [
+        (Scene::Taverne, Scene::Train),
+        (Scene::Train, Scene::Taverne),
+    ] {
+        let before = SoundState {
+            scene: from,
+            style: Style::Lofi,
+            intensity: Intensity::new(1).unwrap(),
+            ..state()
+        };
+        let after = SoundState {
+            scene: to,
+            ..before
+        };
+        let raised = SoundState {
+            intensity: Intensity::new(5).unwrap(),
+            ..after
+        };
+        let at = 4 * r + 37;
+        let change = at + 16 * r;
+        let end = change + 2 * r;
+        let play = |raise| {
+            let (mut control, audio) = SoundEngine::prepare(rate, before).unwrap();
+            assert_eq!(
+                control.apply_state_at(at, &after, Transition::Lente),
+                Ok(at)
+            );
+            let mut track = Track {
+                audio,
+                pcm: Vec::new(),
+                blocks: &[71, 256, 7],
+                block: 0,
+                heap: [0; 3],
+            };
+            track.to(at + 10 * r);
+            assert_eq!(
+                control.apply_state_at(change, &raised, Transition::Immediate),
+                Err(SoundError::Busy)
+            );
+            track.to(change);
+            if raise {
+                assert_eq!(
+                    control.apply_state_at(change, &raised, Transition::Immediate),
+                    Ok(change)
+                );
+            }
+            track.to(end);
+            assert_eq!(track.heap, [0; 3]);
+            track.pcm
+        };
+        let unchanged = play(false);
+        let changed = play(true);
+        let changed_at = 2 * change as usize;
+        assert!(bits(&changed[..changed_at], &unchanged[..changed_at]));
+        assert!(!bits(&changed[changed_at..], &unchanged[changed_at..]));
+        let restarted = replacement_witness(rate, raised, 2 * rate as usize);
+        let fade_end = 2 * rate as usize / 20;
+        assert!(!bits(
+            &changed[changed_at + fade_end..],
+            &restarted[fade_end..]
+        ));
+        println!("{from:?} to {to:?}: completed Lofi place fade; a level request then changed the continuing PCM");
+    }
+}
+
+#[test]
+fn new_reading_place_keeps_four_cues_bounded_in_a_musical_trough() {
+    // The approved listening plan asks about four simultaneous cues, not
+    // just the peak of each cue sounding separately in an excerpt.
+    let rate = 48_000u32;
+    let r = rate as usize;
+    let frames = 14 * r;
+    let window = r / 4;
+    for scene in [Scene::Train, Scene::Sousmarin, Scene::Laboratoire] {
+        let place = SoundState {
+            scene,
+            intensity: Intensity::new(3).unwrap(),
+            ..state()
+        };
+        let (_, mut reference) = SoundEngine::prepare(rate, place).unwrap();
+        let pcm = render(&mut reference, frames);
+        let energy = |at: usize| {
+            pcm[2 * at..2 * (at + window)]
+                .iter()
+                .map(|x| x * x)
+                .sum::<f32>()
+        };
+        let at = (4 * r..12 * r)
+            .step_by(window)
+            .min_by(|&a, &b| energy(a).total_cmp(&energy(b)))
+            .unwrap();
+        let (mut control, mut audio) = SoundEngine::prepare(rate, place).unwrap();
+        for cue in [
+            SoundEvent::Aiguillage,
+            SoundEvent::Trompe,
+            SoundEvent::Plongeon,
+            SoundEvent::Bulles,
+        ] {
+            assert_eq!(control.trigger_at(at as u64, cue), Ok(at as u64));
+        }
+        let mixed = render(&mut audio, frames);
+        assert_eq!(control.missed_cues(), 0);
+        assert!(bits(&pcm[..2 * (at + 1)], &mixed[..2 * (at + 1)]));
+        assert!(bits(&pcm[2 * (at + 2 * r)..], &mixed[2 * (at + 2 * r)..]));
+        let (mut stereo, mut mono) = (0.0_f32, 0.0_f32);
+        for index in at..at + 2 * r {
+            let left = mixed[2 * index] - pcm[2 * index];
+            let right = mixed[2 * index + 1] - pcm[2 * index + 1];
+            stereo = stereo.max(left.abs()).max(right.abs());
+            mono = mono.max((0.5 * (left + right)).abs());
+        }
+        assert!((0.01..0.10).contains(&stereo) && (0.01..0.10).contains(&mono));
+        println!("{scene:?}: quiet window at {at}/{rate}s, RMS {:.6}; four-cue peak stereo {stereo:.6}, mono {mono:.6}", (energy(at) / (2 * window) as f32).sqrt());
+    }
+}

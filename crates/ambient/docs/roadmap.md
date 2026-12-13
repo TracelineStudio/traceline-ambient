@@ -40,6 +40,11 @@ Last gone through on 2026-11-28, against the commits of that day.
   bass and a quiet rhythm box. Matched renders measure timing and levels;
   the [sketches](../examples/scores/reading-palette.md) are not yet choices
   by ear.
+- **Train, underwater and laboratory** add synthesised places and five
+  text-triggered cues. Lofi uses synthetic keys and drums only in the
+  new places. The [matched place sketches] let the author compare two
+  variants and three strengths by ear. No author listening decision or
+  physical e-ink reader timing has been recorded.
 - **The [reading transport](reading.md)** schedules scenes, written
   synthesis scores and cues by output frame. The app supplies score text;
   the engine validates it on control and loops it at its written point.
@@ -59,6 +64,7 @@ Last gone through on 2026-11-28, against the commits of that day.
   has not been timed on iPhone. No physical Android phone was measured.
 - **About two hundred tests**, run by hand: see the last entry.
 
+[matched place sketches]: ../pieces/sketches/reading-places.md
 [cue sketches]: ../examples/scores/reading-cues.md
 
 What a day of listening settled, and should not be undone without an ear:

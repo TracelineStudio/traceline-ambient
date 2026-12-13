@@ -1,8 +1,8 @@
 //! Frame-addressed transport for reading music.
 
 use crate::{
-    cue::Cues, place::PlaceSound, rng::Rng, AmbientConfig, AmbientEngine, Atmosphere, ReadingScore,
-    Scene, SoundEvent, Style,
+    cue::Cues, place::PlaceSound, AmbientConfig, AmbientEngine, Atmosphere, ReadingScore, Scene,
+    SoundEvent, Style,
 };
 use std::{
     cell::UnsafeCell,
@@ -517,10 +517,11 @@ impl SoundControl {
             // A deferred scene-only command may still replace the place
             // even when its scene matches the producer's previous target.
             let place = if let Target::Scene(scene) = target {
-                Some(PlaceSound::new(
-                    Rng::new(scene.seed ^ 0xC70A_5199_C46E_D539),
+                Some(PlaceSound::for_reading(
+                    scene.scene,
+                    scene.seed,
                     f64::from(self.rate),
-                    scene.scene.atmosphere().place,
+                    scene.intensity.as_unit(),
                 ))
             } else {
                 None
@@ -664,14 +665,18 @@ impl Deck {
                 style,
                 intensity,
                 seed,
-            } => AmbientEngine::new(AmbientConfig {
-                sample_rate: rate,
-                style: *style,
-                atmosphere: scene.atmosphere(),
-                seed: *seed,
-                intensity: intensity.as_unit(),
-                ..AmbientConfig::default()
-            }),
+            } => {
+                let mut engine = AmbientEngine::new(AmbientConfig {
+                    sample_rate: rate,
+                    style: *style,
+                    atmosphere: scene.atmosphere(),
+                    seed: *seed,
+                    intensity: intensity.as_unit(),
+                    ..AmbientConfig::default()
+                });
+                engine.prepare_reading_scene(*scene, *seed, intensity.as_unit());
+                engine
+            }
             SoundSource::Score(score) => AmbientEngine::with_reading_piece(rate, score),
         };
         let mut deck = Box::new(Self {
@@ -738,6 +743,20 @@ impl SoundEngine {
     /// renderer to the audio thread and keep control off that thread.
     pub fn prepare(rate: u32, state: SoundState) -> Option<(SoundControl, Self)> {
         Self::prepare_reading(rate, state.into())
+    }
+
+    /// Prepares the matched offline variants used by the listening example.
+    #[cfg(feature = "reading-sketch")]
+    #[doc(hidden)]
+    pub fn prepare_sketch(
+        rate: u32,
+        state: SoundState,
+        alternate: bool,
+        no_place: bool,
+    ) -> Option<(SoundControl, Self)> {
+        let (control, mut audio) = Self::prepare(rate, state)?;
+        audio.current.engine.set_reading_sketch(alternate, no_place);
+        Some((control, audio))
     }
 
     /// Prepares either a scene or a validated score; move only the renderer
