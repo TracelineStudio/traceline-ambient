@@ -1,0 +1,20 @@
+[package]
+name = "traceline-score-web"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.91"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+traceline-score = { path = "../../crates/ambient", default-features = false }
+
+[profile.release]
+lto = true
+opt-level = "s"
+strip = true
+
+[workspace]

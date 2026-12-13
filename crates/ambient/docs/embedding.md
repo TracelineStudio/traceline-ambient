@@ -16,6 +16,10 @@ These are entry points into one engine, not a player that owns your audio
 session. The host chooses its device, owns the stream and its buffers,
 and handles routing, interruption and restart.
 
+The [local browser example](../../../apps/web/README.md) shows this split
+with an AudioWorklet and the same Rust engine, without native playback
+or SoundFont synthesis.
+
 ## Prepare a score on control
 
 Decode incoming bytes as UTF-8 before parsing. `Piece::parse_document`
