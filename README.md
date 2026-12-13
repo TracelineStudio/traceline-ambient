@@ -56,6 +56,12 @@ own.
   time with a synthetic bass and a quiet rhythm box. Both are generated
   without new recordings. See the [matched sketches](crates/ambient/examples/scores/reading-palette.md).
 
+## Use the Rust library
+
+The [embedding guide](crates/ambient/docs/embedding.md) covers prepared
+scores, reading sessions and offline playlists. The host owns the audio
+stream and supplies text and assets to the engine.
+
 ## Score filenames
 
 Save new scores as `.tlscore` in your text editor. These plain UTF-8
