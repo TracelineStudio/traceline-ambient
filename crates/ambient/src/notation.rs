@@ -3462,16 +3462,41 @@ impl Piece {
         })
     }
 
-    /// Parses externally opened documents with a score expansion budget.
-    /// The caller decides which companion text, if any, is available.
+    /// Maximum UTF-8 bytes accepted per score or companion by
+    /// [`Self::parse_document`].
+    pub const MAX_DOCUMENT_BYTES: usize = 1_048_576;
+
+    /// Parses caller-supplied UTF-8 with byte and expansion limits. The
+    /// parser never opens a file: the caller supplies the named companion
+    /// or a corrective error message. No text is borrowed by the result.
+    ///
+    /// A score over [`Self::MAX_DOCUMENT_BYTES`] fails at line 0, before
+    /// any lookup. A missing or oversized companion fails at the score's
+    /// `album` line. Syntax errors in a companion also report that line,
+    /// with the companion's own line in the message.
     pub fn parse_document<'a>(
         text: &str,
         companion: impl Fn(&str) -> Result<&'a str, String>,
     ) -> Result<Self, PieceError> {
+        if text.len() > Self::MAX_DOCUMENT_BYTES {
+            return Err(PieceError {
+                line: 0,
+                message: "the score exceeds 1 MiB: shorten it or split it into smaller scores"
+                    .into(),
+            });
+        }
         Self::read_budgeted(
             text,
             false,
-            |name| companion(name).map(Cow::Borrowed),
+            |name| {
+                let shared = companion(name)?;
+                if shared.len() > Self::MAX_DOCUMENT_BYTES {
+                    return Err(format!(
+                        "the album « {name} » exceeds 1 MiB: shorten the companion notation"
+                    ));
+                }
+                Ok(Cow::Borrowed(shared))
+            },
             ParseBudget(Some(DOCUMENT_ITEMS)),
         )
     }

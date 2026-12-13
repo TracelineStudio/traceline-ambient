@@ -69,29 +69,22 @@
 //!
 //! # Using it
 //!
-//! [`AmbientEngine::render`] fills a buffer the caller owns; it never
-//! allocates, locks or blocks, so it can be called from a real-time audio
-//! callback. The output is a pure function of the seed, the sample rate
-//! and the changes of mood made along the way, whatever the size of the
-//! blocks it is asked for.
+//! For a score player, [`Piece::parse_document`] reads host-supplied UTF-8
+//! and companion text. [`RenderSpec`] describes the negotiated rate, seed
+//! and stereo placement. [`AmbientEngine::prepare_piece`] prepares on
+//! control; [`AmbientEngine::render`] and [`AmbientEngine::render_uninit`]
+//! fill caller-owned stereo on audio. The host owns the device, stops and
+//! drains its callbacks, and drops the renderer off the audio thread.
 //!
-//! What the piece is about is data: an [`Atmosphere`] names the modes it
-//! likes, how it is shaded, and a [`Place`]; an intensity from 0 to 1
-//! leans it darker and fuller. All of it can change while the piece plays.
-//! A generated piece has a [`Style`]: ambient's free loops, lofi's band,
-//! Folk's spaced plucks or Pulse's straight bass rhythm. A [`Scene`] maps
-//! a reading app's names to atmospheres without renaming score keywords.
+//! For a reading session, [`SoundEngine::prepare`] gives the host a
+//! [`SoundControl`] producer and a [`SoundEngine`] renderer. Use that
+//! transport to schedule reading music and cues by output frame, not a
+//! score playlist. For an offline playlist, use [`Playlist::resolve`]
+//! and [`ResolvedPlaylist::start_offline`].
 //!
-//! A piece can also be *written*: [`Piece::parse`] reads a score from
-//! text, note by note and section by section, and
-//! [`AmbientEngine::with_piece`] plays it on synthesisers of the 1970s
-//! kind. See the `notation` module for how such a text is written.
-//!
-//! [`Spatial::Binaural`] places each voice on a slow orbit around the
-//! listener's head, for headphones.
-//!
-//! The optional `playback` feature adds `Player`, which sends a piece to
-//! the default sound output. It is the only part with a dependency.
+//! The legacy text, file and engine APIs remain available. `playback`
+//! enables the CPAL-based `Player`; `soundfont` enables SoundFont
+//! synthesis. Neither feature is needed to render built-in instruments.
 
 mod atmosphere;
 mod band;
@@ -134,7 +127,9 @@ mod wear;
 
 pub use atmosphere::{Atmosphere, Place, Scene};
 pub use cue::SoundEvent;
-pub use engine::{AmbientConfig, AmbientEngine, PartLevel, Spatial, Style, Tracks};
+pub use engine::{
+    AmbientConfig, AmbientEngine, PartLevel, RenderSpec, RenderSpecError, Spatial, Style, Tracks,
+};
 pub use heard::Heard;
 pub use notation::PieceError;
 pub use piece::{
@@ -143,7 +138,9 @@ pub use piece::{
 };
 #[cfg(feature = "playback")]
 pub use playback::{Load, PlaybackError, PlaybackPosition, Player, PositionReader, VolumeControl};
-pub use playlist::{Deck, Playlist, PlaylistEnd, PlaylistRun};
+pub use playlist::{
+    Deck, Playlist, PlaylistEnd, PlaylistResolveError, PlaylistRun, ResolvedPlaylist,
+};
 pub use rng::seed_from_text;
 pub use sound::{
     intensity_from_level, Intensity, SoundControl, SoundEngine, SoundError, SoundState, Transition,
