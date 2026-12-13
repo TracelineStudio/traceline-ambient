@@ -8,6 +8,51 @@ public final class ReadingHost {
     static { System.loadLibrary("reading_host"); }
 
     private static native void checkRender(long session);
+    private static native byte[] writtenText();
+    private static native void checkWrittenRender(long session, long seed);
+    private static native void checkScoreChange(long session, long seed);
+
+    private static void writtenMusic() throws ReadingSound.ScoreException {
+        long seed = 7;
+        byte[] source = writtenText();
+        long score = parseScore(source, seed);
+        long same = parseScore(source, seed);
+        long session = createScore(48000, score, false);
+        if (session == 0) throw new AssertionError("Written session did not open");
+        try {
+            equal(applyScore(session, score, false, "phrase", 8000), 8000);
+            equal(applyScore(session, same, false, "immediate", 0), 0);
+        } finally {
+            destroyScore(score);
+            destroyScore(same);
+        }
+        try {
+            try {
+                parseScore("format 1\nrepeat no\n".getBytes(StandardCharsets.UTF_8), seed);
+                throw new AssertionError("Finite score was accepted");
+            } catch (ReadingSound.ScoreException error) {
+                equal(error.line, 2);
+                if (!error.getMessage().contains("repeat yes")) throw new AssertionError(error);
+            }
+            checkWrittenRender(session, seed);
+        } finally {
+            destroy(session);
+        }
+
+        long incoming = parseScore(source, seed);
+        long scene = create(48000, "scifi", "ambient", 3, seed, false);
+        if (scene == 0) throw new AssertionError("Scene session did not open");
+        try {
+            try {
+                equal(applyScore(scene, incoming, false, "immediate", 1000), 1000);
+            } finally {
+                destroyScore(incoming);
+            }
+            checkScoreChange(scene, seed);
+        } finally {
+            destroy(scene);
+        }
+    }
     private static native void checkTransition(long session, int mode, int frame);
 
     private static void musicalTransitions() {
@@ -40,7 +85,7 @@ public final class ReadingHost {
         throw new AssertionError("Invalid UTF-8 was accepted");
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws ReadingSound.ScoreException {
         long seed = seedFromUtf8("A\u0000🔔".getBytes(StandardCharsets.UTF_8));
         equal(seed, 0xf0280e509d24c019L);
         equal(seedFromUtf8(new byte[0]), 0xcbf29ce484222325L);
@@ -82,6 +127,7 @@ public final class ReadingHost {
         }
         destroy(0);
         musicalTransitions();
+        writtenMusic();
         System.out.println("JNI: exact UTF-8 hash, intensity, accepted frames, errors and lifetime calls");
     }
 }

@@ -1,10 +1,12 @@
-//! Frame-addressed transport for generated reading music.
+//! Frame-addressed transport for reading music.
 
 use crate::{
-    cue::Cues, place::PlaceSound, rng::Rng, AmbientConfig, AmbientEngine, Scene, SoundEvent, Style,
+    cue::Cues, place::PlaceSound, rng::Rng, AmbientConfig, AmbientEngine, Atmosphere, ReadingScore,
+    Scene, SoundEvent, Style,
 };
 use std::{
     cell::UnsafeCell,
+    collections::VecDeque,
     mem::MaybeUninit,
     ptr,
     sync::{
@@ -45,6 +47,98 @@ pub struct SoundState {
     pub intensity: Intensity,
     pub seed: u64,
     pub silence: bool,
+}
+
+/// The music and output gate for a reading session.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReadingState {
+    pub source: SoundSource,
+    pub silence: bool,
+}
+
+/// Written scores have their own fixed seed, without a scene style or intensity.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SoundSource {
+    Scene {
+        scene: Scene,
+        style: Style,
+        intensity: Intensity,
+        seed: u64,
+    },
+    Score(ReadingScore),
+}
+
+impl From<SoundState> for ReadingState {
+    fn from(state: SoundState) -> Self {
+        Self {
+            source: SoundSource::Scene {
+                scene: state.scene,
+                style: state.style,
+                intensity: state.intensity,
+                seed: state.seed,
+            },
+            silence: state.silence,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Target {
+    Scene(SoundState),
+    Score(u64),
+}
+
+impl Target {
+    fn replaces(self, current: Self) -> bool {
+        match (self, current) {
+            (Self::Scene(next), Self::Scene(old)) => {
+                next.style != old.style || next.seed != old.seed
+            }
+            (Self::Score(next), Self::Score(old)) => next != old,
+            _ => true,
+        }
+    }
+
+    fn score_id(self) -> u64 {
+        match self {
+            Self::Scene(_) => 0,
+            Self::Score(id) => id,
+        }
+    }
+
+    fn atmosphere(self) -> Atmosphere {
+        match self {
+            Self::Scene(state) => state.scene.atmosphere(),
+            Self::Score(_) => Atmosphere::NEUTRAL,
+        }
+    }
+}
+
+impl ReadingState {
+    fn target(&self, id: u64) -> Target {
+        match self.source {
+            SoundSource::Scene {
+                scene,
+                style,
+                intensity,
+                seed,
+            } => Target::Scene(SoundState {
+                scene,
+                style,
+                intensity,
+                seed,
+                silence: self.silence,
+            }),
+            SoundSource::Score(_) => Target::Score(id),
+        }
+    }
+
+    fn seed(&self) -> u64 {
+        match &self.source {
+            SoundSource::Scene { seed, .. } => *seed,
+            SoundSource::Score(score) => score.seed,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -194,10 +288,11 @@ impl<T, const SHIFT: u32> Lane<T, SHIFT> {
 
 struct Change {
     order: u64,
-    state: SoundState,
+    target: Target,
+    silence: bool,
     transition: Transition,
-    prepared: Option<Box<AmbientEngine>>,
-    place: PlaceSound,
+    prepared: Option<Box<Deck>>,
+    place: Option<PlaceSound>,
 }
 
 struct Shared {
@@ -207,13 +302,14 @@ struct Shared {
     busy: AtomicBool,
     transitioning: AtomicBool,
     started: AtomicU64,
+    active_score: AtomicU64,
     cues: Lane<SoundEvent, { 2 * INDEX_BITS }>,
     missed: AtomicU64,
-    retired: [AtomicPtr<AmbientEngine>; 4],
+    retired: [AtomicPtr<Deck>; 4],
 }
 
 impl Shared {
-    fn retire(&self, engine: Box<AmbientEngine>) {
+    fn retire(&self, engine: Box<Deck>) {
         let raw = Box::into_raw(engine);
         for slot in &self.retired {
             if slot
@@ -228,13 +324,16 @@ impl Shared {
         unreachable!("retirement capacity exceeds the number of decks in flight");
     }
 
-    fn recycle(&self) {
+    fn recycle(&self) -> usize {
+        let mut freed = 0;
         for slot in &self.retired {
             let raw = slot.swap(ptr::null_mut(), Acquire);
             if !raw.is_null() {
                 drop(unsafe { Box::from_raw(raw) });
+                freed += 1;
             }
         }
+        freed
     }
 }
 
@@ -249,11 +348,24 @@ impl Drop for Shared {
 pub struct SoundControl {
     shared: Arc<Shared>,
     rate: u32,
-    last: SoundState,
+    last: ReadingState,
+    last_target: Target,
+    // Exact text stays on control for the active deck and submitted targets.
+    scores: [Option<(u64, ReadingScore)>; 3],
     last_frame: u64,
     last_cue: u64,
     deck_plan: Option<u64>,
+    // The last music command may start after the snapshot if it was armed
+    // by its own silence flag or by a later unmute in the separate lane.
+    armed_music: Option<u64>,
+    music_order: u64,
+    // A prepared, rendering or retired deck keeps its slot until control
+    // destroys it. Pure scene sessions keep their original admission rules.
+    resident: usize,
+    has_score: bool,
     order: u64,
+    #[cfg(test)]
+    before_credit: Option<Box<dyn FnOnce() + Send>>,
 }
 
 impl SoundControl {
@@ -268,7 +380,7 @@ impl SoundControl {
         state: &SoundState,
         transition: Transition,
     ) -> Result<u64, SoundError> {
-        self.submit(state, transition, None)
+        self.apply_reading_state(&(*state).into(), transition)
     }
 
     /// Publishes for an exact output frame. Prepare with enough lead time.
@@ -276,6 +388,25 @@ impl SoundControl {
         &mut self,
         frame: u64,
         state: &SoundState,
+        transition: Transition,
+    ) -> Result<u64, SoundError> {
+        self.apply_reading_state_at(frame, &(*state).into(), transition)
+    }
+
+    /// Prepares and publishes a scene or written score on the control side.
+    pub fn apply_reading_state(
+        &mut self,
+        state: &ReadingState,
+        transition: Transition,
+    ) -> Result<u64, SoundError> {
+        self.submit(state, transition, None)
+    }
+
+    /// Publishes a reading state for an exact output frame.
+    pub fn apply_reading_state_at(
+        &mut self,
+        frame: u64,
+        state: &ReadingState,
         transition: Transition,
     ) -> Result<u64, SoundError> {
         self.submit(state, transition, Some(frame))
@@ -307,24 +438,54 @@ impl SoundControl {
 
     fn submit(
         &mut self,
-        state: &SoundState,
+        state: &ReadingState,
         transition: Transition,
         at: Option<u64>,
     ) -> Result<u64, SoundError> {
-        self.shared.recycle();
+        self.resident -= self.shared.recycle();
         if at.is_some_and(|frame| frame < self.next_frame() || frame > LAST_FRAME) {
             return Err(SoundError::Late);
         }
         if at.unwrap_or_else(|| self.next_frame()) < self.last_frame {
             return Err(SoundError::OutOfOrder);
         }
-        if *state == self.last {
+        if state == &self.last {
             return Ok(at.unwrap_or_else(|| self.next_frame()));
         }
-        let same_music = SoundState {
-            silence: state.silence,
-            ..self.last
-        } == *state;
+        let same_music = state.source == self.last.source;
+        let (active, stable) = if same_music {
+            (0, false)
+        } else {
+            if !self.last.silence && self.shared.transitioning.load(Acquire) {
+                return Err(SoundError::Busy);
+            }
+            #[cfg(test)]
+            if let Some(interleave) = self.before_credit.take() {
+                interleave();
+            }
+            self.shared
+                .busy
+                .compare_exchange(false, true, AcqRel, Acquire)
+                .map_err(|_| SoundError::Busy)?;
+            // The released credit accounts for the previous publication.
+            // After this snapshot only that target or ours can start.
+            let stable = self
+                .armed_music
+                .is_none_or(|order| self.shared.started.load(Acquire) > order);
+            (self.shared.active_score.load(Acquire), stable)
+        };
+        let target = if same_music {
+            self.last_target
+        } else if let SoundSource::Score(score) = &state.source {
+            let known = self
+                .scores
+                .iter()
+                .flatten()
+                .find(|(_, known)| known == score);
+            Target::Score(known.map_or(self.order + 2, |(id, _)| *id))
+        } else {
+            state.target(0)
+        };
         let result = if same_music {
             self.shared.mute.submit(
                 &self.shared.gate,
@@ -333,39 +494,45 @@ impl SoundControl {
                 (self.order, state.silence),
             )
         } else {
-            if !self.last.silence && self.shared.transitioning.load(Acquire) {
-                return Err(SoundError::Busy);
+            // Cancelling back to the active score needs no deck, but only
+            // if a previously accepted unmute cannot start another one.
+            let cancelling = stable && active != 0 && target.score_id() == active;
+            let new_deck = !cancelling
+                && (target.replaces(self.last_target)
+                    || self
+                        .deck_plan
+                        .is_some_and(|order| self.shared.started.load(Acquire) <= order));
+            if new_deck && (self.has_score || target.score_id() != 0) {
+                // The callback may have retired a deck while we got credit.
+                self.resident -= self.shared.recycle();
+                if self.resident >= 2 {
+                    self.shared.busy.store(false, Release);
+                    return Err(SoundError::Busy);
+                }
             }
-            self.shared
-                .busy
-                .compare_exchange(false, true, AcqRel, Acquire)
-                .map_err(|_| SoundError::Busy)?;
-            // If the last deck has not started, a new target for that same
-            // style and seed still changes how it must first be cast.
-            let new_deck = state.style != self.last.style
-                || state.seed != self.last.seed
-                || self
-                    .deck_plan
-                    .is_some_and(|order| self.shared.started.load(Acquire) <= order);
             let prepared = new_deck.then(|| {
-                let mut deck = build(*state, self.rate);
-                deck.start_under_transport_fade();
-                deck
+                self.resident += 1;
+                Deck::build(state, self.rate, true)
             });
             // A deferred scene-only command may still replace the place
             // even when its scene matches the producer's previous target.
-            let place = PlaceSound::new(
-                Rng::new(state.seed ^ 0xC70A_5199_C46E_D539),
-                f64::from(self.rate),
-                state.scene.atmosphere().place,
-            );
+            let place = if let Target::Scene(scene) = target {
+                Some(PlaceSound::new(
+                    Rng::new(scene.seed ^ 0xC70A_5199_C46E_D539),
+                    f64::from(self.rate),
+                    scene.scene.atmosphere().place,
+                ))
+            } else {
+                None
+            };
             let result = self.shared.music.submit(
                 &self.shared.gate,
                 at,
                 self.last_frame,
                 Change {
                     order: self.order,
-                    state: *state,
+                    target,
+                    silence: state.silence,
                     transition,
                     prepared,
                     place,
@@ -375,13 +542,44 @@ impl SoundControl {
                 self.deck_plan = Some(self.order);
             }
             if result.is_err() {
+                self.resident -= usize::from(new_deck);
                 self.shared.busy.store(false, Release);
             }
             result
         };
         if let Ok(frame) = result {
             self.last_frame = frame;
-            self.last = *state;
+            if !same_music {
+                self.music_order = self.order;
+                self.armed_music = (!state.silence).then_some(self.order);
+                self.has_score |= target.score_id() != 0;
+                let requested = target.score_id();
+                let previous = self.last_target.score_id();
+                // The old request can start during publication, so retain it
+                // as well as the active snapshot and the just-published target.
+                for slot in &mut self.scores {
+                    if slot
+                        .as_ref()
+                        .is_some_and(|(id, _)| ![active, previous, requested].contains(id))
+                    {
+                        *slot = None;
+                    }
+                }
+                if let SoundSource::Score(score) = &state.source {
+                    if !self.scores.iter().flatten().any(|(id, _)| *id == requested) {
+                        let empty = self
+                            .scores
+                            .iter_mut()
+                            .find(|slot| slot.is_none())
+                            .expect("at most two previous score identities");
+                        *empty = Some((requested, score.clone()));
+                    }
+                }
+            } else if !state.silence {
+                self.armed_music = Some(self.music_order);
+            }
+            self.last = state.clone();
+            self.last_target = target;
             self.order += 1;
         }
         result
@@ -391,13 +589,14 @@ impl SoundControl {
 /// The single audio consumer. Drop it on the control side after stopping audio.
 pub struct SoundEngine {
     shared: Arc<Shared>,
-    current: Box<AmbientEngine>,
-    active: SoundState,
+    current: Box<Deck>,
+    active: Target,
     pending: Option<Change>,
     owns_credit: bool,
     volume: Volume,
     cues: Cues,
-    outgoing: Option<Box<AmbientEngine>>,
+    outgoing: Option<Box<Deck>>,
+    use_reserve: bool,
     rate: u32,
     fade: u32,
     elapsed: u32,
@@ -441,15 +640,96 @@ impl Volume {
     }
 }
 
-fn build(state: SoundState, rate: u32) -> Box<AmbientEngine> {
-    Box::new(AmbientEngine::new(AmbientConfig {
-        sample_rate: rate,
-        style: state.style,
-        atmosphere: state.scene.atmosphere(),
-        seed: state.seed,
-        intensity: state.intensity.as_unit(),
-        ..AmbientConfig::default()
-    }))
+fn immediate_frames(rate: u32) -> u32 {
+    (rate + 10) / 20
+}
+
+struct ScoreFrame {
+    pcm: [f32; 2],
+    phrase: bool,
+    four_bars: u32,
+}
+
+struct Deck {
+    engine: AmbientEngine,
+    // Only a written score is independent of later atmosphere and intensity changes.
+    ahead: VecDeque<ScoreFrame>,
+}
+
+impl Deck {
+    fn build(state: &ReadingState, rate: u32, replacing: bool) -> Box<Self> {
+        let engine = match &state.source {
+            SoundSource::Scene {
+                scene,
+                style,
+                intensity,
+                seed,
+            } => AmbientEngine::new(AmbientConfig {
+                sample_rate: rate,
+                style: *style,
+                atmosphere: scene.atmosphere(),
+                seed: *seed,
+                intensity: intensity.as_unit(),
+                ..AmbientConfig::default()
+            }),
+            SoundSource::Score(score) => AmbientEngine::with_reading_piece(rate, score),
+        };
+        let mut deck = Box::new(Self {
+            engine,
+            ahead: VecDeque::new(),
+        });
+        if replacing {
+            deck.engine.start_under_transport_fade();
+        }
+        if matches!(state.source, SoundSource::Score(_)) {
+            // A replacement may enter and immediately leave in consecutive fades.
+            let frames = immediate_frames(rate) as usize * if replacing { 2 } else { 1 };
+            deck.ahead.reserve_exact(frames);
+            for _ in 0..frames {
+                deck.prepare_frame();
+            }
+        }
+        deck
+    }
+
+    fn prepare_frame(&mut self) {
+        let phrase = self.engine.at_reading_phrase_start();
+        let four_bars = self.engine.reading_four_bars();
+        let mut pcm = [0.0; 2];
+        self.engine.render(&mut pcm);
+        self.ahead.push_back(ScoreFrame {
+            pcm,
+            phrase,
+            four_bars,
+        });
+    }
+
+    fn frame(&mut self, spend: bool) -> [f32; 2] {
+        if let Some(frame) = self.ahead.pop_front() {
+            // Refill only a slot just consumed; storage stays with the retired deck.
+            if !spend {
+                self.prepare_frame();
+            }
+            frame.pcm
+        } else {
+            let mut pcm = [0.0; 2];
+            self.engine.render(&mut pcm);
+            pcm
+        }
+    }
+
+    fn at_phrase(&self) -> bool {
+        self.ahead.front().map_or_else(
+            || self.engine.at_reading_phrase_start(),
+            |frame| frame.phrase,
+        )
+    }
+
+    fn four_bars(&self) -> u32 {
+        self.ahead
+            .front()
+            .map_or_else(|| self.engine.reading_four_bars(), |frame| frame.four_bars)
+    }
 }
 
 impl SoundEngine {
@@ -457,15 +737,33 @@ impl SoundEngine {
     /// renderer. Rates outside 8,000–384,000 Hz are rejected. Move the
     /// renderer to the audio thread and keep control off that thread.
     pub fn prepare(rate: u32, state: SoundState) -> Option<(SoundControl, Self)> {
+        Self::prepare_reading(rate, state.into())
+    }
+
+    /// Prepares either a scene or a validated score; move only the renderer
+    /// to the callback. Drop it on control after stopping the callback.
+    pub fn prepare_reading(rate: u32, state: ReadingState) -> Option<(SoundControl, Self)> {
         if !(8_000..=384_000).contains(&rate) {
             return None;
         }
-        let current = build(state, rate);
+        let current = Deck::build(&state, rate, false);
+        let target = state.target(1);
+        let scores = [
+            match &state.source {
+                SoundSource::Score(score) => Some((1, score.clone())),
+                _ => None,
+            },
+            None,
+            None,
+        ];
+        let cues = Cues::new(rate, state.seed());
+        let volume = Volume::new(rate, state.silence);
         let shared = Arc::new(Shared {
             gate: AtomicU64::new(0),
             busy: AtomicBool::new(false),
             transitioning: AtomicBool::new(false),
             started: AtomicU64::new(0),
+            active_score: AtomicU64::new(target.score_id()),
             mute: Lane::new(),
             cues: Lane::new(),
             missed: AtomicU64::new(0),
@@ -477,20 +775,29 @@ impl SoundEngine {
                 shared: shared.clone(),
                 rate,
                 last: state,
+                last_target: target,
+                scores,
                 last_frame: 0,
                 last_cue: 0,
                 deck_plan: None,
+                armed_music: None,
+                music_order: 0,
+                resident: 1,
+                has_score: target.score_id() != 0,
                 order: 0,
+                #[cfg(test)]
+                before_credit: None,
             },
             Self {
                 shared,
                 current,
-                active: state,
+                active: target,
                 pending: None,
                 owns_credit: false,
-                volume: Volume::new(rate, state.silence),
-                cues: Cues::new(rate, state.seed),
+                volume,
+                cues,
                 outgoing: None,
+                use_reserve: false,
                 rate,
                 fade: 0,
                 elapsed: 0,
@@ -519,7 +826,23 @@ impl SoundEngine {
     fn accept(&mut self, change: Change) {
         self.owns_credit = true;
         self.shared.transitioning.store(true, Release);
-        self.volume.target(change.state.silence);
+        self.volume.target(change.silence);
+        let id = change.target.score_id();
+        if id != 0 && id == self.active.score_id() {
+            // A muted request that never started may be cancelled without
+            // disturbing either deck of the current (possibly frozen) fade.
+            if let Some(unused) = self.pending.take().and_then(|pending| pending.prepared) {
+                self.shared.retire(unused);
+            }
+            if let Some(unused) = change.prepared {
+                self.shared.retire(unused);
+            }
+            self.shared.started.store(change.order + 1, Release);
+            if self.fade == 0 {
+                self.finish_fade();
+            }
+            return;
+        }
         if let Some(unused) = self
             .pending
             .replace(change)
@@ -532,26 +855,36 @@ impl SoundEngine {
     fn start(&mut self, change: Change) {
         let frames = match change.transition {
             Transition::Phrase => (self.rate + 2) / 4,
-            Transition::Lente => self.current.reading_four_bars(),
-            Transition::Immediate => (self.rate + 10) / 20,
+            Transition::Lente => self.current.four_bars(),
+            Transition::Immediate => immediate_frames(self.rate),
         };
-        let replacing =
-            change.state.seed != self.active.seed || change.state.style != self.active.style;
+        let replacing = change.target.replaces(self.active);
         if let Some(incoming) = change.prepared {
             if replacing {
+                self.use_reserve = change.transition == Transition::Immediate;
                 self.outgoing = Some(std::mem::replace(&mut self.current, incoming));
                 self.fade = frames;
             } else {
                 self.shared.retire(incoming);
             }
         }
-        if !replacing && change.state.scene != self.active.scene {
-            self.current
-                .glide_atmosphere(change.state.scene.atmosphere(), change.place, frames);
-            self.fade = frames;
+        if let Target::Scene(next) = change.target {
+            if let Target::Scene(old) = self.active {
+                if !replacing && next.scene != old.scene {
+                    self.current.engine.glide_atmosphere(
+                        next.scene.atmosphere(),
+                        change.place.unwrap(),
+                        frames,
+                    );
+                    self.fade = frames;
+                }
+            }
+            self.current.engine.set_intensity(next.intensity.as_unit());
         }
-        self.current.set_intensity(change.state.intensity.as_unit());
-        self.active = change.state;
+        self.active = change.target;
+        self.shared
+            .active_score
+            .store(self.active.score_id(), Release);
         self.shared.started.store(change.order + 1, Release);
         self.elapsed = 0;
         if self.fade == 0 {
@@ -577,13 +910,15 @@ impl SoundEngine {
             && self.fade != 0
         {
             // A new target can replace a frozen overlap only at zero gain.
-            self.current.finish_reading_scene_fade();
+            if matches!(self.active, Target::Scene(_)) {
+                self.current.engine.finish_reading_scene_fade();
+            }
             self.finish_fade();
         }
         if !self.volume.silent
             && self.fade == 0
             && self.pending.as_ref().is_some_and(|change| {
-                change.transition != Transition::Phrase || self.current.at_reading_phrase_start()
+                change.transition != Transition::Phrase || self.current.at_phrase()
             })
         {
             let change = self.pending.take().unwrap();
@@ -591,7 +926,7 @@ impl SoundEngine {
         }
         let mut missed = 0;
         while let Some(event) = self.shared.cues.take_due(gate) {
-            if self.volume.silent || !self.cues.trigger(event, self.active.scene) {
+            if self.volume.silent || !self.cues.trigger(event, self.active.atmosphere()) {
                 missed += 1;
             }
         }
@@ -602,11 +937,10 @@ impl SoundEngine {
             self.release_credit();
             return [0.0; 2];
         }
-        let mut out = [0.0; 2];
-        self.current.render(&mut out);
+        let spend = self.use_reserve && self.outgoing.is_some();
+        let mut out = self.current.frame(spend);
         if let Some(outgoing) = &mut self.outgoing {
-            let mut old = [0.0; 2];
-            outgoing.render(&mut old);
+            let old = outgoing.frame(spend);
             let enter = self.elapsed as f32 / self.fade as f32;
             for i in 0..2 {
                 out[i] = old[i] * (1.0 - enter) + out[i] * enter;
@@ -648,5 +982,98 @@ impl SoundEngine {
         if let Some(sample) = spare.first_mut() {
             sample.write(0.0);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires the verified score pack"]
+    fn catalog_a_deck_retired_while_claiming_credit_is_recycled_before_replacement() {
+        let pieces = crate::catalog_root().join("pieces");
+        let shapes = std::fs::read_to_string(pieces.join("shapes.txt")).unwrap();
+        let drift = std::fs::read_to_string(pieces.join("drift.txt")).unwrap();
+        let written = |text, seed, silence| ReadingState {
+            source: SoundSource::Score(ReadingScore::parse(text, seed).unwrap()),
+            silence,
+        };
+        let initial = written(&shapes, 7, true);
+        let waiting = written(&drift, 7, true);
+        let awake = written(&drift, 7, false);
+        let (mut control, mut audio) =
+            SoundEngine::prepare_reading(8_000, initial.clone()).unwrap();
+        let (mut witness, mut unchanged) =
+            SoundEngine::prepare_reading(8_000, initial.clone()).unwrap();
+        for (control, audio) in [(&mut control, &mut audio), (&mut witness, &mut unchanged)] {
+            control
+                .apply_reading_state_at(0, &waiting, Transition::Immediate)
+                .unwrap();
+            audio.render(&mut [0.0; 2]);
+            control
+                .apply_reading_state_at(20, &awake, Transition::Immediate)
+                .unwrap();
+            control
+                .apply_reading_state_at(1_000, &waiting, Transition::Immediate)
+                .unwrap();
+        }
+        assert_eq!(control.resident, 2);
+        assert_eq!(
+            control.apply_reading_state_at(2_000, &written(&drift, 8, true), Transition::Immediate),
+            Err(SoundError::Busy)
+        );
+        assert_eq!(
+            control.apply_reading_state_at(2_000, &initial, Transition::Immediate),
+            Err(SoundError::Busy),
+            "the queued wake can make Shapes inactive before cancellation"
+        );
+        // Drift starts and retires Shapes after the first recycle but before
+        // credit is claimed. The retired deck still counts until destroyed.
+        let (send, receive) = std::sync::mpsc::channel();
+        control.before_credit = Some(Box::new(move || {
+            let mut prefix = [0.0; 2 * 1_399];
+            audio.render(&mut prefix);
+            send.send((audio, prefix)).unwrap();
+        }));
+        control
+            .apply_reading_state_at(2_000, &written(&drift, 8, true), Transition::Immediate)
+            .unwrap();
+        assert_eq!(control.resident, 2);
+        assert!(control
+            .shared
+            .retired
+            .iter()
+            .all(|slot| slot.load(Acquire).is_null()));
+        let (mut audio, actual_prefix) = receive.recv().unwrap();
+        let mut expected_prefix = [0.0; 2 * 1_399];
+        unchanged.render(&mut expected_prefix);
+        assert_eq!(
+            actual_prefix.map(f32::to_bits),
+            expected_prefix.map(f32::to_bits)
+        );
+
+        witness
+            .apply_reading_state_at(2_200, &awake, Transition::Immediate)
+            .unwrap();
+        let mut silent = [0.0; 2 * 800];
+        audio.render(&mut silent);
+        unchanged.render(&mut silent);
+        control
+            .apply_reading_state_at(2_200, &awake, Transition::Immediate)
+            .unwrap();
+        assert_eq!(control.resident, 2);
+        let (mut actual, mut expected) = ([0.0; 2 * 800], [0.0; 2 * 800]);
+        audio.render(&mut actual);
+        unchanged.render(&mut expected);
+        assert!(expected.iter().any(|&sample| sample != 0.0));
+        assert!(
+            actual.map(f32::to_bits) == expected.map(f32::to_bits),
+            "resumed Drift must keep its position"
+        );
+        control
+            .apply_reading_state(&awake, Transition::Immediate)
+            .unwrap();
+        assert_eq!(control.resident, 1);
     }
 }

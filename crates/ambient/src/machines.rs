@@ -27,6 +27,7 @@ use crate::piece::{
     Vowel, Wave, WindProfile,
 };
 use crate::piece::{PAN_LEAD, PAN_LEAD2, PAN_SEQUENCE, PAN_SEQUENCE2};
+use crate::reading_score::ScoreTexture;
 use crate::rng::Rng;
 use crate::sample::Sample;
 use crate::soundfont::SoundBank;
@@ -1590,6 +1591,8 @@ struct Mono {
     filter: Filter,
     pitch: f32,
     goal: f32,
+    high: f32,
+    lean: f32,
     glide: f32,
     /// For a voice: how hard its pitch is pulled to a note that follows
     /// another, in radians a frame, and whether the note in hand is
@@ -1738,6 +1741,8 @@ impl Mono {
             filter: Filter::new(patch.cutoff, patch.resonance, sample_rate),
             pitch: 110.0,
             goal: 110.0,
+            high: (HIGH_FROM / 110.0).min(1.0),
+            lean: (HIGH_FROM / 110.0).min(1.0).powf(HIGH_LEAN),
             link: LINK_RATE / sample_rate,
             linked: false,
             carried: 0.0,
@@ -2055,6 +2060,8 @@ impl Mono {
                     self.age = 0;
                 }
                 self.goal = hz;
+                self.high = (HIGH_FROM / hz).min(1.0);
+                self.lean = self.high.powf(HIGH_LEAN);
                 if self.sings() {
                     let (vowel, joined) = (self.vowel(), self.level >= 0.01);
                     self.mouth.sing(vowel, hz, joined);
@@ -2142,7 +2149,7 @@ impl Mono {
         // keep a short high note from being a bleep: it rises more
         // slowly, its filter opens less, its two oscillators beat no
         // faster than lower down, and it is leant back in level.
-        let high = (HIGH_FROM / self.goal).min(1.0);
+        let high = self.high;
         if self.hold > 0 {
             self.hold -= 1;
             // A note held at less than its level falls to there from
@@ -2237,6 +2244,8 @@ impl Mono {
             self.shimmer = WAVER_TOP * astray;
             let waver = 1.0 + astray;
             waver * (1.0 + TREMOR_CENTS * self.tremor * (std::f32::consts::LN_2 / 1200.0))
+        } else if self.patch.vibrato == 0.0 {
+            1.0
         } else {
             1.0 + self.patch.vibrato * held * (self.waver * TAU).sin()
         };
@@ -2264,7 +2273,11 @@ impl Mono {
             let hz = self.patch.cutoff * (1.0 + self.patch.opening * self.open * high) * brightness;
             // A note that swells brightens as it does, half an octave
             // either side at the most.
-            let hz = hz * (swell * (bloom - 0.5)).exp2();
+            let hz = if swell == 0.0 {
+                hz
+            } else {
+                hz * (swell * (bloom - 0.5)).exp2()
+            };
             // A filter that follows the note is as open, against the
             // note, at the top of the keyboard as at the bottom.
             let hz = if self.patch.track > 0.0 {
@@ -2423,7 +2436,11 @@ impl Mono {
         };
         // The sub: a pure tone an octave under the note, past the filter.
         self.under = (self.under + 0.5 * step).fract();
-        let sub = self.patch.sub * (self.under * TAU).sin();
+        let sub = if self.patch.sub == 0.0 {
+            0.0
+        } else {
+            self.patch.sub * (self.under * TAU).sin()
+        };
         // At equal strength a high note pierces: it is leant back a
         // little, as a player's hand does going up the keyboard.
         // A fuzz comes before the filter: the oscillators are cut flat
@@ -2472,7 +2489,7 @@ impl Mono {
         // A swell only ever takes away, as a tremolo does: the note is
         // at its written level where it is fullest.
         let leant = 1.0 - BLOOM_DEPTH * swell * (1.0 - bloom);
-        let lean = high.powf(HIGH_LEAN);
+        let lean = self.lean;
         // The tine: struck with the note and past the filter, which sits
         // under the note and would take it away. It dies twice as fast
         // as the brightness of the body falls, and a harder strike rings
@@ -2971,7 +2988,7 @@ pub(crate) fn equalised(filter: &mut Filter, line: f32, depth: f32) -> f32 {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Mix {
     /// How much of each synthesiser goes into the echo and into the
     /// reverberation, and how much chorus each has: see [`SYNTHS`].
@@ -3861,7 +3878,7 @@ pub(crate) struct Machines {
     drifts: [(f32, f32); SYNTHS],
     /// A cloud of grains for each synthesiser, and how each is set. One
     /// is run only while its sound asks for some of it.
-    clouds: [Cloud; SYNTHS],
+    clouds: Option<[Cloud; SYNTHS]>,
     shapes: [cloud::Shape; SYNTHS],
     /// What wears each line, each side of the pad, each drum of the box
     /// and each side of the recorded kit, for the sounds that ask.
@@ -3902,7 +3919,7 @@ pub(crate) struct Machines {
     drums: [Box1; 3],
     /// The recorded kit, and the kit each drum is taken from: the
     /// drums' unless the piece gives a drum its own.
-    kit: Kit,
+    kit: Option<Kit>,
     kits: [DrumKit; Drum::COUNT],
     pump: Pump,
     /// How far the kick has what gives way under it ducked in the frame
@@ -3943,6 +3960,8 @@ pub(crate) struct Machines {
     mix: Mix,
     mix_goal: Mix,
     mix_glide: f32,
+    fixed_mix: bool,
+    reading_texture: Option<ScoreTexture>,
     /// The equaliser of each of [`EQS`], a filter a side, and the hertz
     /// each was last set to.
     eqs: [[Filter; 2]; EQS],
@@ -3963,7 +3982,17 @@ pub(crate) struct Machines {
 }
 
 impl Machines {
-    pub(crate) fn new(mut rng: Rng, sample_rate: f64, sounds: &Sounds) -> Self {
+    #[cfg(test)]
+    pub(crate) fn new(rng: Rng, sample_rate: f64, sounds: &Sounds) -> Self {
+        Self::with_resources(rng, sample_rate, sounds, true)
+    }
+
+    pub(crate) fn with_resources(
+        mut rng: Rng,
+        sample_rate: f64,
+        sounds: &Sounds,
+        full: bool,
+    ) -> Self {
         let rate = sample_rate as f32;
         Self {
             tuning: Tuning::EQUAL,
@@ -3983,7 +4012,7 @@ impl Machines {
             chorus: std::array::from_fn(|_| Chorus::new(rate)),
             effects: Mix::of(sounds).has_effects() || delays(sounds).iter().any(|d| *d > 0.0),
             drifts: drifts(sounds),
-            clouds: std::array::from_fn(|which| Cloud::new(rate, which as u64)),
+            clouds: full.then(|| std::array::from_fn(|which| Cloud::new(rate, which as u64))),
             shapes: shapes(sounds),
             worn: [Worn::default(); SYNTHS - 1],
             worn_pad: [Worn::default(); 2],
@@ -4007,7 +4036,7 @@ impl Machines {
                 Box1::new(Drum::Snare, &mut rng, rate),
                 Box1::new(Drum::Hat, &mut rng, rate),
             ],
-            kit: Kit::new(sample_rate),
+            kit: full.then(|| Kit::new(sample_rate)),
             kits: kits(sounds),
             pump: Pump::new(rate),
             duck: 0.0,
@@ -4041,6 +4070,8 @@ impl Machines {
             mix: Mix::of(sounds),
             mix_goal: Mix::of(sounds),
             mix_glide: smoothing(MIX_GLIDE_SECONDS, rate),
+            fixed_mix: false,
+            reading_texture: None,
             eqs: std::array::from_fn(|index| {
                 let hertz = Mix::of(sounds).eq_hertz[index];
                 [0, 1].map(|_| Filter::new(hertz, EQ_WIDTH, rate))
@@ -4092,14 +4123,21 @@ impl Machines {
         self.widen.more()
     }
 
+    /// A validated reading score cannot play both groups or curve its mix.
+    pub(crate) fn use_reading_texture(&mut self, texture: ScoreTexture) {
+        self.reading_texture = Some(texture);
+        self.fixed_mix = true;
+    }
+
     pub(crate) fn set_heard(&mut self, heard: Heard) {
+        self.fixed_mix = false;
         self.heard = heard;
     }
 
     /// As `set_heard`, with nothing left of what is left out: for
     /// machines that start with it out, where `set_heard` fades it.
     pub(crate) fn hear_at_once(&mut self, heard: Heard) {
-        self.heard = heard;
+        self.set_heard(heard);
         if !heard.is_all() {
             self.mix = self.mix.only(heard);
         }
@@ -4110,6 +4148,24 @@ impl Machines {
     /// this they play in plain stereo, which is what loudspeakers want.
     pub(crate) fn for_headphones(&mut self) {
         self.stage = Some(Stage::new(self.pans, f64::from(self.sample_rate)));
+    }
+
+    /// Rate and depth do not change tuning, envelopes, or oscillator phase.
+    pub(crate) fn set_modulation(&mut self, sounds: &Sounds) {
+        for (mono, layer) in [
+            &mut self.sequence,
+            &mut self.bass,
+            &mut self.lead,
+            &mut self.sequence2,
+            &mut self.lead2,
+        ]
+        .into_iter()
+        .zip(Layer::ALL)
+        {
+            let patch = sounds.patch(layer);
+            mono.patch.rate = patch.rate;
+            mono.patch.depth = patch.depth;
+        }
     }
 
     /// Changes how the machines are set, while they play. Notes already
@@ -4151,6 +4207,7 @@ impl Machines {
         self.kits = kits(sounds);
         // The levels glide to their new values: a jump would click.
         self.mix_goal = Mix::of(sounds);
+        self.fixed_mix = self.fixed_mix && self.mix_goal == self.mix;
         self.pans = pans(sounds);
         if let Some(stage) = &mut self.stage {
             stage.place(self.pans);
@@ -4405,12 +4462,16 @@ impl Machines {
                 match self.kits[place] {
                     // The recorded kit mixes its drums itself: a drum's
                     // level beside the others is given to its stroke.
-                    DrumKit::Recorded => self.kit.play(
-                        drum,
-                        recorded_strength(drum, velocity),
-                        late,
-                        band::DRUMS_LEVEL * self.mix.drum[place],
-                    ),
+                    DrumKit::Recorded => {
+                        if let Some(kit) = &mut self.kit {
+                            kit.play(
+                                drum,
+                                recorded_strength(drum, velocity),
+                                late,
+                                band::DRUMS_LEVEL * self.mix.drum[place],
+                            );
+                        }
+                    }
                     DrumKit::Hand => self.hand.play(drum, velocity, late),
                     // One of the boxes: its three drums, or the clap,
                     // the open hat and the cymbal, which are not run
@@ -4468,12 +4529,14 @@ impl Machines {
         }
         let dt = dt as f32;
         self.brightness = brightness;
-        self.phaser.control(dt);
-        self.pad_tone.set(
-            self.pad_tone_hertz * (0.45 + 1.1 * brightness),
-            0.7,
-            self.sample_rate,
-        );
+        if self.reading_texture != Some(ScoreTexture::Lines) {
+            self.phaser.control(dt);
+            self.pad_tone.set(
+                self.pad_tone_hertz * (0.45 + 1.1 * brightness),
+                0.7,
+                self.sample_rate,
+            );
+        }
         // The wind rises and falls over several seconds, and its pitch
         // wanders as it does.
         self.wind_level += (self.wind_goal - self.wind_level) * (dt / 5.0).min(1.0);
@@ -4508,44 +4571,51 @@ impl Machines {
     /// One frame of the machines.
     pub(crate) fn tick(&mut self) -> MachinesFrame {
         self.into += self.step_turn;
-        let mut strings = 0.0f32;
-        for voice in &mut self.pad {
-            let rate = if voice.target > voice.level {
-                self.pad_rise
-            } else {
-                self.pad_fall
-            };
-            voice.level += (voice.target - voice.level) * rate;
-            if voice.level < 1e-5 {
-                voice.level = 0.0;
-                continue;
-            }
-            let wave = voice.saws[0].tick(voice.steps[0])
-                + voice.saws[1].tick(voice.steps[1])
-                + 0.4 * voice.saws[2].tick(voice.steps[2]);
-            strings += wave * voice.level;
-        }
-        let strings = self.pad_tone.tick(0.2 * strings).low;
-        // With a vowel, the string machine is a choir: the same crowd
-        // of sawtooths through a mouth, before the ensemble spreads it.
-        let strings = self.pad_mouth.tick(strings);
-        let (left, right) = self.ensemble.tick(strings);
-        let pad = self.phaser.tick(left, right);
-        let goal = if self.heard.is_all() {
-            self.mix_goal
+        let pad = if self.reading_texture == Some(ScoreTexture::Lines) {
+            (0.0, 0.0)
         } else {
-            self.mix_goal.only(self.heard)
+            let mut strings = 0.0f32;
+            for voice in &mut self.pad {
+                let rate = if voice.target > voice.level {
+                    self.pad_rise
+                } else {
+                    self.pad_fall
+                };
+                voice.level += (voice.target - voice.level) * rate;
+                if voice.level < 1e-5 {
+                    voice.level = 0.0;
+                    continue;
+                }
+                let wave = voice.saws[0].tick(voice.steps[0])
+                    + voice.saws[1].tick(voice.steps[1])
+                    + 0.4 * voice.saws[2].tick(voice.steps[2]);
+                strings += wave * voice.level;
+            }
+            let strings = self.pad_tone.tick(0.2 * strings).low;
+            // With a vowel, the string machine is a choir: the same crowd
+            // of sawtooths through a mouth, before the ensemble spreads it.
+            let strings = self.pad_mouth.tick(strings);
+            let (left, right) = self.ensemble.tick(strings);
+            self.phaser.tick(left, right)
         };
-        self.mix.glide(&goal, self.mix_glide);
-        let mix = self.mix;
-        for (index, eq) in self.eqs.iter_mut().enumerate() {
-            if mix.eq_hertz[index] != self.eq_hertz[index] {
-                self.eq_hertz[index] = mix.eq_hertz[index];
-                for side in eq {
-                    side.set(mix.eq_hertz[index], EQ_WIDTH, self.sample_rate);
+        if !self.fixed_mix {
+            let goal = if self.heard.is_all() {
+                self.mix_goal
+            } else {
+                self.mix_goal.only(self.heard)
+            };
+            self.mix.glide(&goal, self.mix_glide);
+            for (index, eq) in self.eqs.iter_mut().enumerate() {
+                let hertz = self.mix.eq_hertz[index];
+                if hertz != self.eq_hertz[index] {
+                    self.eq_hertz[index] = hertz;
+                    for side in eq {
+                        side.set(hertz, EQ_WIDTH, self.sample_rate);
+                    }
                 }
             }
         }
+        let mix = self.mix;
         let [eq_left, eq_right] = &mut self.eqs[SYNTHS];
         let pad = (
             equalised(eq_left, pad.0, mix.eq[SYNTHS]),
@@ -4631,15 +4701,20 @@ impl Machines {
         };
         // And after it, each through its equaliser.
         let [eq_sequence, eq_bass, eq_lead, eq_sequence2, eq_lead2, ..] = &mut self.eqs;
-        let sequence = worn(0, spoken(0, self.sequence.tick(tone)));
-        let sequence = equalised(&mut eq_sequence[0], sequence, mix.eq[0]);
-        let sequence = gives(0) * SEQUENCE_LEVEL * mix.sequence * sequence;
-        let lead = worn(2, spoken(2, self.lead.tick(tone)));
-        let lead = equalised(&mut eq_lead[0], lead, mix.eq[2]);
-        let lead = gives(2) * LEAD_LEVEL * mix.lead * lead;
-        let bass = worn(1, spoken(1, self.bass.tick(1.0)));
-        let bass = equalised(&mut eq_bass[0], bass, mix.eq[1]);
-        let bass = gives(1) * BASS_LEVEL * mix.bass * bass;
+        let (sequence, lead, bass) = if self.reading_texture == Some(ScoreTexture::Strings) {
+            (0.0, 0.0, 0.0)
+        } else {
+            let sequence = worn(0, spoken(0, self.sequence.tick(tone)));
+            let sequence = equalised(&mut eq_sequence[0], sequence, mix.eq[0]);
+            let sequence = gives(0) * SEQUENCE_LEVEL * mix.sequence * sequence;
+            let lead = worn(2, spoken(2, self.lead.tick(tone)));
+            let lead = equalised(&mut eq_lead[0], lead, mix.eq[2]);
+            let lead = gives(2) * LEAD_LEVEL * mix.lead * lead;
+            let bass = worn(1, spoken(1, self.bass.tick(1.0)));
+            let bass = equalised(&mut eq_bass[0], bass, mix.eq[1]);
+            let bass = gives(1) * BASS_LEVEL * mix.bass * bass;
+            (sequence, lead, bass)
+        };
         // The lead is all but in the middle, a shade to the right, and
         // the sequence leans left without being left there; the echo
         // answers each from the other side, which is where the width
@@ -4682,7 +4757,7 @@ impl Machines {
         let drums_level = DRUMS_LEVEL * mix.drums;
         // The recorded kit keeps its own seats; a hit of either kit that
         // is still ringing when the piece changes kit is left to finish.
-        let kit = self.kit.tick(1.0);
+        let kit = self.kit.as_mut().map_or((0.0, 0.0), |kit| kit.tick(1.0));
         let kit = (mix.drums * kit.0, mix.drums * kit.1);
         // Driven, each drum is pushed into saturation on its own, as a
         // synthesiser is.
@@ -4858,8 +4933,8 @@ impl Machines {
                     wet.0 += CHORUS_LEVEL * mix.chorus[index] * copies.0;
                     wet.1 += CHORUS_LEVEL * mix.chorus[index] * copies.1;
                 }
-                if mix.cloud[index] > 1e-4 {
-                    let grains = self.clouds[index].tick(dry[index], &self.shapes[index]);
+                if let Some(clouds) = self.clouds.as_mut().filter(|_| mix.cloud[index] > 1e-4) {
+                    let grains = clouds[index].tick(dry[index], &self.shapes[index]);
                     wet.0 += mix.cloud[index] * grains.0;
                     wet.1 += mix.cloud[index] * grains.1;
                 }
@@ -4891,8 +4966,8 @@ impl Machines {
                 wet.0 += CHORUS_LEVEL * mix.chorus[5] * copies.0;
                 wet.1 += CHORUS_LEVEL * mix.chorus[5] * copies.1;
             }
-            if mix.cloud[5] > 1e-4 {
-                let grains = self.clouds[5].tick(0.5 * (poly.0 + poly.1), &self.shapes[5]);
+            if let Some(clouds) = self.clouds.as_mut().filter(|_| mix.cloud[5] > 1e-4) {
+                let grains = clouds[5].tick(0.5 * (poly.0 + poly.1), &self.shapes[5]);
                 wet.0 += mix.cloud[5] * grains.0;
                 wet.1 += mix.cloud[5] * grains.1;
             }

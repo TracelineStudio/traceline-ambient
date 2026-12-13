@@ -10,6 +10,32 @@ scenes, four styles and eight events. The bridge adds no aliases.
 
 [reading]: ../ambient/docs/reading.md
 
+## Written reading music from Kotlin
+
+Keep the score handle and session control on the app's serialized
+producer. The app loads the text and passes its UTF-8 bytes:
+
+```kotlin
+try {
+    val score = ReadingSound.parseScore(text.encodeToByteArray(), 7L)
+    try {
+        val accepted = ReadingSound.applyScore(session, score, false,
+            "phrase", outputFrame)
+        // Negative values are the same transport statuses as applyState.
+    } finally {
+        ReadingSound.destroyScore(score)
+    }
+} catch (error: ReadingSound.ScoreException) {
+    // Report error.line (0 for a whole-score error) and error.message.
+}
+```
+
+Alternatively `createScore(rate, score, silence)` opens a fresh session.
+Return to a scene with `applyState`. The C callback calls the same
+`ta_sound_render` as before and never calls JNI. An accepted command owns
+its prepared deck independently of the score handle. Stop and drain
+before destroying the session on control.
+
 ## Control from Kotlin
 
 Package the [Java declaration](java/org/traceline/ambient/ReadingSound.java)
@@ -56,10 +82,15 @@ in silence. See the [reading transport guide][reading] for all guarantees.
 | --- | --- | --- |
 | ≥ 0 | `TA_SOUND_OK` (0) | Accepted frame. |
 | −1 | `TA_SOUND_INVALID` (−1) | Invalid arguments; includes unknown or null names and frames below −1. |
-| −2 | `TA_SOUND_BUSY` (1) | Target already pending or bounded publication contention. |
+| −2 | `TA_SOUND_BUSY` (1) | Target pending or fading, publication contention, or no free deck slot for a replacement in a session that has accepted a score. The request is not queued. |
 | −3 | `TA_SOUND_FULL` (2) | Cue or silence queue full. |
 | −4 | `TA_SOUND_LATE` (3) | Timestamp already claimed or outside the supported clock range. |
 | −5 | `TA_SOUND_OUT_OF_ORDER` (4) | Timestamp precedes an accepted command in its stream. |
+
+If both decks are frozen, waiting in silence does not free a slot.
+Resume with the last accepted target, changing only `silence` to `false`.
+Let the fade finish, then retry the replacement with `NEXT` or another
+available output frame.
 
 The native bridge does not validate the lifetime of a nonzero handle.
 Only the app can stop its stream and exclude future calls. Never use a
@@ -199,3 +230,13 @@ The player's Stop discards this session; Play from stopped creates a
 fresh engine with the same score and seed.
 
 [player]: ../../apps/android/README.md
+
+The standalone native `reading_host` also accepts `--reading-budget
+SCENARIO BLOCK [lines|strings]`. Run `scene`, `score`, `scene-scene`, `scene-score` and
+`score-score` separately at 128 and 256 frames on the physical Android
+hardware. Run each score scenario once with `lines` and once with
+`strings`. The test works without audio output; its callback timings and
+peak RSS do not qualify the app mixer, and an emulator does not qualify
+an e-ink reader.
+Repeat the three overlap scenarios with `--reading-budget-live` to time
+live synthesis against its own scene–scene reference.

@@ -375,6 +375,7 @@ const TRANSFORMS: [&str; 12] = [
 /// once the section's chords are known.
 #[derive(Debug, Clone)]
 struct Varied {
+    line: usize,
     /// Its marks in the version: where they start, and how many.
     marks: (usize, usize),
     /// The step it starts on.
@@ -1065,7 +1066,13 @@ impl Draft {
 
     /// Adds what one line says to the track. `motifs` are those the piece
     /// has named so far, which a track of notes may play.
-    fn write(&mut self, text: &str, motifs: &Motifs, budget: &mut ParseBudget) -> Read<()> {
+    fn write(
+        &mut self,
+        text: &str,
+        motifs: &Motifs,
+        budget: &mut ParseBudget,
+        line: usize,
+    ) -> Read<()> {
         if let Kind::Grid(drum) = self.kind {
             budget.charge(|| text.len())?;
             let mut group: Option<Group> = None;
@@ -1288,6 +1295,7 @@ impl Draft {
                     }
                     let sounding = notes.iter().filter(|note| note.pitch.is_some()).count();
                     self.varied.push(Varied {
+                        line,
                         marks: (self.marks.len(), sounding),
                         at: self.length,
                         notes: notes.clone(),
@@ -1523,6 +1531,7 @@ struct SectionDraft {
     /// replace.
     taken_curves: Vec<Aim>,
     bars: Option<usize>,
+    duration_line: Option<usize>,
     tempo: Option<f64>,
     wind: f32,
     echo: f64,
@@ -3183,6 +3192,7 @@ fn finish(
     tempo: f64,
     key: Option<(i32, Scale)>,
     budget: &mut ParseBudget,
+    reading: bool,
 ) -> Result<Section, PieceError> {
     let fail = |message: String| PieceError {
         line: draft.line,
@@ -3202,7 +3212,7 @@ fn finish(
             let bars = (minutes * draft.tempo.unwrap_or(tempo) / 4.0)
                 .round()
                 .max(1.0) as usize;
-            if bars > MOST_BARS {
+            if bars > MOST_BARS && !reading {
                 return Err(fail(format!(
                     "« {} » would last {bars} bars, and a section has {MOST_BARS} at most: slow the tempo, or cut the section in two",
                     draft.name
@@ -3217,6 +3227,12 @@ fn finish(
             )))
         }
     };
+    if reading && bars > crate::reading_score::BARS {
+        return Err(PieceError {
+            line: draft.duration_line.unwrap_or(draft.line),
+            message: "a reading section has at most 64 bars: split it into shorter sections".into(),
+        });
+    }
     // Finishing can retain the written chords in the section, the arpeggiator and the band.
     budget
         .charge(|| draft.copy_cost().saturating_mul(3))
@@ -3249,7 +3265,13 @@ fn finish(
         })
     });
     for track in draft.tracks {
-        if key.is_some() && track.variations().next().is_some() {
+        if let Some(varied) = track.variations().next().filter(|_| key.is_some()) {
+            if reading && (track.earlier.len() + 1) * TAKES > crate::reading_score::VERSIONS {
+                return Err(PieceError {
+                    line: varied.line,
+                    message: "varied expands beyond four reading track versions: remove varied or write up to four explicit versions".into(),
+                });
+            }
             // A varied note can add at most two notes in one take (a turn).
             budget
                 .charge(|| {
@@ -3508,7 +3530,25 @@ impl Piece {
             false,
             |name| companion(name).map(Cow::Borrowed),
             ParseBudget(Some(DOCUMENT_ITEMS)),
+            None,
         )
+    }
+
+    pub(crate) fn read_for_reading(
+        text: &str,
+    ) -> Result<(Self, crate::reading_score::ScoreTexture), PieceError> {
+        use crate::reading_score as profile;
+        let mut texture = profile::Texture::default();
+        let piece = Self::read_budgeted(
+            text,
+            false,
+            |_| {
+                Err("reading scores cannot use an album: put its motifs and sounds in the score and remove the album line".into())
+            },
+            ParseBudget(Some(profile::EXPANSION)),
+            Some(&mut texture),
+        )?;
+        Ok((piece, texture.finish()))
     }
 
     /// Returns the companion named by the text without opening any file.
@@ -3553,6 +3593,7 @@ impl Piece {
             shipped,
             |name| album(name).map(Cow::Owned),
             ParseBudget(None),
+            None,
         )
     }
 
@@ -3561,7 +3602,10 @@ impl Piece {
         shipped: bool,
         album: impl Fn(&str) -> Result<Cow<'a, str>, String>,
         mut budget: ParseBudget,
+        texture: Option<&mut crate::reading_score::Texture>,
     ) -> Result<Self, PieceError> {
+        use crate::reading_score as profile;
+        let reading = texture.is_some();
         let mut title = String::new();
         let mut wind_profile = None;
         let mut tempo = 100.0f64;
@@ -3684,6 +3728,12 @@ impl Piece {
                             "a section starts with its name between brackets, as in [intro]".into(),
                         )
                     })?;
+                if reading && (name == "lofi" || name.starts_with("lofi ")) {
+                    return Err(fail("reading scores cannot use the lofi band: write the parts on synthesiser tracks".into()));
+                }
+                if reading && (name == "drone" || name.starts_with("part ")) {
+                    return Err(fail("reading scores need written tracks: replace generated parts and free drones with notes in sections".into()));
+                }
                 if in_album
                     && !(name.starts_with("sound ")
                         || name.starts_with("line ")
@@ -3806,6 +3856,12 @@ impl Piece {
                             _ => format!("« {name} » names both a section and a backing"),
                         }));
                     }
+                    if reading
+                        && !backing
+                        && drafts.iter().filter(|draft| !draft.backing).count() >= profile::SECTIONS
+                    {
+                        return Err(fail("a reading score has at most 32 sections: combine some sections or split the score".into()));
+                    }
                     drafts.push(SectionDraft {
                         name: name.to_string(),
                         line,
@@ -3813,6 +3869,7 @@ impl Piece {
                         begun: false,
                         taken_curves: Vec::new(),
                         bars: None,
+                        duration_line: None,
                         tempo: None,
                         wind: 0.0,
                         echo: 3.0,
@@ -3865,6 +3922,18 @@ impl Piece {
                     .split_last_mut()
                     .expect("a section block has a section");
                 draft.begun = true;
+                if reading {
+                    let why = match name {
+                        "again" => Some("reading scores cannot replay audio with again: repeat the written notes instead"),
+                        "tempo" => Some("reading scores cannot use a tempo curve: set a steady tempo in each section"),
+                        name if name.split_once('.').is_some_and(|(_, setting)| profile::cloud_setting(setting)) =>
+                            Some("reading scores cannot use grain clouds: remove the cloud curve"),
+                        _ => None,
+                    };
+                    if let Some(why) = why {
+                        return Err(fail(why.into()));
+                    }
+                }
                 // How much of the arpeggiator's motif sounds, as it travels.
                 if name == "arp.fill" {
                     let points = written
@@ -3895,6 +3964,11 @@ impl Piece {
                 ) || name.contains('.')
                 {
                     let curve = curve(name, written, &sounds).map_err(fail)?;
+                    if reading
+                        && matches!(curve.aim, Aim::Sound(_, setting) if !matches!(setting, Setting::Rate | Setting::Depth))
+                    {
+                        return Err(fail("only rate and depth synthesiser curves fit the reading budget: set other values in their sound blocks".into()));
+                    }
                     if let Some(at) = draft.taken_curves.iter().position(|aim| *aim == curve.aim) {
                         // The one taken with a « like » line gives way.
                         draft.taken_curves.remove(at);
@@ -3942,6 +4016,12 @@ impl Piece {
                             track.name
                         )));
                     }
+                    if reading && track.earlier.len() + 1 >= profile::VERSIONS {
+                        return Err(fail(
+                            "a reading track has at most four versions: remove an or: alternative"
+                                .into(),
+                        ));
+                    }
                     let closed = Track {
                         marks: std::mem::take(&mut track.marks),
                         length: std::mem::take(&mut track.length),
@@ -3949,7 +4029,9 @@ impl Piece {
                     track.earlier.push(closed);
                     let varied = std::mem::take(&mut track.varied);
                     track.earlier_varied.push(varied);
-                    track.write(written, &motifs, &mut budget).map_err(fail)?;
+                    track
+                        .write(written, &motifs, &mut budget, line)
+                        .map_err(fail)?;
                     track.written_on(line);
                     continue;
                 }
@@ -4010,6 +4092,9 @@ impl Piece {
                         at
                     }
                     None => {
+                        if reading && draft.tracks.len() >= profile::TRACKS {
+                            return Err(fail("a reading section has at most eight tracks: remove a track or use another section".into()));
+                        }
                         draft.tracks.push(fresh());
                         draft.tracks.len() - 1
                     }
@@ -4019,7 +4104,7 @@ impl Piece {
                     Some(copied) => draft.tracks[at] = copied,
                     None => {
                         draft.tracks[at]
-                            .write(written, &motifs, &mut budget)
+                            .write(written, &motifs, &mut budget, line)
                             .map_err(fail)?;
                         draft.tracks[at].written_on(line);
                     }
@@ -4031,6 +4116,17 @@ impl Piece {
                 .split_once(char::is_whitespace)
                 .map(|(key, value)| (key, value.trim()))
                 .unwrap_or((content, ""));
+            if reading {
+                let why = match (&block, key, value) {
+                    (Block::Top, "repeat", "no") => Some("repeat no ends the score: use repeat yes and, if needed, loop followed by a section name"),
+                    (Block::Sound(_), key, value) => profile::sound(key, value),
+                    (Block::Top, key, value) => profile::room(key, value),
+                    _ => None,
+                };
+                if let Some(why) = why {
+                    return Err(fail(why.into()));
+                }
+            }
             if in_album && matches!(block, Block::Top) && key != "format" {
                 return Err(fail(format!(
                     "an album holds motifs, sounds, lines and backings, which its pieces share: « {key} » belongs in a piece"
@@ -4242,6 +4338,7 @@ impl Piece {
                                 )));
                             }
                             draft.bars = Some(bars);
+                            draft.duration_line = Some(line);
                             draft.minutes = None;
                         }
                         "minutes" => {
@@ -4249,6 +4346,7 @@ impl Piece {
                                 .map_err(fail)?
                                 .0;
                             draft.minutes = Some(minutes);
+                            draft.duration_line = Some(line);
                             draft.bars = None;
                         }
                         "key" => {
@@ -4417,7 +4515,7 @@ impl Piece {
             }));
             keyed.push(draft.key);
             let key = draft.degrees_in(piece_key);
-            sections.push(finish(draft, tempo, key, &mut budget)?);
+            sections.push(finish(draft, tempo, key, &mut budget, reading)?);
         }
         if let Some((line, false)) = repeats {
             if sections.is_empty() {
@@ -4735,6 +4833,12 @@ impl Piece {
                         named_in_play[index] = true;
                         choices.push(index);
                     }
+                    if reading && choices.len() > profile::CHOICES {
+                        return Err(fail("a reading play position has at most four choices: remove a choice separated by |".into()));
+                    }
+                    if reading && order.len() + times > profile::PLACES {
+                        return Err(fail("reading play has at most 128 positions after expansion: shorten the play line or reduce repetitions".into()));
+                    }
                     budget
                         .charge(|| times.saturating_mul(choices.len() + 1))
                         .map_err(fail)?;
@@ -4820,10 +4924,15 @@ impl Piece {
                         played.instrument.name()
                     ),
                 };
+                let correction = if reading {
+                    "write the chord on strings instead of monophonic tracks".to_string()
+                } else {
+                    format!("give the line an instrument that plays everywhere, as in « instrument sampled piano or piano » in [sound {name}], or write the chord on the pad or the strings")
+                };
                 return Err(PieceError {
                     line,
                     message: format!(
-                        "a chord is written on the {name} track, and {said}: give the line an instrument that plays everywhere, as in « instrument sampled piano or piano » in [sound {name}], or write the chord on the pad or the strings"
+                        "a chord is written on the {name} track, and {said}: {correction}"
                     ),
                 });
             }
@@ -4877,6 +4986,21 @@ impl Piece {
             }
         }
         piece.breathe();
+        if let Some(texture) = texture {
+            if piece.sections.is_empty() {
+                return Err(PieceError { line: 0, message: "a reading score needs a section: add one, such as [intro], with bars and written tracks".into() });
+            }
+            for (section, &line) in piece.sections.iter().zip(&section_lines) {
+                profile::check_section(section).map_err(|why| PieceError {
+                    line,
+                    message: why.into(),
+                })?;
+                texture.include(section).map_err(|why| PieceError {
+                    line,
+                    message: why.into(),
+                })?;
+            }
+        }
         Ok(piece)
     }
 }
@@ -4908,9 +5032,14 @@ mod tests {
         let varied = "format 1\nkey d minor\n[motif call]\n1:2 2:2 3:2\n[a]\nbars 2\nlead: call varied 0.3\n";
         for (text, limit, line) in [(&*like, 34, 7), (&*borrowed, 41, 8), (varied, 125, 5)] {
             assert!(Piece::parse(text).is_ok());
-            let error =
-                Piece::read_budgeted(text, false, |_| unreachable!(), ParseBudget(Some(limit)))
-                    .unwrap_err();
+            let error = Piece::read_budgeted(
+                text,
+                false,
+                |_| unreachable!(),
+                ParseBudget(Some(limit)),
+                None,
+            )
+            .unwrap_err();
             assert_eq!(error.line, line, "{text}");
             assert_eq!(error.message, COMPLEX_DOCUMENT);
         }

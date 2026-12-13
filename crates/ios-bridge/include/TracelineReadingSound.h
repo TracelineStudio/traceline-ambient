@@ -8,8 +8,9 @@
 extern "C" {
 #endif
 
-// Generated reading music, separate from the score player.
+// Reading music, separate from the standalone score player.
 typedef struct TASound TASound;
+typedef struct TASoundScore TASoundScore;
 typedef struct {
     const char *scene;  // Exact reading name, e.g. "scifi".
     const char *style;  // "ambient", "lofi", "folk" or "pulse".
@@ -21,6 +22,7 @@ typedef struct {
 enum {
     TA_SOUND_OK = 0,
     TA_SOUND_INVALID = -1,
+    TA_SOUND_SCORE_ERROR = -2,
     TA_SOUND_BUSY = 1,
     TA_SOUND_FULL = 2,
     TA_SOUND_LATE = 3,
@@ -54,6 +56,21 @@ int32_t ta_sound_apply_state(TASound *handle, const TASoundState *state,
                              uint64_t *accepted);
 int32_t ta_sound_trigger(TASound *handle, const char *event, uint64_t frame,
                          uint64_t *accepted);
+
+// Parse the app's UTF-8 score text on the control side. No file is opened.
+// On success only out is written. On TA_SOUND_SCORE_ERROR only line and
+// message are written (when supplied). Line is 1-based or 0 for a global
+// error. Message is NUL-terminated UTF-8, truncated at a character boundary.
+int32_t ta_sound_score_parse(const uint8_t *bytes, size_t len, uint64_t seed,
+                             TASoundScore **out, uint32_t *line,
+                             uint8_t *message, size_t capacity);
+// Destroy on control. A prepared session or accepted change owns its music.
+void ta_sound_score_destroy(TASoundScore *score);
+TASound *ta_sound_create_score(uint32_t rate, const TASoundScore *score,
+                               uint32_t silence);
+int32_t ta_sound_apply_score(TASound *handle, const TASoundScore *score,
+                             uint32_t silence, const char *transition,
+                             uint64_t frame, uint64_t *accepted);
 
 // One callback at a time; it may overlap the serialized producer. Stereo
 // is an aligned, exclusively borrowed writable buffer with capacity_frames

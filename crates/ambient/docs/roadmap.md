@@ -40,11 +40,23 @@ Last gone through on 2026-11-28, against the commits of that day.
   bass and a quiet rhythm box. Matched renders measure timing and levels;
   the [sketches](../examples/scores/reading-palette.md) are not yet choices
   by ear.
-- **The reading transport** schedules generated music and cues by output
-  frame, with an additive C bridge for iOS and JNI control for Android.
-  Android renders through the same C entry point without the JVM in the
-  callback. The [cue sketches] offer matched takes; the bridge does not
-  establish how the transitions sound or meet deadlines on a phone.
+- **The [reading transport](reading.md)** schedules scenes, written
+  synthesis scores and cues by output frame. The app supplies score text;
+  the engine validates it on control and loops it at its written point.
+  The C ABI serves iOS and the Android callback; JNI stays on control.
+  The [cue sketches] offer matched takes. The reading profile's timing
+  probes measure callback work, not how transitions sound. The first
+  mobile run exceeded the relative p99 budget on iPhone despite no
+  missed callbacks. The reduced texture profile still exceeded the
+  relative budget for fades at 128 frames. The renderer now skips the
+  unused voice group and updates modulation without rebuilding patches;
+  that change also missed the relative target at 128 frames on iPhone.
+  With score frames prepared ahead of immediate overlaps, all iPhone
+  score scenarios met the budget at 128 and 256 frames, including fades
+  with live synthesis. One solo-scene call took 2.933 ms in a 2.667 ms
+  period, so the full matrix failed. The iPhone ran `d6852d2`, before
+  integration with the shared native render loop. The integrated binary
+  has not been timed on iPhone. No physical Android phone was measured.
 - **About two hundred tests**, run by hand: see the last entry.
 
 [cue sketches]: ../examples/scores/reading-cues.md

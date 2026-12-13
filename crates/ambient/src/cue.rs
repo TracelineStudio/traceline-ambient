@@ -1,6 +1,6 @@
 //! Short reading cues, mixed independently of the music and its weather.
 
-use crate::{groove::Drum, machines::Box1, place::CueTexture, rng::Rng, DrumKit, Scene};
+use crate::{groove::Drum, machines::Box1, place::CueTexture, rng::Rng, Atmosphere, DrumKit};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SoundEvent {
@@ -124,7 +124,7 @@ impl Cues {
         }
     }
 
-    pub(crate) fn trigger(&mut self, event: SoundEvent, scene: Scene) -> bool {
+    pub(crate) fn trigger(&mut self, event: SoundEvent, atmosphere: Atmosphere) -> bool {
         let Some(voice) = self
             .voices
             .iter_mut()
@@ -133,7 +133,7 @@ impl Cues {
             return false;
         };
         let shape = Shape::from(event);
-        let (brightness, _, space) = scene.atmosphere().shading();
+        let (brightness, _, space) = atmosphere.shading();
         let pitch = brightness * self.rng.range(0.94, 1.06) as f32;
         voice.texture = CueTexture::new(
             &mut self.rng,
