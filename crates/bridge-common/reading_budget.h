@@ -85,14 +85,9 @@ static void reading_budget(const char *scenario, uint32_t block, bool strings, b
                            const char *place, const char *style) {
     enum { RATE = 48000, MEASURES = 4096 };
     assert(block == 128 || block == 256);
-<<<<<<< HEAD
     TAReadingStateV1 scene = {"scifi", "ambient", 3, 7, 0};
     TAReadingStateV1 other = {"taverne", "lofi", 4, 9, 0};
-=======
-    TASoundState scene = {"scifi", "ambient", 3, 7, 0};
-    TASoundState other = {"taverne", "lofi", 4, 9, 0};
     bool deck = strcmp(scenario, "scene-deck") == 0;
->>>>>>> aa5a4f6 (feat(ambient): add three synthetic reading places)
     bool first_score = strcmp(scenario, "score") == 0 || strcmp(scenario, "score-score") == 0;
     bool second_score = strcmp(scenario, "scene-score") == 0 || strcmp(scenario, "score-score") == 0;
     if (place) {
@@ -101,21 +96,15 @@ static void reading_budget(const char *scenario, uint32_t block, bool strings, b
         size_t index = 0;
         while (index < sizeof places / sizeof *places && strcmp(places[index], place) != 0) index++;
         assert(index < sizeof places / sizeof *places);
-        scene = (TASoundState){index == 0 ? "scifi" : place, style, 5, 7, 0};
-        other = (TASoundState){partners[index], style, 5, deck ? 9 : 7, 0};
+        scene = (TAReadingStateV1){index == 0 ? "scifi" : place, style, 5, 7, 0};
+        other = (TAReadingStateV1){partners[index], style, 5, deck ? 9 : 7, 0};
     }
     bool solo = strcmp(scenario, "scene") == 0 || strcmp(scenario, "score") == 0;
     assert(!live || !solo);
-<<<<<<< HEAD
-    assert(solo || second_score || strcmp(scenario, "scene-scene") == 0);
-    TAReadingScoreV1 *a = first_score ? stress_score(7, strings) : NULL;
-    TAReadingScoreV1 *b = second_score ? stress_score(9, strings) : NULL;
-=======
     assert(!deck || place);
     assert(solo || second_score || deck || strcmp(scenario, "scene-scene") == 0);
-    TASoundScore *a = first_score ? stress_score(7, strings) : NULL;
-    TASoundScore *b = second_score ? stress_score(9, strings) : NULL;
->>>>>>> aa5a4f6 (feat(ambient): add three synthetic reading places)
+    TAReadingScoreV1 *a = first_score ? stress_score(7, strings) : NULL;
+    TAReadingScoreV1 *b = second_score ? stress_score(9, strings) : NULL;
     uint64_t empty = peak_kib();
     TAReadingV1 *audio = a ? ta_reading_v1_create_score(RATE, a, 0) : ta_reading_v1_create(RATE, &scene);
     assert(audio);
@@ -158,11 +147,7 @@ static void reading_budget(const char *scenario, uint32_t block, bool strings, b
             (live && (i % calls_per_fade) % (interval / block + 1) == 0) ||
             (solo && i % (interval / block + 1) == 0)) {
             for (size_t cue = 0; cue < 4; cue++) {
-<<<<<<< HEAD
-                assert(ta_reading_v1_trigger(audio, "craquement", TA_READING_V1_NEXT, NULL) == TA_READING_V1_OK);
-=======
-                assert(ta_sound_trigger(audio, place ? "arc" : "craquement", TA_SOUND_NEXT, NULL) == TA_SOUND_OK);
->>>>>>> aa5a4f6 (feat(ambient): add three synthetic reading places)
+                assert(ta_reading_v1_trigger(audio, place ? "arc" : "craquement", TA_READING_V1_NEXT, NULL) == TA_READING_V1_OK);
             }
         }
         uint64_t start = ticks();
@@ -173,14 +158,9 @@ static void reading_budget(const char *scenario, uint32_t block, bool strings, b
     uint64_t peak = peak_kib();
     uint64_t missed = ta_reading_v1_missed_cues(audio);
     assert(missed == 0);
-<<<<<<< HEAD
     ta_reading_v1_destroy(audio);
     ta_reading_v1_score_destroy(a);
     ta_reading_v1_score_destroy(b);
-=======
-    ta_sound_destroy(audio);
-    ta_sound_score_destroy(a);
-    ta_sound_score_destroy(b);
     if (place && !solo) {
         uint64_t direction[MEASURES / 2];
         for (size_t side = 0; side < 2; side++) {
@@ -195,7 +175,6 @@ static void reading_budget(const char *scenario, uint32_t block, bool strings, b
                    direction[(samples * 999 + 999) / 1000 - 1], direction[samples - 1]);
         }
     }
->>>>>>> aa5a4f6 (feat(ambient): add three synthetic reading places)
     qsort(timing, count, sizeof *timing, by_duration);
     size_t overruns = 0;
     for (size_t i = 0; i < count; i++) overruns += timing[i] >= period;
