@@ -40,8 +40,12 @@ accepts those same reading commands.
 
 ## Playing a piece
 
+Stage the [pinned music catalog][catalog] before playing its examples.
+
+[catalog]: ../../../README.md#music-catalog
+
 ```bash
-cargo run -p traceline-score --release --features playback --example play -- --piece crates/ambient/pieces/nebula-1.txt
+cargo run -p traceline-score --release --features playback --example play -- --piece target/ambient/score-pack/pieces/nebula-1.txt
 ```
 
 The player reads the file again every time it is saved, without a break in
@@ -369,14 +373,14 @@ profile in a player that already reloads the piece blends to it over a
 quarter of a second, without restarting the piece. Curve points do not
 restart that blend.
 
-Three matched passages in `pieces/sketches/wind-breeze.txt`,
+Three matched passages in `sketches/wind-breeze.txt`,
 `wind-gusts.txt` and `wind-whistle.txt` differ only in their profile.
 Compare them in the mix, then add `--solo wind` to hear the wind alone:
 
 ```bash
 cargo run -p traceline-score --release --features playback \
     --example play -- \
-    --piece crates/ambient/pieces/sketches/wind-breeze.txt
+    --piece target/ambient/score-pack/sketches/wind-breeze.txt
 ```
 
 The wind rises or falls to its new level over about five seconds when a
@@ -2290,7 +2294,7 @@ nothing to it.
 
 A recording has no tempo the engine knows: one made at the tempo of the
 piece falls on its bars, and any other does not.
-`pieces/sketches/recording-break.txt` plays two bars of the engine's own
+`crates/ambient/examples/scores/recording-break.txt` plays two bars of the engine's own
 drums, rendered to a file, in each of these ways, and
 `recording-slices.txt` cuts them into slices and turns some round.
 
@@ -2363,7 +2367,7 @@ reverberation are those of the line the voice shaped.
 
 The engine reads no tempo from a recording: a voice spoken at the tempo
 of the piece falls on its bars, and any other does not.
-`pieces/sketches/vocoder.txt` plays a phrase as written, through a
+`sketches/vocoder.txt` plays a phrase as written, through a
 voice, half through it, and in few bands, in many, and followed slowly.
 Its voice is the engine's own, a synthesiser through a mouth, rendered
 to a file by `vocoder-voice.txt`.
@@ -2736,7 +2740,7 @@ engine does not ship: it is handed one when it plays, with `--soundfont
 FILE.sf2` on the examples.
 
 ```bash
-cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece crates/ambient/pieces/chapel.txt --soundfont path/to/a-bank.sf2
+cargo run -p traceline-score --release --features playback,soundfont --example play -- --piece target/ambient/score-pack/pieces/chapel.txt --soundfont path/to/a-bank.sf2
 ```
 
 The names understood are `piano`, `electric-piano`, `harpsichord`, `celesta`, `glockenspiel`, `music-box`, `vibraphone`, `marimba`, `tubular-bells`, `organ`, `accordion`, `guitar`, `steel-guitar`, `double-bass`, `violin`, `viola`, `cello`, `contrabass`, `tremolo-strings`, `pizzicato`, `harp`, `timpani`, `string-section`, `short-strings`, `choir`, `trumpet`, `trombone`, `tuba`, `muted-trumpet`, `horn`, `oboe`, `english-horn`, `bassoon`, `clarinet`, `flute`, `pan-flute`, `warm-pad`, `halo-pad`, `crystal`. Any other instrument of a general bank is

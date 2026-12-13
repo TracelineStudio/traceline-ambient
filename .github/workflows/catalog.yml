@@ -1,0 +1,48 @@
+name: Pinned score catalog
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  catalog:
+    name: Offline score pack integration
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Verify and stage the pinned catalog
+        run: |
+          python3 tools/score-pack.py
+          python3 tools/score-pack.py --layout ios --output target/ambient/ios-catalog
+          python3 tools/score-pack.py --layout android --output target/ambient/android-catalog
+          cmp target/ambient/{score-pack/pieces,android-catalog}/attic.txt
+          for file in CREDITS.md LICENSE; do
+            cmp "target/ambient/score-pack/$file" "target/ambient/android-catalog/MusicCredits/$file"
+          done
+          cargo run --locked -p traceline-ambient-android --example attic_pcm -- \
+            target/ambient/android-catalog/attic.txt 48000 1 2 > "$RUNNER_TEMP/attic.f32le"
+          python3 - "$RUNNER_TEMP/attic.f32le" <<'PY'
+          import math
+          from pathlib import Path
+          import struct
+          import sys
+
+          pcm = struct.unpack("<192000f", Path(sys.argv[1]).read_bytes())
+          assert all(map(math.isfinite, pcm)) and max(map(abs, pcm)) > 0
+          print("Attic: 96000 finite stereo frames; not silent")
+          PY
+      - name: Test authored scores and playlists
+        env:
+          AMBIENT_SCORE_PACK: target/ambient/score-pack
+          AMBIENT_IOS_BUNDLE: target/ambient/ios-catalog
+        run: |
+          cargo test --locked -p traceline-score catalog_ -- --ignored --nocapture
+          cargo test --locked -p traceline-ambient-ios catalog_ -- --ignored --nocapture

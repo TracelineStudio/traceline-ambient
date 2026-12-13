@@ -14,10 +14,13 @@ targets:
     platform: iOS
     sources:
       - path: Player
-      - path: Generated/pieces
+      - path: Generated/Catalog/pieces
         type: folder
         buildPhase: resources
-      - path: Generated/playlists
+      - path: Generated/Catalog/playlists
+        type: folder
+        buildPhase: resources
+      - path: Generated/Catalog/MusicCredits
         type: folder
         buildPhase: resources
       - path: ../../crates/ambient/assets/lofi/LICENSE-jRhodes.txt

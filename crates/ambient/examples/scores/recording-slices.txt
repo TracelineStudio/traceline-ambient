@@ -1,0 +1,61 @@
+# A sketch, to judge by ear: a recording cut into slices, and read
+# backwards. The recording is the two bars of drums of
+# recording-break.txt, called « break », cut here into sixteen eighth
+# notes.
+#
+#   order     the sixteen slices one after the other, as they were made
+#   beat      another beat made of the same slices
+#   turned    the first beat again, every second slice read backwards
+#   whole     the two bars read backwards, on one long note
+#
+# Cut into slices, the note is the slice and no longer the pace: middle
+# C, c4, is the first, c#4 the second, and so on up to d#5, the
+# sixteenth. A « ~ » before a note reads it backwards.
+#
+# Listen for whether « order » is the two bars themselves, with no gap
+# and no click between two slices; whether « beat » holds together as a
+# rhythm of its own; and whether a slice read backwards swells into the
+# next stroke, as a tape played backwards does.
+#
+# Heard on 2026-12-02, the four one after the other: it holds well.
+#
+# Make the recording first: recording-break-source.txt says how. Then
+# play it, from the root of the repository:
+#   cargo run -p traceline-score --release --features playback \
+#       --example play -- \
+#       --piece crates/ambient/examples/scores/recording-slices.txt \
+#       --recording break=target/ambient/recordings/break.wav
+#
+# Add « --loop beat » to stay on a section.
+
+format 1
+title Recording sketch: slices
+tempo 100
+play order beat turned whole
+
+# The recording starts a beat into its file, and is cut from there to
+# its end. The level is that of recording-break.txt, set by measure.
+[sound sequence]
+instrument recording break
+from 0.6
+slices 16
+attack 0.001
+release 0.01
+reverb 0
+level 1.4
+
+[order]
+bars 2
+sequence: c4:2 c#4:2 d4:2 d#4:2 e4:2 f4:2 f#4:2 g4:2 | g#4:2 a4:2 bb4:2 b4:2 c5:2 c#5:2 d5:2 d#5:2 |
+
+[beat]
+bars 2
+sequence: c4:2 c4:2 d4:2 c#4:2 f4:2 d#4:2 d4:2 d#5:2 | c4:2 c#5:2 bb4:2 a4:2 c4:2 c4:2 d5:2 d#5:2 |
+
+[turned]
+bars 2
+sequence: c4:2 ~c4:2 d4:2 ~c#4:2 f4:2 ~d#4:2 d4:2 ~d#5:2 | c4:2 ~c#5:2 bb4:2 ~a4:2 c4:2 ~c4:2 d5:2 ~d#5:2 |
+
+[whole]
+bars 2
+sequence: ~c4:32

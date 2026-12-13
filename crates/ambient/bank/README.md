@@ -34,11 +34,12 @@ and trailing spaces normalised.
 
 Build twice to separate output paths and compare the files. Use `wc -c`
 and `shasum -a 256` on both assets, and `shasum -a 256` on `recipe.txt`;
-check all results against the descriptor. To hear the bank with Chapel:
+check all results against the descriptor. To hear the bank with Chapel,
+stage the [pinned score pack](../../../README.md#music-catalog) first:
 
 ```sh
 cargo run -p traceline-score --release --features playback,soundfont \
-    --example play -- --piece crates/ambient/pieces/chapel.txt \
+    --example play -- --piece target/ambient/score-pack/pieces/chapel.txt \
     --soundfont target/ambient/traceline-ambient.sf2
 ```
 

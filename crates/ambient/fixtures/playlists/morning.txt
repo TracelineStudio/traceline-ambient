@@ -1,0 +1,12 @@
+format 1
+title Morning set
+repeat no
+
+[open]
+piece ../pieces/morning.txt
+passes 1
+
+[answer]
+piece ../pieces/courtyard.txt
+passes 1
+fade 2

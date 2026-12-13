@@ -33,7 +33,7 @@ impl Drop for Scratch {
 fn score(name: &str) -> Score {
     Score::read(
         &Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../ambient/pieces")
+            .join("../ambient/fixtures/pieces")
             .join(name),
     )
     .unwrap()
@@ -57,14 +57,14 @@ pub(crate) fn capture(score: &Score) -> Marker {
 
 #[test]
 fn capture_keeps_the_unrounded_piece_clock_and_reproduction_context() {
-    let score = score("nebula-7.txt");
+    let score = score("morning.txt");
     let marker = capture(&score);
     assert_eq!(marker.frames, 12345);
     assert_eq!(marker.rate, 48000);
     assert_eq!(marker.seed, 1);
     assert_eq!(marker.volume, 35);
     assert_eq!(marker.spatial, "stereo");
-    assert_eq!(marker.title, "Nebula VII");
+    assert_eq!(marker.title, "Morning window");
     assert_eq!(marker.identity, Identity::read(&score.path).unwrap());
     assert!(marker.section.is_some());
     // At tempo 80, one sixteenth takes 9,000 frames at 48 kHz; 12,345 is in step 1.
@@ -76,8 +76,8 @@ fn capture_keeps_the_unrounded_piece_clock_and_reproduction_context() {
 fn saved_notes_are_separate_and_write_failure_keeps_the_comment_for_retry() {
     let scratch = Scratch::new();
     let store = Store::at(scratch.0.join("data"));
-    let nebula = score("nebula-7.txt");
-    let chapel = score("chapel.txt");
+    let nebula = score("morning.txt");
+    let chapel = score("strings.txt");
     let original = fs::read(&nebula.path).unwrap();
     let mut ledger = store.load(&nebula.path);
     let mut marker = capture(&nebula);
@@ -224,11 +224,11 @@ fn companion_paths_stay_beside_the_opened_score() {
 #[test]
 fn album_changes_warn_without_rewriting_old_positions_and_copy_retains_context() {
     let scratch = Scratch::new();
-    let original = score("nebula-7.txt");
+    let original = score("morning.txt");
     for source in traceline_score::Piece::sources(&original.path) {
         fs::copy(&source, scratch.0.join(source.file_name().unwrap())).unwrap();
     }
-    let path = scratch.0.join("nebula-7.txt");
+    let path = scratch.0.join("morning.txt");
     let before = Score::read(&path).unwrap();
     let mut marker = capture(&before);
     marker.note = "m: attack too strong?".into();
@@ -236,7 +236,7 @@ fn album_changes_warn_without_rewriting_old_positions_and_copy_retains_context()
     let mut ledger = store.load(&path);
     ledger.markers.push(marker.clone());
     store.save(&path, &mut ledger);
-    let album = scratch.0.join("nebula-album.txt");
+    let album = scratch.0.join("shared.txt");
     let mut text = fs::read_to_string(&album).unwrap();
     text.push_str("\n# Revision for the annotation identity check.\n");
     fs::write(&album, text).unwrap();
@@ -254,9 +254,9 @@ fn album_changes_warn_without_rewriting_old_positions_and_copy_retains_context()
     {
         let directory = scratch.0.join("linked");
         fs::create_dir(&directory).unwrap();
-        let linked_path = directory.join("nebula-7.txt");
+        let linked_path = directory.join("morning.txt");
         std::os::unix::fs::symlink(&original.path, &linked_path).unwrap();
-        fs::copy(&album, directory.join("nebula-album.txt")).unwrap();
+        fs::copy(&album, directory.join("shared.txt")).unwrap();
         let linked = Score::read(&linked_path).unwrap();
         assert_eq!(linked.path, linked_path);
         assert_eq!(linked.identity, after.identity);
@@ -277,7 +277,7 @@ fn an_unreadable_notes_file_is_not_overwritten_by_a_new_marker() {
     let scratch = Scratch::new();
     let root = scratch.0.join("notes");
     let store = Store::at(root.clone());
-    let score = score("nebula-7.txt");
+    let score = score("morning.txt");
     let mut ledger = store.load(&score.path);
     ledger.markers.push(capture(&score));
     store.save(&score.path, &mut ledger);
@@ -319,7 +319,7 @@ fn another_player_cannot_silently_overwrite_a_saved_comment() {
     let root = scratch.0.join("notes");
     let first = Store::at(root.clone());
     let second = Store::at(root);
-    let score = score("nebula-7.txt");
+    let score = score("morning.txt");
     let mut original = first.load(&score.path);
     original.markers.push(capture(&score));
     first.save(&score.path, &mut original);
@@ -348,7 +348,7 @@ fn recovery_saves_only_changed_notes_without_overwriting() {
     let scratch = Scratch::new();
     let path = scratch.0.join("notes");
     let store = Store::at(path);
-    let score = score("nebula-7.txt");
+    let score = score("morning.txt");
     let mut ledger = store.load(&score.path);
     let mut first = capture(&score);
     first.note = "unchanged saved comment".into();

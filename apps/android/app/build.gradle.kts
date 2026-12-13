@@ -24,9 +24,12 @@ android {
     }
 }
 
-abstract class BundleAssets @Inject constructor(private val files: FileSystemOperations) : DefaultTask() {
+abstract class BundleAssets @Inject constructor(
+    private val files: FileSystemOperations,
+    private val exec: ExecOperations
+) : DefaultTask() {
     @get:InputFile @get:PathSensitive(PathSensitivity.NAME_ONLY)
-    abstract val score: RegularFileProperty
+    abstract val packScript: RegularFileProperty
 
     @get:InputFiles @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val notices: ConfigurableFileCollection
@@ -36,9 +39,13 @@ abstract class BundleAssets @Inject constructor(private val files: FileSystemOpe
 
     @TaskAction
     fun bundle() {
+        val catalog = temporaryDir.resolve("catalog")
+        exec.exec {
+            commandLine("python3", packScript.get().asFile, "--layout", "android", "--output", catalog)
+        }
         files.sync {
             into(output)
-            from(score)
+            from(catalog) { exclude(".score-pack") }
             into("credits") {
                 from(notices) {
                     eachFile {
@@ -69,7 +76,7 @@ abstract class BuildNative @Inject constructor(private val exec: ExecOperations)
 }
 
 val bundleAssets by tasks.registering(BundleAssets::class) {
-    score.set(repository.file("crates/ambient/pieces/attic.txt"))
+    packScript.set(repository.file("tools/score-pack.py"))
     notices.from(listOf("LICENSE", "NOTICE", "crates/ambient/assets/lofi/README.md",
         "crates/ambient/assets/lofi/LICENSE-jRhodes.txt", "crates/ambient/assets/piano/README.md")
         .map(repository::file))

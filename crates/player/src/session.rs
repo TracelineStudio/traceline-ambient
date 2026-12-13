@@ -371,11 +371,11 @@ pub fn elapsed(seconds: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const CHAPEL: &str = include_str!("../../ambient/pieces/chapel.txt");
-    fn shipped(name: &str) -> Result<Score, String> {
+    const STRINGS: &str = include_str!("../../ambient/fixtures/pieces/strings.txt");
+    fn fixture(name: &str) -> Result<Score, String> {
         Score::read(
             &Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../ambient/pieces")
+                .join("../ambient/fixtures/pieces")
                 .join(name),
         )
     }
@@ -393,17 +393,19 @@ mod tests {
             std::env::temp_dir().join(format!("traceline-score-suffixes-{}", std::process::id()));
         std::fs::create_dir(&directory).unwrap();
         let copies = Copies(directory);
-        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ambient/pieces/attic.txt");
-        for filename in ["attic.txt", "attic.tlambient", "attic.tla", "attic"] {
+        let source =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../ambient/fixtures/pieces/courtyard.txt");
+        for filename in [
+            "courtyard.txt",
+            "courtyard.tlambient",
+            "courtyard.tla",
+            "courtyard",
+        ] {
             let path = copies.0.join(filename);
             std::fs::copy(&source, &path).unwrap();
             let score = Score::read(&path).unwrap();
-            assert_eq!(score.title, "Attic", "{filename}");
-            assert_eq!(
-                score.sections,
-                ["alone", "join", "full", "air"],
-                "{filename}"
-            );
+            assert_eq!(score.title, "Courtyard", "{filename}");
+            assert_eq!(score.sections, ["shade", "steps"], "{filename}");
             assert_eq!(score.path.file_name(), path.file_name());
         }
     }
@@ -413,14 +415,14 @@ mod tests {
         // Approved player scope: a bad file must not replace or stop the current piece.
         let mut session = Session::new();
         assert!(
-            session.accept(shipped("nebula-7.txt")),
+            session.accept(fixture("morning.txt")),
             "{:?}",
             session.display.error
         );
         session.display.state = State::Playing;
         session.display.seconds = 24;
         session.display.section = Some("Line".into());
-        let bad = CHAPEL.replacen("format 1", "format 999", 1);
+        let bad = STRINGS.replacen("format 1", "format 999", 1);
         assert!(
             !session.accept(
                 Piece::parse(&bad)
@@ -428,8 +430,11 @@ mod tests {
                     .map_err(|error| error.to_string())
             )
         );
-        assert_eq!(session.display.title, "Nebula VII");
-        assert_eq!(session.score.as_ref().unwrap().piece.title(), "Nebula VII");
+        assert_eq!(session.display.title, "Morning window");
+        assert_eq!(
+            session.score.as_ref().unwrap().piece.title(),
+            "Morning window"
+        );
         assert_eq!(session.display.state, State::Playing);
         assert_eq!(session.display.seconds, 24);
         assert_eq!(session.display.section.as_deref(), Some("Line"));
@@ -443,7 +448,7 @@ mod tests {
         // Approved player scope: opening a valid score stops, but never autoplays it.
         let mut session = Session::new();
         assert!(
-            session.accept(shipped("nebula-7.txt")),
+            session.accept(fixture("morning.txt")),
             "{:?}",
             session.display.error
         );
@@ -452,23 +457,23 @@ mod tests {
         session.display.volume = 35;
         session.display.error = Some("Previous file was unreadable".into());
         assert!(
-            session.accept(shipped("chapel.txt")),
+            session.accept(fixture("strings.txt")),
             "{:?}",
             session.display.error
         );
-        assert_eq!(session.display.title, "Chapel");
+        assert_eq!(session.display.title, "String loft");
         assert_eq!(session.display.state, State::Ready);
         assert_eq!(session.display.seconds, 0);
         assert_eq!(session.display.section, None);
         assert_eq!(session.display.volume, 35);
         assert_eq!(session.display.error, None);
-        assert_eq!(session.score.as_ref().unwrap().piece.title(), "Chapel");
+        assert_eq!(session.score.as_ref().unwrap().piece.title(), "String loft");
     }
 
     #[test]
     fn saved_version_keeps_place_state_and_sounds_and_drops_a_missing_loop() {
         let mut session = Session::new();
-        assert!(session.accept(shipped("attic.txt")));
+        assert!(session.accept(fixture("market.txt")));
         session.display.state = State::Playing;
         session.display.seconds = 24;
         let names: Vec<_> = session
@@ -489,9 +494,9 @@ mod tests {
             .1;
         session.display.heard = Heard::ALL.without(band);
         session.display.looped = Some(3);
-        assert!(session.reload(shipped("attic.txt").unwrap()));
+        assert!(session.reload(fixture("market.txt").unwrap()));
         assert_eq!(session.display.looped, Some(3));
-        let mut shorter = shipped("attic.txt").unwrap();
+        let mut shorter = fixture("market.txt").unwrap();
         shorter.sections.truncate(2);
         assert!(!session.reload(shorter));
         assert_eq!(session.display.looped, None);
@@ -500,7 +505,7 @@ mod tests {
         assert_eq!(session.display.heard, Heard::ALL.without(band));
         assert_eq!(session.display.reloads, 2);
         // Opening another score starts from the piece as it is.
-        assert!(session.accept(shipped("chapel.txt")));
+        assert!(session.accept(fixture("strings.txt")));
         assert_eq!(session.display.heard, Heard::ALL);
         assert_eq!(session.display.reloads, 0);
     }
@@ -512,7 +517,7 @@ mod tests {
             Score::from_piece(Piece::parse(&text).unwrap(), "written")
         };
         // Loops alone write no note: nothing to say.
-        assert!(listen(&Piece::parse(CHAPEL).unwrap()).is_empty());
+        assert!(listen(&Piece::parse(STRINGS).unwrap()).is_empty());
         let mut session = Session::new();
         assert!(session.accept(Ok(written("a1:32 f1:32"))));
         assert_eq!(

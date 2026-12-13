@@ -1,0 +1,75 @@
+# A sketch, to judge by ear: a recording from outside, played by a line.
+# The recording is two bars of drums, called « break »; the piece names
+# it and does not hold it. Its file is given to the tool, and without it
+# the line is silent, which the player says as it starts.
+#
+#   made     the two bars as they were recorded, on one long note
+#   again    its first half bar said twice, then shorter and shorter
+#   faster   an octave up: twice as fast, the two bars in one
+#   slower   an octave down: half as fast, one bar over two
+#   back     sixteen slices of it, the last first
+#
+# Listen for whether « made » is the drums themselves, with no click
+# where the note starts or where it comes round; whether the cuts of
+# « again » are clean; and whether « back », where each note starts
+# further back in the recording than the one before, holds together as a
+# rhythm.
+#
+# Heard on 2026-12-02, the five one after the other: it holds.
+#
+# The note is the pace: middle C, c4, reads the recording as it was
+# made. The recording here was made at the tempo of this piece, so a
+# note of two bars is all of it.
+#
+# Make the recording first: recording-break-source.txt says how. Then
+# play it, from the root of the repository:
+#   cargo run -p traceline-score --release --features playback \
+#       --example play -- \
+#       --piece crates/ambient/examples/scores/recording-break.txt \
+#       --recording break=target/ambient/recordings/break.wav
+#
+# Add « --loop back » to stay on a section.
+
+format 1
+title Recording sketch: the break
+tempo 100
+play made again faster slower back
+
+# The line that plays the recording. Its notes start a beat into the
+# file, where the two bars start. Each comes in over a thousandth of a
+# second, the least there is, so that a stroke keeps its start, and has
+# died away over the last hundredth of its length. Its level is set by
+# measure: at 1.4 the two bars are as loud as the drums they were made
+# from, which the piece turns down on its way out a second time.
+[sound sequence]
+instrument recording break
+from 0.6
+attack 0.001
+release 0.01
+reverb 0
+level 1.4
+
+[made]
+bars 2
+sequence: c4:32
+
+[again]
+bars 2
+sequence: c4:8 c4:8 | c4:4 c4:4 c4:2 c4:2 c4 c4 c4 c4 |
+
+[faster]
+bars 2
+sequence: c5:16 | c5:16 |
+
+[slower]
+bars 2
+sequence: c3:32
+
+# Each note starts further back than the one before: the last eighth of
+# the recording first, its first eighth last. A note takes the curve
+# where it starts, and none starts at the end of the section: the curve
+# ends an eighth before the two bars, where the sixteenth note is not.
+[back]
+bars 2
+sequence: c4:2 c4:2 c4:2 c4:2 c4:2 c4:2 c4:2 c4:2 | c4:2 c4:2 c4:2 c4:2 c4:2 c4:2 c4:2 c4:2 |
+sequence.from: 5.1 > 0.3

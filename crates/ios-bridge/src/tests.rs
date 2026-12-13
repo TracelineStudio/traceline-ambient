@@ -8,7 +8,15 @@ use std::{
 const RATE: u32 = 48_000;
 const SEED: u64 = 17;
 
+pub(super) fn fixture_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../ambient/fixtures")
+}
+
 fn scores_dir() -> PathBuf {
+    fixture_root().join("pieces")
+}
+
+fn catalog_scores() -> PathBuf {
     super::playlist_tests::authored().join("pieces")
 }
 
@@ -85,14 +93,14 @@ fn same_samples(output: &[Vec<f32>; 2], expected: &[f32]) {
 fn document_playback_uses_the_validated_score_without_reopening_its_file() {
     let mut error = std::ptr::null_mut();
     let score = {
-        let text = std::fs::read(scores_dir().join("chapel.txt")).unwrap();
+        let text = std::fs::read(scores_dir().join("courtyard.txt")).unwrap();
         unsafe { ta_score_parse(text.as_ptr(), text.len(), &mut error) }
     };
     assert!(error.is_null());
     assert!(!score.is_null());
     assert_eq!(
         unsafe { CStr::from_ptr(ta_score_title(score)) }.to_bytes(),
-        b"Chapel"
+        b"Courtyard"
     );
     let mut player = Player(unsafe { ta_player_from_score(score, RATE, SEED, 0) });
     unsafe { ta_score_destroy(score) };
@@ -103,7 +111,7 @@ fn document_playback_uses_the_validated_score_without_reopening_its_file() {
     player.running(true);
     same_samples(
         &player.render(count),
-        &direct(&scores_dir().join("chapel.txt"), count),
+        &direct(&scores_dir().join("courtyard.txt"), count),
     );
     assert_eq!(player.frames(), count as u64);
 }
@@ -140,9 +148,10 @@ fn document_errors_name_the_parser_line_and_the_missing_companion() {
 }
 
 #[test]
-fn bundled_scores_match_direct_rust_in_both_channels() {
+#[ignore = "requires the verified score pack and staged iOS resources"]
+fn catalog_bundled_scores_match_direct_rust_in_both_channels() {
     // The iOS catalog takes every shipped score, but not the shared notation alone.
-    let mut scores: Vec<_> = scores_dir()
+    let mut scores: Vec<_> = catalog_scores()
         .read_dir()
         .unwrap()
         .map(|entry| entry.unwrap().path())
@@ -159,16 +168,24 @@ fn bundled_scores_match_direct_rust_in_both_channels() {
         .collect();
     scores.retain(|path| !companions.contains(path));
     scores.sort();
-    if std::env::var_os("AMBIENT_IOS_BUNDLE").is_some() {
-        let root = super::playlist_tests::authored();
-        super::playlist_tests::check_score_inventory(&root);
-    }
+    let root = super::playlist_tests::authored();
+    super::playlist_tests::check_score_inventory(&root);
     assert!(!scores.is_empty());
     println!(
         "{} standalone scores, excluding shared notation",
         scores.len()
     );
 
+    compare_against_engine(scores);
+}
+
+#[test]
+fn bridge_renders_the_same_pcm_as_rust_with_relative_shared_notation() {
+    // TRA-156: test bridge and offline parity without a catalog checkout.
+    compare_against_engine([scores_dir().join("morning.txt")]);
+}
+
+fn compare_against_engine(scores: impl IntoIterator<Item = PathBuf>) {
     let counts = [1, 64, 511, 256, 257, 2048, 41_999];
     let total: usize = counts.iter().sum();
     for score in scores {
@@ -196,7 +213,7 @@ fn transport_ramps_freeze_and_resume_the_score() {
     let fade = RATE / 200;
     let length = fade as usize;
     let play = 4096;
-    let score = scores_dir().join("attic.txt");
+    let score = scores_dir().join("courtyard.txt");
     let mut player = Player::open(&score, fade);
     let silent = [vec![0.0; length], vec![0.0; length]];
     assert_eq!(player.render(length), silent);
@@ -246,7 +263,7 @@ fn transport_ramps_freeze_and_resume_the_score() {
 fn render_fills_uninitialized_planes() {
     // The C header allows output planes that have no initial sample values.
     const COUNT: usize = 2 * CHUNK + 1;
-    let score = scores_dir().join("attic.txt");
+    let score = scores_dir().join("courtyard.txt");
     let player = Player::open(&score, 0);
     let render = || {
         let mut planes = [[MaybeUninit::<f32>::uninit(); COUNT]; 2];
@@ -275,10 +292,10 @@ fn render_fills_uninitialized_planes() {
 
 #[test]
 fn rejects_invalid_rate_and_short_planes() {
-    let foundry = scores_dir().join("foundry.txt");
-    let score = c_path(&foundry);
+    let file = scores_dir().join("courtyard.txt");
+    let score = c_path(&file);
     assert!(unsafe { ta_player_open(score.as_ptr(), 0, SEED, 0) }.is_null());
-    let player = Player::open(&foundry, 0);
+    let player = Player::open(&file, 0);
     player.running(true);
     let mut left = [f32::NAN];
     let mut right = [f32::NAN];
@@ -295,7 +312,7 @@ fn optional_general_bank_changes_only_scores_using_its_programs() {
     let bank = c_path(Path::new(&bank));
     assert!(unsafe { ta_soundfont_readable(bank.as_ptr()) });
     for (name, uses_bank) in [("chapel", true), ("foundry", true), ("attic", false)] {
-        let score = scores_dir().join(format!("{name}.txt"));
+        let score = catalog_scores().join(format!("{name}.txt"));
         let path = c_path(&score);
         let with_bank =
             unsafe { ta_player_open_with_bank(path.as_ptr(), RATE, SEED, 0, bank.as_ptr()) };
@@ -332,7 +349,7 @@ fn optional_general_bank_changes_only_scores_using_its_programs() {
 #[test]
 #[ignore = "requires the verified, published general SoundFont"]
 fn optional_general_bank_applies_to_an_imported_chapel_score() {
-    let score = std::fs::read(scores_dir().join("chapel.txt")).unwrap();
+    let score = std::fs::read(catalog_scores().join("chapel.txt")).unwrap();
     let bank = std::env::var_os("AMBIENT_IOS_SOUNDFONT").expect("set AMBIENT_IOS_SOUNDFONT");
     let bank = c_path(Path::new(&bank));
     let parsed = unsafe { ta_score_parse(score.as_ptr(), score.len(), ptr::null_mut()) };
@@ -356,7 +373,7 @@ fn optional_general_bank_applies_to_an_imported_chapel_score() {
 #[test]
 #[ignore = "requires the verified, published general SoundFont"]
 fn optional_general_bank_survives_the_authored_solstice_handoff() {
-    let playlist_path = scores_dir().join("../playlists/solstice.txt");
+    let playlist_path = catalog_scores().join("../playlists/solstice.txt");
     let path = c_path(&playlist_path);
     let bank = std::env::var_os("AMBIENT_IOS_SOUNDFONT").expect("set AMBIENT_IOS_SOUNDFONT");
     let bank = c_path(Path::new(&bank));
@@ -372,7 +389,7 @@ fn optional_general_bank_survives_the_authored_solstice_handoff() {
     assert!(unsafe { ta_player_uses_bank(sampled.0) });
     built_in.running(true);
     sampled.running(true);
-    let opening = Piece::open(scores_dir().join("solstice-1.txt")).unwrap();
+    let opening = Piece::open(catalog_scores().join("solstice-1.txt")).unwrap();
     // Playback leaves the first pass three seconds early to omit its warm-in.
     // Once that pass and the overlap are behind us, only part two contributes PCM.
     let past_fade =
@@ -412,7 +429,7 @@ fn different_pcm(a: &[Vec<f32>; 2], b: &[Vec<f32>; 2]) -> bool {
 #[test]
 #[ignore = "requires the verified, published general SoundFont"]
 fn optional_general_bank_plays_foundry_room_kit_without_other_sampled_parts() {
-    let foundry = std::fs::read_to_string(scores_dir().join("foundry.txt")).unwrap();
+    let foundry = std::fs::read_to_string(catalog_scores().join("foundry.txt")).unwrap();
     let line = |text: &'static str| foundry.lines().find(|line| line.starts_with(text)).unwrap();
     let drums = foundry
         .split_once("[sound drums]\n")
@@ -459,8 +476,8 @@ fn optional_general_bank_plays_foundry_room_kit_without_other_sampled_parts() {
 
 #[test]
 fn built_in_only_score_does_not_open_the_soundfont_file() {
-    let attic = scores_dir().join("attic.txt");
-    let path = c_path(&attic);
+    let score = scores_dir().join("courtyard.txt");
+    let path = c_path(&score);
     // A shipped score is readable but not an SF2; parsing it would fail.
     let prepared = unsafe { ta_player_open_with_bank(path.as_ptr(), RATE, SEED, 0, path.as_ptr()) };
     assert!(!prepared.is_null());

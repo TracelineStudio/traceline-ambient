@@ -1,0 +1,24 @@
+format 1
+title Market arcade
+tempo 91
+key a minor
+
+[lofi]
+
+
+[awning]
+bars 2
+wind 0.15
+band keys
+
+[lane]
+bars 2
+band keys bass
+
+[crossing]
+bars 2
+band keys bass hats
+
+[arch]
+bars 2
+band keys

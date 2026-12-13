@@ -149,3 +149,10 @@ pub use sound::{
     intensity_from_level, Intensity, SoundControl, SoundEngine, SoundError, SoundState, Transition,
 };
 pub use soundfont::SoundBank;
+
+#[cfg(test)]
+fn catalog_root() -> std::path::PathBuf {
+    std::env::var_os("AMBIENT_SCORE_PACK")
+        .expect("set AMBIENT_SCORE_PACK to the verified pack from tools/score-pack.py")
+        .into()
+}

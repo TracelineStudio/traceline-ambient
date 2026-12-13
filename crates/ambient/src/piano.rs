@@ -464,7 +464,7 @@ const TONES: usize = 2 * PARTIALS;
 /// four pieces written for a piano among the sketches: each is as loud
 /// played from the table as from the bank the table was measured on,
 /// within half a decibel. Note for note the bank is 0.7 dB louder still.
-/// And `pieces/sketches/piano.txt`, whose long low notes the table holds
+/// And `sketches/piano.txt`, whose long low notes the table holds
 /// longer than the bank does, is then 2 dB louder from the table: this
 /// level was first set on that piece alone, 2 dB lower.
 const LEVEL: f32 = 1.23;
@@ -745,7 +745,7 @@ const ANSWERS_UNDER: f32 = 20.0;
 /// How loud the strings that answer are. It is not measured: the
 /// recording the table is drawn from has no note played with the pedal
 /// down. It was chosen by ear among none, this and 10 dB more, on four
-/// bars of `pieces/sketches/piano-song-pedal.txt` with no reverberation:
+/// bars of `sketches/piano-song-pedal.txt` with no reverberation:
 /// there the answer is 24 dB under the piano.
 const ANSWER: f32 = 0.166;
 

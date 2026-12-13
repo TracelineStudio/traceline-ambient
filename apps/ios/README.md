@@ -1,7 +1,7 @@
 # Traceline Score iPhone player prototype
 
-The iOS 17 and later prototype plays the shipped scores from
-`crates/ambient/pieces/` with the same Rust engine as the desktop player.
+The iOS 17 and later prototype plays scores from the pinned music catalog
+with the same Rust engine as the desktop player. Scores play offline.
 It opens stopped on Attic. The library lists Nebula and Solstice under
 Albums, and Blazing Rides, Four hours and both Infinitary piano loops
 under Pieces. Four hours and the two piano loops each play from their
@@ -60,7 +60,7 @@ works with built-in sounds.
 ## Build on an Apple silicon Mac
 
 Install Xcode with an iOS Simulator runtime, the repository's Rust toolchain,
-and XcodeGen. From the repository root:
+Python 3 and XcodeGen. From the repository root:
 
 ```sh
 rustup target add aarch64-apple-ios aarch64-apple-ios-sim
@@ -70,7 +70,9 @@ open apps/ios/TracelineAmbient.xcodeproj
 
 The script makes an XCFramework with separate arm64 iPhone and Simulator
 static libraries, the C header and a Clang module map. It generates the
-project and credit text from tracked sources. When a score ships, add its
+project and instrument credits from tracked sources. It verifies the pinned
+CC BY 4.0 score pack and bundles its license and credits in `MusicCredits/`.
+When a score ships, add its
 filename stem and title to `Player/Score.swift`. The build preserves the
 `pieces/` and `playlists/` directories in the bundle so the Rust parser
 can resolve the original relative paths. Run `apps/ios/build.sh` again
@@ -193,17 +195,19 @@ saved package.
 
 ## Checks and limits
 
-- `cargo test -p traceline-ambient-ios -- --nocapture` compares every
-  shipped score with direct Rust output at the same seed and sample rate.
-  It checks both channels across changing block sizes, the short
-  transport ramps, and the authored membership of each whole work. Set
-  `AMBIENT_IOS_BUNDLE` to an unsigned app bundle to check its resources
-  rather than the sources. The full stereo comparison (all three works
-  against the offline runner) renders minutes of audio and runs separately:
+- `cargo test -p traceline-ambient-ios` checks score loading, stereo PCM and
+  transport using local fixtures. To verify the authored library and audio
+  against an unsigned app bundle, stage the pack and set both paths:
 
   ```sh
+  python3 tools/score-pack.py
+  export AMBIENT_SCORE_PACK="$PWD/target/ambient/score-pack"
+  export AMBIENT_IOS_BUNDLE=/absolute/path/to/TracelineAmbient.app
+  cargo test -p traceline-ambient-ios catalog_ -- --ignored --nocapture
   cargo test -p traceline-ambient-ios authored_works_match_offline_pcm_and_finish_at_the_authored_frame -- --ignored --nocapture
   ```
+
+  The last command renders all three whole works through their final fade.
 - To run the transport, grouped library, whole-work and Settings journeys,
   use Product > Test on an arm64 iPhone Simulator, or run the command below.
   The Debug test build observes real mixer PCM after a score tap or Play
