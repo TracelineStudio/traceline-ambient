@@ -19,6 +19,13 @@ PACK = Path("target/catalog")
 RATE, CHANNELS, MINUTES = 48_000, 2, 3
 WINDOW, CLIP = 5, 15
 FRAME_BYTES = CHANNELS * 4
+QUICK_MINUTES, QUICK_SEED = 0.25, 1
+QUICK_FRAMES = int(RATE * QUICK_MINUTES * 60)
+QUICK_CASES = (
+    ("Morning window", Path("crates/ambient/fixtures/pieces/morning.txt")),
+    ("Generated ambient", None),
+    ("Market arcade", Path("crates/ambient/fixtures/pieces/market.txt")),
+)
 PILOT = (
     ("Nebula VII", "nebula-7", 1),
     ("Shore", "shore", 6),
@@ -43,6 +50,10 @@ def score_inputs(tree, slug):
     score = next((path for path in candidates if (tree / path).is_file()), None)
     if score is None:
         raise ValueError(f"no score for {slug} in the revision or its pinned catalog")
+    return document_inputs(tree, score)
+
+
+def document_inputs(tree, score):
     data = (tree / score).read_bytes()
     inputs = {"score": {"path": score.as_posix(), "sha256": digest(data)}, "album": None}
     # Match the notation loader: only an album line before the first block
@@ -138,18 +149,19 @@ def write_clip(path, samples, start):
     return digest(path.read_bytes())
 
 
-def snapshot(revision, tree, toolchain, host):
+def snapshot(revision, tree, toolchain, host, *, offline=False):
     archive = tree.with_suffix(".tar")
     subprocess.run(["git", "archive", "--output", archive, revision], cwd=ROOT, check=True)
     tree.mkdir()
     subprocess.run(["tar", "-xf", archive, "-C", tree], check=True)
     archive.unlink()
     pack_tool = tree / "tools/score-pack.py"
-    if pack_tool.is_file():
+    if not offline and pack_tool.is_file():
         subprocess.run([sys.executable, pack_tool, "--output", tree / PACK],
                        cwd=tree, check=True)
     target = tree / "target"
-    subprocess.run(["cargo", f"+{toolchain}", "build", "--locked", "--release",
+    offline_args = ["--offline"] if offline else []
+    subprocess.run(["cargo", f"+{toolchain}", "build", *offline_args, "--locked", "--release",
                     "--no-default-features", "--manifest-path", "crates/ambient/Cargo.toml",
                     "--example", "render",
                     "--target", host, "--target-dir", target], cwd=tree, check=True)
@@ -161,13 +173,18 @@ def db(level):
     return "-inf" if level is None else f"{level:+.3f}"
 
 
-def compare(revisions, work, output):
+def build_environment():
     toolchain = command("rustup", "show", "active-toolchain").split()[0]
     rustc = command("rustc", f"+{toolchain}", "-vV")
     host = re.search(r"^host: (.+)$", rustc, re.MULTILINE)[1]
-    environment = {"platform": platform.platform(), "rustc": rustc,
-                   "cargo": command("cargo", f"+{toolchain}", "--version"),
-                   "target": host, "toolchain": toolchain}
+    return {"platform": platform.platform(), "rustc": rustc,
+            "cargo": command("cargo", f"+{toolchain}", "--version"),
+            "target": host, "toolchain": toolchain}
+
+
+def compare(revisions, work, output):
+    environment = build_environment()
+    toolchain, host = environment["toolchain"], environment["target"]
     settings = {"profile": "release", "locked": True, "features": "none",
                 "rate_hz": RATE, "channels": CHANNELS, "encoding": "float32",
                 "minutes": MINUTES, "start_seconds": 0, "spatial": "stereo",
@@ -229,21 +246,101 @@ def compare(revisions, work, output):
         encoding="utf-8")
 
 
+def quick_samples(path):
+    samples = float_wav(path)
+    if len(samples) != QUICK_FRAMES * FRAME_BYTES:
+        raise ValueError(f"{path.name}: expected {QUICK_FRAMES} frames, "
+                         f"got {len(samples) // FRAME_BYTES}")
+    nonzero = False
+    for (sample,) in struct.iter_unpack("<f", samples):
+        if not math.isfinite(sample):
+            raise ValueError(f"{path.name}: non-finite sample")
+        nonzero |= sample != 0.0
+    if not nonzero:
+        raise ValueError(f"{path.name}: silent render")
+    return samples
+
+
+def first_difference(before, after):
+    if before != after:
+        for index, (a, b) in enumerate(zip(struct.iter_unpack("<I", before),
+                                           struct.iter_unpack("<I", after))):
+            if a != b:
+                frame, channel = divmod(index, CHANNELS)
+                return frame, ("left", "right")[channel], a[0], b[0]
+    return None
+
+
+def compare_quick(revisions, work):
+    environment = build_environment()
+    toolchain, host = environment["toolchain"], environment["target"]
+    print(f"Quick exact PCM: {QUICK_FRAMES} stereo Float32 frames at {RATE} Hz, seed {QUICK_SEED}",
+          f"Before: {revisions[0]}", f"After:  {revisions[1]}",
+          json.dumps(environment, indent=2), sep="\n", flush=True)
+    builds = {}
+    for side, revision in zip(("before", "after"), revisions):
+        tree = work / side
+        builds[side] = tree, snapshot(revision, tree, toolchain, host, offline=True)
+    changed_inputs = different_pcm = False
+    for title, score in QUICK_CASES:
+        if score is not None:
+            inputs = []
+            for side, (tree, _) in builds.items():
+                if not (tree / score).resolve().is_relative_to(tree):
+                    raise ValueError(f"{title} ({side}): score must stay inside the revision")
+                inputs.append(document_inputs(tree, score))
+            changed = [role for role in inputs[0] if inputs[0][role] != inputs[1][role]]
+            if changed:
+                print(f"{title}: inputs changed ({', '.join(changed)}); PCM not compared.")
+                for role in changed:
+                    for side, sources in zip(builds, inputs):
+                        source = sources[role]
+                        text = (f"{source['path']} (SHA-256 {source['sha256']})"
+                                if source else "none")
+                        print(f"  {side} {role}: {text}")
+                changed_inputs = True
+                continue
+        audio = []
+        for side, (tree, binary) in builds.items():
+            path = work / f"{score.stem if score else 'ambient'}-{side}.wav"
+            source_args = ["--piece", score] if score else ["--style", "ambient"]
+            args = ["--seed", str(QUICK_SEED), "--minutes", str(QUICK_MINUTES),
+                    "--rate", str(RATE), "--bits", "32"]
+            subprocess.run([binary, *source_args, *args, "--out", path], cwd=tree,
+                           stdout=sys.stderr, check=True)
+            audio.append(quick_samples(path))
+            path.unlink()
+        difference = first_difference(*audio)
+        if difference is None:
+            print(f"{title}: exact match (SHA-256 {digest(audio[0])}).", flush=True)
+        else:
+            frame, channel, before, after = difference
+            print(f"{title}: first difference at frame {frame}, channel {channel} "
+                  f"(0x{before:08x} -> 0x{after:08x}).", flush=True)
+            different_pcm = True
+    return 1 if different_pcm else 2 if changed_inputs else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("before", help="Git revision to render first")
     parser.add_argument("after", help="Git revision to compare with it")
-    parser.add_argument("--name", required=True, help="new run directory name under target/ambient/sound-compare")
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--name", help="new run directory name under target/ambient/sound-compare")
+    mode.add_argument("--quick", action="store_true", help="compare short renders offline; keep no audio")
     args = parser.parse_args()
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", args.name):
+    if args.name is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", args.name):
         parser.error("--name must start with a letter or digit and use only letters, digits, - and _")
     parent = ROOT / "target/ambient/sound-compare"
-    result = parent / args.name
+    result = None if args.quick else parent / args.name
     try:
-        if result.exists():
+        if result is not None and result.exists():
             raise ValueError(f"{result} already exists; choose a fresh --name")
         revisions = [command("git", "rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
                      for ref in (args.before, args.after)]
+        if args.quick:
+            with tempfile.TemporaryDirectory(prefix="sound-compare-") as temporary:
+                return compare_quick(revisions, Path(temporary).resolve())
         parent.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=parent, prefix=".work-") as temporary:
             work = Path(temporary)
@@ -252,9 +349,9 @@ def main():
             compare(revisions, work, output)
             output.rename(result)
     except (OSError, ValueError, subprocess.CalledProcessError) as error:
-        parser.exit(1, f"sound comparison: {error}\n")
+        parser.exit(3 if args.quick else 1, f"sound comparison: {error}\n")
     print(result / "report.txt")
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
