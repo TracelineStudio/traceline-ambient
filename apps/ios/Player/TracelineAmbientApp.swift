@@ -73,6 +73,7 @@ struct PlayerView: View {
                 VStack {
                     debugReading("Mixer output", id: "mixer-output", value: player.outputReport)
                     debugReading("Now Playing metadata", id: "now-playing", value: player.metadataReport)
+                    debugReading("Now Playing artwork", id: "now-playing-artwork", value: player.metadataArtworkReport)
                     debugReading("Now Playing elapsed", id: "now-playing-elapsed", value: "\(player.metadataElapsed)")
                     debugReading("Mixer drain at Stop", id: "stopped-at-drain", value: "\(player.stoppedAtDrain)")
                     debugReading("Part clock at Stop", id: "stop-position", value: player.stopPosition)

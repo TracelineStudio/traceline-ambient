@@ -158,6 +158,27 @@ fallback on iOS 17; Dark keeps its alpha channel. iOS generates Tinted
 and Clear from the supplied artwork. Run `apps/ios/build.sh` to regenerate
 the project; Xcode compiles `AppIcon` from the asset catalog.
 
+## Now Playing artwork
+
+The player publishes a bolder Long Loop as playback artwork, separate from
+both Home Screen icons. The image stays with the selection on Pause and
+when a whole work advances to its next part. Stop and a natural ending
+clear Now Playing. iOS decides where to display the image, including on
+the Lock Screen and in the Dynamic Island.
+
+From the repository root, regenerate the normal `NowPlayingArtwork` image
+set from `long-loop.svg` with Python 3, `rsvg-convert` and `sips`:
+
+```sh
+python3 apps/ios/artwork/export-now-playing.py
+sips -g pixelWidth -g pixelHeight -g hasAlpha -g profile \
+  apps/ios/Player/Assets.xcassets/NowPlayingArtwork.imageset/LongLoop-bold.png
+```
+
+The result is 1024 × 1024, opaque sRGB, with no corner mask. The export
+keeps the light palette, enlarges the play triangle, outer loop and brass
+ring, and omits the inner groove. It never writes to `AppIcon`.
+
 ## Audio boundary
 
 The source node always requests two non-interleaved Float32 planes at 48 kHz.
@@ -214,7 +235,11 @@ saved package.
   and correlates quiet PCM with each source fade. The loop journey checks
   that each Infinitary piano score keeps playing past its first cycle.
   The whole-work journey takes the full runtime of Blazing Rides. The
-  probe is not part of the Release build.
+  probe is not part of the Release build. The transport journeys also read
+  artwork from `MPNowPlayingInfoCenter` and request a 24-point preview
+  during playback, Pause, Resume and an authored handoff. They check that
+  Now Playing clears on Stop and at the natural ending. These readings do
+  not prove what the system shows on a physical iPhone.
 
   ```sh
   xcodebuild -project apps/ios/TracelineAmbient.xcodeproj \
