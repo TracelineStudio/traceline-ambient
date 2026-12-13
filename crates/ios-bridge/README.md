@@ -124,7 +124,9 @@ independent of the legacy player and reading transport. Add
 [`TracelineScore.swift`](swift/TracelineScore.swift) to your host target:
 
 ```swift
-let score = try TracelineScore(text, companion: ("shared.txt", shared))
+let name = try TracelineScore.companionName(in: text)
+let companion = try name.map { ($0, try host.loadCompanion(named: $0)) }
+let score = try TracelineScore(text, companion: companion)
 let renderer = try score.prepare(rateHz: rate, seed: seed)
 try renderer.withUnsafeNativeHandle { handle in
     // Register the handle in a native stream context before starting.
@@ -134,8 +136,9 @@ try renderer.withUnsafeNativeHandle { handle in
 }
 ```
 
-`host.runAndDrain` is the application's stream code. The wrapper does
-not ship an audio output implementation. Keep the final reference on
+`host.loadCompanion` resolves the name within the host's document
+permissions. `host.runAndDrain` is the application's stream code. The
+wrapper does not ship audio output. Keep the final reference on
 control so `deinit` never runs on audio. A `TracelineScoreError` gives
 status, line and message; line zero means the error applies to the whole
 input. Omit `companion` for a self-contained score.

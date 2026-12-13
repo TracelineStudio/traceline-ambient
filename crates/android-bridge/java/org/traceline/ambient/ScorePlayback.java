@@ -31,44 +31,104 @@ public final class ScorePlayback {
 
     public static native int abiVersion();
 
+    /** Returns the exact album name or null; no files are opened and no notation is validated. */
+    public static String companionName(byte[] text) {
+        byte[] name = companionNameNative(Objects.requireNonNull(text, "score text"));
+        return name == null ? null : new String(name, StandardCharsets.UTF_8);
+    }
+
     /** Pass both companion arrays or neither; the name is the UTF-8 album reference. */
-    public static long parse(byte[] text, byte[] name, byte[] companion) throws ScoreException {
+    public static Score parse(byte[] text, byte[] name, byte[] companion) throws ScoreException {
         Objects.requireNonNull(text, "score text");
         if ((name == null) != (companion == null) || (name != null && name.length == 0)) {
             throw new IllegalArgumentException("Supply a nonempty companion name and its text together");
         }
         ByteBuffer diagnostic = diagnostics();
-        return checked(parseNative(text, name, companion, diagnostic), diagnostic);
+        return new Score(checked(parseNative(text, name, companion, diagnostic), diagnostic));
     }
 
-    /** Use the negotiated rate and all 64 bits of the seed. */
-    public static long prepare(long score, int rateHz, long seed, Placement placement)
-            throws ScoreException {
-        Objects.requireNonNull(placement, "placement");
-        ByteBuffer diagnostic = diagnostics();
-        return checked(prepareNative(score, rateHz, seed,
-            placement == Placement.STEREO ? 0 : 1, diagnostic), diagnostic);
-    }
+    public static final class Score implements AutoCloseable {
+        private long handle;
 
-    /**
-     * Render on one worker, never on a native audio callback. Writes from
-     * the start of the buffer, independent of position and limit. Read
-     * samples in native byte order. The view and renderer must both be
-     * exclusive to this call. Native callbacks call ta_score_v1_render instead.
-     */
-    public static int renderOnWorker(long renderer, ByteBuffer out, int frames) {
-        if (out == null || !out.isDirect() || out.isReadOnly() || frames < 0) {
-            return BUFFER_ERROR;
+        private Score(long handle) { this.handle = handle; }
+
+        /** Use the negotiated rate and all 64 bits of the seed. */
+        public synchronized Renderer prepare(int rateHz, long seed, Placement placement)
+                throws ScoreException {
+            long score = requireOpen(handle);
+            Objects.requireNonNull(placement, "placement");
+            ByteBuffer diagnostic = diagnostics();
+            return new Renderer(checked(prepareNative(score, rateHz, seed,
+                placement == Placement.STEREO ? 0 : 1, diagnostic), diagnostic));
         }
-        return renderWorkerNative(renderer, out, frames);
+
+        @Override public synchronized void close() {
+            if (handle == 0) return;
+            destroyScoreNative(handle);
+            handle = 0;
+        }
     }
 
-    /** Query only when no other renderer call is in progress. */
-    public static native long frames(long renderer);
-    public static native boolean over(long renderer);
-    public static native void destroyScore(long score);
-    /** Stop and drain the native stream or worker before destroying on control. */
-    public static native void destroyRenderer(long renderer);
+    @FunctionalInterface
+    public interface NativeBorrow<T> {
+        T run(long handle);
+    }
+
+    public static final class Renderer implements AutoCloseable {
+        private long handle;
+        private boolean borrowed;
+
+        private Renderer(long handle) { this.handle = handle; }
+
+        /**
+         * Lend a live handle to native control. Use C directly from the callback.
+         * Stop and drain all native calls before returning, including on errors.
+         * Do not retain the handle or call any other owner operation inside the
+         * borrow. Never wait for another thread to close the owner from this scope.
+         */
+        public synchronized <T> T withUnsafeNativeHandle(NativeBorrow<T> borrow) {
+            long current = available();
+            borrowed = true;
+            try {
+                return borrow.run(current);
+            } finally {
+                borrowed = false;
+            }
+        }
+
+        /**
+         * Render on a worker, never on a native callback. Writes from the start
+         * of the direct buffer, ignoring position and limit. Read samples in
+         * native byte order and don't access the buffer during render.
+         */
+        public synchronized int renderOnWorker(ByteBuffer out, int frames) {
+            long current = available();
+            if (out == null || !out.isDirect() || out.isReadOnly() || frames < 0) {
+                return BUFFER_ERROR;
+            }
+            return renderWorkerNative(current, out, frames);
+        }
+
+        public synchronized long frames() { return framesNative(available()); }
+        public synchronized boolean over() { return overNative(available()); }
+
+        /** Stop and drain your stream or worker before closing on control. */
+        @Override public synchronized void close() {
+            if (handle == 0) return;
+            destroyRendererNative(available());
+            handle = 0;
+        }
+
+        private long available() {
+            if (borrowed) throw new IllegalStateException("The renderer is borrowed by native code");
+            return requireOpen(handle);
+        }
+    }
+
+    private static long requireOpen(long handle) {
+        if (handle == 0) throw new IllegalStateException("The score or renderer is closed");
+        return handle;
+    }
 
     private static ByteBuffer diagnostics() {
         return ByteBuffer.allocateDirect(1024).order(ByteOrder.nativeOrder());
@@ -88,6 +148,11 @@ public final class ScorePlayback {
         throw new ScoreException(status, line, new String(text, 0, length, StandardCharsets.UTF_8));
     }
 
+    private static native byte[] companionNameNative(byte[] text);
+    private static native long framesNative(long renderer);
+    private static native boolean overNative(long renderer);
+    private static native void destroyScoreNative(long score);
+    private static native void destroyRendererNative(long renderer);
     private static native long parseNative(byte[] text, byte[] name, byte[] companion,
             ByteBuffer diagnostic);
     private static native long prepareNative(long score, int rateHz, long seed, int spatial,

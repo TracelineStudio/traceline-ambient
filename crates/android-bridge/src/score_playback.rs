@@ -1,8 +1,9 @@
 use crate::score_abi::*;
 use jni::{
     errors::{Result, ThrowRuntimeExAndDefault},
+    jni_str,
     objects::{JByteArray, JByteBuffer, JClass},
-    sys::{jboolean, jint, jlong},
+    sys::{jboolean, jbyteArray, jint, jlong},
     Env, EnvUnowned,
 };
 use std::ptr;
@@ -12,18 +13,14 @@ fn handle<T>(raw: jlong) -> *mut T {
     usize::try_from(raw as u64).map_or(ptr::null_mut(), |addr| addr as *mut T)
 }
 
-fn input(env: &mut Env<'_>, bytes: JByteArray<'_>) -> Result<(Vec<u8>, usize)> {
+fn input(env: &Env<'_>, bytes: JByteArray<'_>) -> Result<Vec<i8>> {
     if bytes.is_null() {
-        return Ok((Vec::new(), 0));
+        return Ok(Vec::new());
     }
-    let len = bytes.len(env)?;
-    // The C parser rejects an oversized range without reading its bytes.
-    let copy = if len <= Piece::MAX_DOCUMENT_BYTES {
-        env.convert_byte_array(bytes)?
-    } else {
-        Vec::new()
-    };
-    Ok((copy, len))
+    let len = bytes.len(env)?.min(Piece::MAX_DOCUMENT_BYTES + 1);
+    let mut prefix = vec![0; len];
+    bytes.get_region(env, 0, &mut prefix)?;
+    Ok(prefix)
 }
 
 fn diagnostic<T>(
@@ -60,6 +57,56 @@ extern "system" fn Java_org_traceline_ambient_ScorePlayback_abiVersion(
 }
 
 #[no_mangle]
+extern "system" fn Java_org_traceline_ambient_ScorePlayback_companionNameNative<'a>(
+    mut env: EnvUnowned<'a>,
+    _class: JClass<'a>,
+    text: JByteArray<'a>,
+) -> jbyteArray {
+    env.with_env(|env| -> Result<_> {
+        let text = input(env, text)?;
+        let mut length = 0;
+        let status = unsafe {
+            ta_score_v1_companion_name(
+                text.as_ptr().cast(),
+                text.len(),
+                ptr::null_mut(),
+                0,
+                &mut length,
+            )
+        };
+        if status != 0 {
+            env.throw_new(
+                jni_str!("java/lang/IllegalArgumentException"),
+                jni_str!("Supply a score of at most 1 MiB in UTF-8"),
+            )?;
+            return Ok(ptr::null_mut());
+        }
+        if length == 0 {
+            return Ok(ptr::null_mut());
+        }
+        let mut name = vec![0; length];
+        let status = unsafe {
+            ta_score_v1_companion_name(
+                text.as_ptr().cast(),
+                text.len(),
+                name.as_mut_ptr(),
+                name.len(),
+                &mut length,
+            )
+        };
+        if status != 0 {
+            env.throw_new(
+                jni_str!("java/lang/IllegalStateException"),
+                jni_str!("Companion name length changed"),
+            )?;
+            return Ok(ptr::null_mut());
+        }
+        Ok(env.byte_array_from_slice(&name)?.into_raw())
+    })
+    .resolve::<ThrowRuntimeExAndDefault>()
+}
+
+#[no_mangle]
 extern "system" fn Java_org_traceline_ambient_ScorePlayback_parseNative<'a>(
     mut env: EnvUnowned<'a>,
     _class: JClass<'a>,
@@ -69,17 +116,17 @@ extern "system" fn Java_org_traceline_ambient_ScorePlayback_parseNative<'a>(
     buffer: JByteBuffer<'a>,
 ) -> jlong {
     env.with_env(|env| -> Result<_> {
-        let (text, text_len) = input(env, text)?;
-        let (name, name_len) = input(env, name)?;
-        let (companion, companion_len) = input(env, companion)?;
+        let text = input(env, text)?;
+        let name = input(env, name)?;
+        let companion = input(env, companion)?;
         diagnostic(env, buffer, |out, line, msg, capacity| unsafe {
             ta_score_v1_parse(
-                text.as_ptr(),
-                text_len,
-                name.as_ptr(),
-                name_len,
-                companion.as_ptr(),
-                companion_len,
+                text.as_ptr().cast(),
+                text.len(),
+                name.as_ptr().cast(),
+                name.len(),
+                companion.as_ptr().cast(),
+                companion.len(),
                 out,
                 line,
                 msg,
@@ -145,7 +192,7 @@ extern "system" fn Java_org_traceline_ambient_ScorePlayback_renderWorkerNative<'
 }
 
 #[no_mangle]
-extern "system" fn Java_org_traceline_ambient_ScorePlayback_frames(
+extern "system" fn Java_org_traceline_ambient_ScorePlayback_framesNative(
     _env: EnvUnowned<'_>,
     _class: JClass<'_>,
     renderer: jlong,
@@ -154,7 +201,7 @@ extern "system" fn Java_org_traceline_ambient_ScorePlayback_frames(
 }
 
 #[no_mangle]
-extern "system" fn Java_org_traceline_ambient_ScorePlayback_over(
+extern "system" fn Java_org_traceline_ambient_ScorePlayback_overNative(
     _env: EnvUnowned<'_>,
     _class: JClass<'_>,
     renderer: jlong,
@@ -163,7 +210,7 @@ extern "system" fn Java_org_traceline_ambient_ScorePlayback_over(
 }
 
 #[no_mangle]
-extern "system" fn Java_org_traceline_ambient_ScorePlayback_destroyScore(
+extern "system" fn Java_org_traceline_ambient_ScorePlayback_destroyScoreNative(
     _env: EnvUnowned<'_>,
     _class: JClass<'_>,
     score: jlong,
@@ -172,7 +219,7 @@ extern "system" fn Java_org_traceline_ambient_ScorePlayback_destroyScore(
 }
 
 #[no_mangle]
-extern "system" fn Java_org_traceline_ambient_ScorePlayback_destroyRenderer(
+extern "system" fn Java_org_traceline_ambient_ScorePlayback_destroyRendererNative(
     _env: EnvUnowned<'_>,
     _class: JClass<'_>,
     renderer: jlong,

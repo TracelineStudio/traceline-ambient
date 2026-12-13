@@ -9,6 +9,13 @@ import TracelineScoreBridge
         let text = try String(contentsOfFile: args[1], encoding: .utf8)
         let companion = try String(contentsOfFile: args[2], encoding: .utf8)
         precondition(TracelineScore.abiVersion == TA_SCORE_ABI_VERSION)
+        let discovered = try TracelineScore.companionName(in: text)
+        precondition(discovered == "shared.txt")
+        let standaloneURL = URL(fileURLWithPath: args[1]).deletingLastPathComponent()
+            .appendingPathComponent("courtyard.txt")
+        let standalone = try String(contentsOf: standaloneURL, encoding: .utf8)
+        let none = try TracelineScore.companionName(in: standalone)
+        precondition(none == nil)
         do {
             _ = try TracelineScore(text)
             preconditionFailure("missing companion was accepted")
@@ -38,7 +45,7 @@ import TracelineScoreBridge
             precondition(error.message.contains("supply the companion text for « shared.txt »"))
         }
         func prepare() throws -> TracelineScoreRenderer {
-            let score = try TracelineScore(text, companion: ("shared.txt", companion))
+            let score = try TracelineScore(text, companion: (discovered!, companion))
             return try score.prepare(rateHz: 48000, seed: 0xfe87_6543_2109_abcd)
         }
         let frames: UInt32 = 2048
@@ -54,6 +61,6 @@ import TracelineScoreBridge
         owner = nil
         precondition(retired == nil)
         precondition(pcm.allSatisfy(\.isFinite) && pcm.contains { $0 != 0 })
-        print("Swift score: diagnostics and oversized inputs checked; native callback rendered \(frames) frames; joined before releasing owner")
+        print("Swift score: discovered companion; diagnostics and oversized inputs checked; native callback rendered \(frames) frames; joined before releasing owner")
     }
 }

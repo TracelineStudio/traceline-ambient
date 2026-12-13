@@ -61,6 +61,47 @@ unsafe fn utf8<'a>(bytes: *const u8, len: usize) -> Result<&'a str, str::Utf8Err
 }
 
 /// # Safety
+/// Nonempty input and output ranges must be readable and writable respectively.
+/// `name_bytes` must be aligned and writable. The ranges must not overlap.
+#[no_mangle]
+pub unsafe extern "C" fn ta_score_v1_companion_name(
+    text: *const u8,
+    text_bytes: usize,
+    name: *mut u8,
+    capacity: usize,
+    name_bytes: *mut usize,
+) -> i32 {
+    if name_bytes.is_null() || !name_bytes.is_aligned() {
+        return INVALID;
+    }
+    name_bytes.write(0);
+    if (text.is_null() && text_bytes != 0)
+        || (name.is_null() && capacity != 0)
+        || capacity > isize::MAX as usize
+    {
+        return INVALID;
+    }
+    if text_bytes > Piece::MAX_DOCUMENT_BYTES {
+        return TEXT_ERROR;
+    }
+    let Ok(text) = utf8(text, text_bytes) else {
+        return TEXT_ERROR;
+    };
+    let Some(found) = Piece::companion_name(text) else {
+        return OK;
+    };
+    name_bytes.write(found.len());
+    if name.is_null() {
+        return OK;
+    }
+    if capacity < found.len() {
+        return BUFFER_ERROR;
+    }
+    ptr::copy_nonoverlapping(found.as_ptr(), name, found.len());
+    OK
+}
+
+/// # Safety
 /// Nonempty byte ranges must be readable (oversized input is not read).
 /// Outputs must provide aligned writable storage and must not alias any input
 /// or one another. All borrowed storage must remain valid during this call.

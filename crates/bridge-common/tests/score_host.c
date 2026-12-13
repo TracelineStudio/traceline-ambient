@@ -22,6 +22,18 @@ int main(int argc, char **argv) {
     size_t text_len = read_text(argv[1], text, sizeof(text));
     size_t shared_len = read_text(argv[2], shared, sizeof(shared));
     const uint8_t name[] = "shared.txt";
+    uint8_t exact_name[sizeof(name)];
+    size_t name_bytes = 99;
+    assert(ta_score_v1_companion_name(text, text_len, NULL, 0, &name_bytes) == TA_SCORE_OK);
+    assert(name_bytes == sizeof(name) - 1);
+    memset(exact_name, 0x7f, sizeof(exact_name));
+    assert(ta_score_v1_companion_name(text, text_len, exact_name, 1,
+                                     &name_bytes) == TA_SCORE_BUFFER_ERROR);
+    assert(name_bytes == sizeof(name) - 1 && exact_name[0] == 0x7f);
+    assert(ta_score_v1_companion_name(text, text_len, exact_name, sizeof(exact_name),
+                                     &name_bytes) == TA_SCORE_OK);
+    assert(name_bytes == sizeof(name) - 1);
+    assert(memcmp(exact_name, name, name_bytes) == 0 && exact_name[name_bytes] == 0x7f);
     TAScoreV1 *score = NULL;
     uint32_t line = 0;
     uint8_t message[512];
@@ -39,7 +51,7 @@ int main(int argc, char **argv) {
                           &line, message, tiny) == TA_SCORE_TEXT_ERROR);
     assert(message[prefix] == 0 && message[tiny] == 0x7f);
 
-    assert(ta_score_v1_parse(text, text_len, name, sizeof(name) - 1,
+    assert(ta_score_v1_parse(text, text_len, exact_name, name_bytes,
                           shared, shared_len, &score, &line, message,
                           sizeof(message)) == TA_SCORE_OK);
     assert(score && line == 0 && message[0] == 0);
@@ -91,7 +103,7 @@ int main(int argc, char **argv) {
     }
     assert(peak > 0 && samples[FRAMES * 2] == -17.0f && samples[FRAMES * 2 + 1] == -17.0f);
     ta_score_v1_renderer_destroy(renderer);
-    printf("C score v%u: companion line 5, UTF-8-safe diagnostic, rejected buffers changed "
+    printf("C score v%u: exact companion name, line 5 diagnostic, rejected buffers changed "
            "no samples or frames, %d rendered frames (peak %.6f)\n",
            ta_score_abi_version(), FRAMES, peak);
 }

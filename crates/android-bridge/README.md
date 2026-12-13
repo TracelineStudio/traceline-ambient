@@ -250,26 +250,32 @@ Kotlin code and preserve their binary class and native method names
 when shrinking (`-keep class org.traceline.ambient.ScorePlayback { *; }`).
 
 ```kotlin
-val score = ScorePlayback.parse(text.encodeToByteArray(),
-    "shared.txt".encodeToByteArray(), shared.encodeToByteArray())
-val renderer = try {
-    ScorePlayback.prepare(score, rateHz, seed, ScorePlayback.Placement.STEREO)
-} finally {
-    ScorePlayback.destroyScore(score)
+val utf8 = text.encodeToByteArray()
+val name = ScorePlayback.companionName(utf8)
+val shared = name?.let { host.loadCompanion(it) }
+val renderer = ScorePlayback.parse(utf8, name?.encodeToByteArray(), shared).use {
+    it.prepare(rateHz, seed, ScorePlayback.Placement.STEREO)
 }
-// Give renderer to native stream setup. The native callback calls
-// ta_score_v1_render; it does not attach to the VM or call JNI.
-// Stop and drain the stream, then call ScorePlayback.destroyRenderer(renderer).
+renderer.use {
+    it.withUnsafeNativeHandle { handle ->
+        // Register handle on native control. The callback calls
+        // ta_score_v1_render without attaching to the VM or calling JNI.
+        host.runAndDrain(handle)
+    }
+}
 ```
 
-Pass `null` for both companion arrays for a self-contained score. A
-`ScorePlayback.ScoreException` carries the status, line and message. To
-pull from a worker instead of a native callback, allocate a direct
-`ByteBuffer` once, set its byte order to `ByteOrder.nativeOrder()` and
-reuse it with `renderOnWorker`. Rendering writes from the start of the
-buffer, ignoring position and limit. Check status and drain or join the
-worker before destruction. Treat handles and seeds in Kotlin `Long` as
-bit patterns; a handle is not an ID and only zero is null.
+The host supplies `loadCompanion` and `runAndDrain`. A name query reads
+no files and does not validate notation. A `ScorePlayback.ScoreException`
+from parsing or preparing carries the status, line and message. A closed
+owner rejects further calls, and closing it again is a no-op. The unsafe
+borrow must stop and drain the stream before returning, even on errors.
+
+To pull from a worker instead, allocate a direct `ByteBuffer` once, set
+its byte order to `ByteOrder.nativeOrder()` and reuse it with
+`renderer.renderOnWorker`. Rendering writes from the start of the buffer,
+ignoring position and limit. Check status and join the worker before
+closing the renderer. Kotlin preserves the seed's 64 bits in `Long`.
 
 Use the existing Android build commands above. To check Kotlin control
 and worker rendering on a desktop JVM with a JDK and `kotlinc`:

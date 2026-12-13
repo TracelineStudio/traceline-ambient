@@ -23,6 +23,20 @@ typedef struct TAScoreRendererV1 TAScoreRendererV1;
 uint32_t ta_score_abi_version(void);
 
 /*
+ * Discover the exact album name before looking up companion text. This
+ * scans the score header, does not validate notation or open files, and
+ * returns TA_SCORE_TEXT_ERROR for invalid UTF-8 or an oversized score.
+ * Supply writable, aligned name_bytes. NULL name with zero capacity
+ * queries the required length. A short buffer returns TA_SCORE_BUFFER_ERROR
+ * and the required length without writing name. Success copies exactly
+ * name_bytes UTF-8 bytes without a terminator. Zero bytes means no name.
+ * Inputs and outputs are not retained and cannot overlap.
+ */
+int32_t ta_score_v1_companion_name(const uint8_t *text, size_t text_bytes,
+                                   uint8_t *name, size_t capacity,
+                                   size_t *name_bytes);
+
+/*
  * Parse on control. Inputs are UTF-8 byte ranges, not C strings. A null
  * pointer requires zero bytes. Supply either no companion (zero lengths)
  * or its exact, nonempty album name and its text. The library never opens
@@ -64,9 +78,9 @@ int32_t ta_score_v1_prepare(const TAScoreV1 *score, uint32_t rate_hz, uint64_t s
  * storage. Both counts are in stereo frames, not samples or bytes.
  * A null or misaligned buffer, frames > capacity, or unrepresentable
  * capacity returns TA_SCORE_BUFFER_ERROR without writes or clock advance.
- * Zero frames are valid with a non-null aligned buffer. The caller guarantees that the
- * pointer actually covers capacity_frames and does not alias the renderer
- * when the metadata is valid.
+ * Zero frames are valid with a non-null aligned buffer. For valid metadata,
+ * the caller guarantees that storage covers capacity_frames and does not
+ * alias the renderer.
  * Render retains no storage and does not allocate, lock, or wait.
  */
 int32_t ta_score_v1_render(TAScoreRendererV1 *renderer, void *interleaved,

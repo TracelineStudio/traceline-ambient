@@ -22,16 +22,12 @@ private func checkedHandle(
 }
 
 private func withScoreUTF8<Result>(
-    _ text: String, _ body: (UnsafePointer<UInt8>?, Int) -> Result
-) -> Result {
+    _ text: String, _ body: (UnsafePointer<UInt8>?, Int) throws -> Result
+) rethrows -> Result {
     let limit = Int(TA_SCORE_V1_MAX_UTF8_BYTES)
-    let bounded = text.utf8.prefix(limit + 1)
-    if bounded.count > limit {
-        // C rejects oversized ranges without reading them. Keep that check
-        // in C so companion errors still point at the requesting album line.
-        return withUnsafePointer(to: UInt8(0)) { body($0, limit + 1) }
-    }
-    return Array(bounded).withUnsafeBufferPointer { body($0.baseAddress, $0.count) }
+    // Keep an actual readable range even when C will reject its length.
+    let bounded = Array(text.utf8.prefix(limit + 1))
+    return try bounded.withUnsafeBufferPointer { try body($0.baseAddress, $0.count) }
 }
 
 /// Prepare on a serialized control thread. This owner does not open files.
@@ -41,6 +37,26 @@ public final class TracelineScore {
     }
 
     public static var abiVersion: UInt32 { ta_score_abi_version() }
+    /// Discover a named companion without validating notation or opening files.
+    public static func companionName(in text: String) throws -> String? {
+        try withScoreUTF8(text) { input, count in
+            var length = 0
+            func check(_ status: Int32) throws {
+                guard status == TA_SCORE_OK else {
+                    throw TracelineScoreError(status: status, line: 0,
+                                              message: "Supply a score of at most 1 MiB in UTF-8")
+                }
+            }
+            try check(ta_score_v1_companion_name(input, count, nil, 0, &length))
+            guard length != 0 else { return nil }
+            var name = [UInt8](repeating: 0, count: length)
+            try name.withUnsafeMutableBufferPointer {
+                try check(ta_score_v1_companion_name(input, count, $0.baseAddress, $0.count, &length))
+            }
+            return String(decoding: name, as: UTF8.self)
+        }
+    }
+
     private let handle: OpaquePointer
 
     public init(_ text: String, companion: (name: String, text: String)? = nil) throws {

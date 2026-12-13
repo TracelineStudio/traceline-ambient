@@ -12,8 +12,10 @@ offline playlist or a preloaded bank.
 
 1. Check `ta_score_abi_version()` and call `ta_score_v1_parse` on
    control. Pass the UTF-8 bytes and byte lengths, without a trailing
-   NUL. For a score with an `album` line, supply its exact name and the
-   companion text. The application locates and reads both documents;
+   NUL. Use `ta_score_v1_companion_name` to discover the exact album name
+   before parsing. It scans the header without validating the score.
+   Supply the name and the companion text if the score names one.
+   The application locates and reads both documents;
    the library never opens them. Parsing returns an opaque score or a
    stable status with a line and message in storage you supply.
 2. Negotiate the stream before starting callbacks. Confirm its actual
