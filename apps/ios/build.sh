@@ -15,9 +15,19 @@ for target in aarch64-apple-ios aarch64-apple-ios-sim; do
     cargo build --locked --release -p traceline-ambient-ios --target "$target"
 done
 
-headers="$root/crates/ios-bridge/include"
 work=$(mktemp -d "$output/package.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
+headers="$work/Headers"
+mkdir -p "$headers"
+cp "$root/crates/ios-bridge/include/"* "$headers/"
+cp "$root/crates/bridge-common/TracelineScore.h" "$headers/"
+cat >> "$headers/module.modulemap" <<'MODULE'
+
+module TracelineScoreBridge {
+    header "TracelineScore.h"
+    export *
+}
+MODULE
 xcodebuild -create-xcframework \
     -library "$CARGO_TARGET_DIR/aarch64-apple-ios/release/libtraceline_ambient_ios.a" \
     -headers "$headers" \

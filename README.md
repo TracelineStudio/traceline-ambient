@@ -65,6 +65,10 @@ The [embedding guide](crates/ambient/docs/embedding.md) covers prepared
 scores, reading sessions and offline playlists. The host owns the audio
 stream and supplies text and assets to the engine.
 
+For native hosts outside Rust, the [score C ABI](crates/bridge-common/README.md)
+ships in the existing iOS and Android bridges, with Swift and
+Kotlin-callable control and native rendering.
+
 ## Score filenames
 
 Save new scores as `.tlscore` in your text editor. These plain UTF-8

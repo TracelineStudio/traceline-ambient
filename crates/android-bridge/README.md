@@ -240,3 +240,57 @@ peak RSS do not qualify the app mixer, and an emulator does not qualify
 an e-ink reader.
 Repeat the three overlap scenarios with `--reading-budget-live` to time
 live synthesis against its own scene–scene reference.
+
+## Standalone score playback from Kotlin
+
+The same shared library exports the [versioned score C ABI][score-abi].
+Use the canonical `crates/bridge-common/TracelineScore.h` with either
+Android ABI. Package the [Java declarations][score-java] alongside your
+Kotlin code and preserve their binary class and native method names
+when shrinking (`-keep class org.traceline.ambient.ScorePlayback { *; }`).
+
+```kotlin
+val utf8 = text.encodeToByteArray()
+val name = ScorePlayback.companionName(utf8)
+val shared = name?.let { host.loadCompanion(it) }
+val renderer = ScorePlayback.parse(utf8, name?.encodeToByteArray(), shared).use {
+    it.prepare(rateHz, seed, ScorePlayback.Placement.STEREO)
+}
+renderer.use {
+    it.withUnsafeNativeHandle { handle ->
+        // Register handle on native control. The callback calls
+        // ta_score_v1_render without attaching to the VM or calling JNI.
+        host.runAndDrain(handle)
+    }
+}
+```
+
+The host supplies `loadCompanion` and `runAndDrain`. Treat the queried
+name as untrusted text. Resolve it only within the score's authorized
+document context, not as an unrestricted path. A name query reads no
+files and does not validate notation. A `ScorePlayback.ScoreException`
+from parsing or preparing carries the status, line and message. A closed
+owner rejects further calls, and closing it again is a no-op. The unsafe
+borrow rejects other renderer operations while active. Stop and drain
+the native stream before returning from it, even on errors.
+
+To pull from a worker instead, allocate a direct `ByteBuffer` once, set
+its byte order to `ByteOrder.nativeOrder()` and reuse it with
+`renderer.renderOnWorker`. Rendering writes from the start of the buffer,
+ignoring position and limit. Check status and join the worker before
+closing the renderer. Kotlin preserves the seed's 64 bits in `Long`.
+
+Use the existing Android build commands above. To check Kotlin control
+and worker rendering on a desktop JVM with a JDK and `kotlinc`:
+
+```sh
+cargo build --locked --release -p traceline-ambient-android
+crates/android-bridge/tests/score-host.sh
+```
+
+The probe compares worker PCM with a native callback on the same host,
+and joins the native thread before destruction. It does not claim that
+Android audio output or any emulator/device timing has been tested.
+
+[score-abi]: ../bridge-common/README.md
+[score-java]: java/org/traceline/ambient/ScorePlayback.java

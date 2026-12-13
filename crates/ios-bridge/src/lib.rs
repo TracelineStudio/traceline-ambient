@@ -13,7 +13,10 @@ use std::{
 };
 use traceline_score::{AmbientConfig, AmbientEngine, Piece, Playlist, SoundBank};
 
+#[path = "../../bridge-common/score.rs"]
+mod score_abi;
 mod sequence;
+
 #[path = "../../bridge-common/sound.rs"]
 mod sound;
 #[cfg(test)]
