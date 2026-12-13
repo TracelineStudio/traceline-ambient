@@ -30,6 +30,8 @@ struct Score: Equatable, Identifiable {
         Self(id: "foundry", title: "Foundry"),
         Self(id: "four-hours", title: "Four hours"),
         Self(id: "halo", title: "Halo"),
+        Self(id: "infinitary-piano-fixed-loop", title: "Infinitary piano: fixed loop"),
+        Self(id: "infinitary-piano-generative-loop", title: "Infinitary piano: generative loop"),
         Self(id: "lantern", title: "Lantern"),
         Self(id: "mirage", title: "Mirage"),
         Self(id: "nebula-1", title: "Nebula"),

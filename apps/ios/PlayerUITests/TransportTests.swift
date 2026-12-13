@@ -226,6 +226,61 @@ final class TransportTests: XCTestCase {
         assertScreen(score: "Four hours", state: "Stopped", seconds: 0)
     }
 
+    func testInfinitaryPianoPiecesKeepPlayingPastTheirLoopBoundaries() throws {
+        // The iPhone catalog ships both piano loops as separate Pieces that play until stopped.
+        executionTimeAllowance = 180
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments += ["--observe-mixer"]
+        app.launch()
+
+        let pieces = app.descendants(matching: .any)["library-pieces"]
+        let scroll = app.scrollViews.firstMatch
+        let navigationBar = app.navigationBars.firstMatch
+        // The score clock displays whole seconds; wait past 8 or 16 bars at 54 BPM.
+        for (variant, bars) in [("fixed", 8), ("generative", 16)] {
+            let title = "Infinitary piano: \(variant) loop"
+            let row = pieces.buttons["score-infinitary-piano-\(variant)-loop"]
+            XCTAssertEqual(row.label, title)
+            for _ in 0..<3 {
+                if row.isHittable && row.frame.minY >= navigationBar.frame.maxY { break }
+                scroll.swipeUp(velocity: .slow)
+            }
+            XCTAssertTrue(row.isHittable)
+            XCTAssertGreaterThanOrEqual(row.frame.minY, navigationBar.frame.maxY)
+            if variant == "fixed" {
+                let generative = pieces.buttons["score-infinitary-piano-generative-loop"]
+                if generative.frame.maxY > scroll.frame.maxY {
+                    let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+                    let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+                    start.press(forDuration: 0, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0)
+                }
+                keep("Both piano loops in Pieces")
+            }
+            let beforeTap = try XCTUnwrap(mixer)
+            row.tap()
+            _ = try requireSignal(after: beforeTap.audible)
+            scroll.swipeDown(velocity: .fast)
+            assertScreen(score: title, state: "Playing")
+            XCTAssertFalse(app.staticTexts["current-part"].exists)
+
+            let boundary = Double(bars * 4 * 60) / 54
+            let pastBoundary = Int(boundary.rounded(.up))
+            waitUntil("\(title) reaches \(pastBoundary)s without stopping", timeout: boundary + 12) {
+                self.seconds >= pastBoundary || self.app.staticTexts["playback-state"].label != "Playing"
+            }
+            XCTAssertGreaterThanOrEqual(seconds, pastBoundary)
+            let atBoundary = try XCTUnwrap(mixer)
+            let continuing = try requireSignal(after: atBoundary.audible)
+            XCTAssertEqual(continuing.drain, beforeTap.drain)
+            assertScreen(score: title, state: "Playing")
+            keep("\(variant) loop playing past its first cycle")
+
+            app.buttons["stop"].tap()
+            assertScreen(score: title, state: "Stopped", seconds: 0)
+        }
+    }
+
     func testAuthoredWorkPresentsItsHandoffAndFiniteEnding() throws {
         // TRA-56: run the shortest complete bundled work without compressing
         // its authored time. The mixer must present quiet output before reset.
