@@ -41,6 +41,8 @@ final class TransportTests: XCTestCase {
         keep("Foundry playing after one tap")
         let foundry = try requireSignal(after: 0)
         waitUntil("Foundry advances after the row tap") { self.seconds >= 3 }
+        XCTAssertEqual(metadata, "Foundry|—|—|—")
+        assertArtwork("Solo Play")
 
         app.buttons["pause"].tap()
         assertScreen(score: "Foundry", state: "Paused")
@@ -48,12 +50,21 @@ final class TransportTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(paused, 3)
         let pausedMixer = try requireDrain(after: foundry.drain, action: "Pause")
         assertStable(seconds: paused, audible: pausedMixer.audible)
+        assertArtwork("Solo Pause", rate: 0.0)
+        let pausedPosition = try XCTUnwrap(Double(debugReading("now-playing-elapsed")))
+        XCTAssertGreaterThanOrEqual(pausedPosition, Double(paused))
+        XCTAssertLessThan(pausedPosition, Double(paused + 1))
         keep("Foundry paused with elapsed time")
         foundryRow.tap()
         assertScreen(score: "Foundry", state: "Playing")
         XCTAssertGreaterThanOrEqual(seconds, paused)
+        let resumedPosition = try XCTUnwrap(Double(debugReading("now-playing-elapsed")))
+        XCTAssertGreaterThanOrEqual(resumedPosition, pausedPosition)
+        XCTAssertLessThan(resumedPosition, pausedPosition + 1)
+        print("Now Playing elapsed: paused at \(pausedPosition)s, resumed at \(resumedPosition)s")
         waitUntil("Tapping paused Foundry continues from its held position") { self.seconds > paused }
         let resumed = try requireSignal(after: pausedMixer.audible)
+        assertArtwork("Solo Resume")
 
         let beforeRetap = seconds
         foundryRow.tap()
@@ -67,6 +78,9 @@ final class TransportTests: XCTestCase {
         assertScreen(score: "Foundry", state: "Stopped", seconds: 0)
         let stopped = try requireDrain(after: continuing.drain, action: "Stop")
         assertStable(seconds: 0, audible: stopped.audible)
+        let stoppedMetadata = debugReading("now-playing-artwork")
+        XCTAssertEqual(stoppedMetadata, "None")
+        print("Now Playing artwork — Solo Stop: \(stoppedMetadata)")
         keep("Foundry stopped at zero")
 
         foundryRow.tap()
@@ -296,11 +310,13 @@ final class TransportTests: XCTestCase {
             self.metadata == "Blazing Rides I: the oath|—|0|4"
         }
         let opening = try requireSignal(after: 0)
+        assertArtwork("First part")
         let part = app.staticTexts["current-part"]
         waitUntil("The riders arrive in the real crossfade", timeout: 150) {
             part.label == "Part 2 of 4: Blazing Rides II: the riders"
         }
         XCTAssertEqual(metadata, "Blazing Rides II: the riders|—|1|4")
+        assertArtwork("Authored handoff")
         let metadataElapsed = try XCTUnwrap(Double(debugReading("now-playing-elapsed")))
         XCTAssertGreaterThanOrEqual(metadataElapsed, 0)
         XCTAssertLessThan(metadataElapsed, 3)
@@ -324,7 +340,9 @@ final class TransportTests: XCTestCase {
         XCTAssertEqual(drainAtStop, finale.drain + 1, "Mixer quiet must precede Stopped")
         let ended = try requireDrain(after: finale.drain, action: "Natural ending")
         assertScreen(score: "Blazing Rides", state: "Stopped", seconds: 0)
-        XCTAssertEqual(metadata, "None")
+        let endedMetadata = metadata
+        XCTAssertEqual(endedMetadata, "None")
+        print("Now Playing metadata — Natural end: \(endedMetadata)")
         assertStable(seconds: 0, audible: ended.audible)
         keep("Whole work ends stopped at zero")
         app.buttons["play"].tap()
@@ -372,6 +390,14 @@ final class TransportTests: XCTestCase {
     }
 
     private var metadata: String { debugReading("now-playing") }
+
+    private func assertArtwork(_ state: String, rate: Double = 1.0,
+                               file: StaticString = #filePath, line: UInt = #line) {
+        // TRA-160: adding a small artwork preview must leave artist and rate intact.
+        let artwork = debugReading("now-playing-artwork")
+        XCTAssertEqual(artwork, "1024.0×1024.0 → 24.0×24.0 | Traceline Score | \(rate)", file: file, line: line)
+        print("Now Playing artwork — \(state): \(artwork)")
+    }
 
     private func backToLibrary() {
         app.navigationBars.buttons.firstMatch.tap()

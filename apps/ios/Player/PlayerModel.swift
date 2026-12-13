@@ -1,6 +1,7 @@
 import AVFAudio
 import Combine
 import MediaPlayer
+import UIKit
 
 @MainActor
 final class PlayerModel: ObservableObject {
@@ -36,8 +37,18 @@ final class PlayerModel: ObservableObject {
                 MPNowPlayingInfoPropertyPlaybackQueueIndex, MPNowPlayingInfoPropertyPlaybackQueueCount]
             .map { info[$0].map { String(describing: $0) } ?? "—" }.joined(separator: "|")
     }
+
+    var metadataArtworkReport: String {
+        guard let info = MPNowPlayingInfoCenter.default().nowPlayingInfo else { return "None" }
+        guard let artwork = info[MPMediaItemPropertyArtwork] as? MPMediaItemArtwork else { return "Missing" }
+        guard let preview = artwork.image(at: CGSize(width: 24, height: 24)) else { return "No preview" }
+        let artist = info[MPMediaItemPropertyArtist] as? String ?? "—"
+        let rate = info[MPNowPlayingInfoPropertyPlaybackRate] as? Double ?? -1
+        return "\(artwork.bounds.width)×\(artwork.bounds.height) → \(preview.size.width)×\(preview.size.height) | \(artist) | \(rate)"
+    }
     #endif
 
+    private lazy var nowPlayingArtwork = UIImage(named: "NowPlayingArtwork").map(Self.makeArtwork)
     private let session = AVAudioSession.sharedInstance()
     private var run: AudioRun?
     private var documentOpen: Task<Void, Never>?
@@ -502,6 +513,19 @@ final class PlayerModel: ObservableObject {
         remoteTargets.append((command, target))
     }
 
+    private nonisolated static func makeArtwork(_ image: UIImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: image.size) { size in
+            guard size != image.size, size.width.isFinite, size.height.isFinite,
+                  size.width > 0, size.height > 0 else { return image }
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.opaque = true
+            return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                image.draw(in: CGRect(origin: .zero, size: size))
+            }
+        }
+    }
+
     private func publishNowPlaying() {
         let remote = MPRemoteCommandCenter.shared()
         remote.playCommand.isEnabled = state == .paused && !interruptionInProgress
@@ -525,6 +549,7 @@ final class PlayerModel: ObservableObject {
             info[MPNowPlayingInfoPropertyPlaybackQueueCount] = parts.count
             if work.release == .album { info[MPMediaItemPropertyAlbumTitle] = work.title }
         }
+        if let nowPlayingArtwork { info[MPMediaItemPropertyArtwork] = nowPlayingArtwork }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 }
