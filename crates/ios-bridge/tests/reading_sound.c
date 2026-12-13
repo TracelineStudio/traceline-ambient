@@ -99,12 +99,7 @@ static void budget(TASoundState one, TASoundState two) {
 }
 
 int main(int argc, char **argv) {
-    if ((argc == 4 || argc == 5) && strcmp(argv[1], "--reading-budget") == 0) {
-        assert(argc == 4 || strcmp(argv[4], "lines") == 0 || strcmp(argv[4], "strings") == 0);
-        reading_budget(argv[2], (uint32_t)strtoul(argv[3], NULL, 10),
-                       argc == 5 && strcmp(argv[4], "strings") == 0);
-        return 0;
-    }
+    if (run_budget(argc, argv)) return 0;
     const uint8_t seed_bytes[] = {'A', 0, 0xf0, 0x9f, 0x94, 0x94};
     const uint8_t bad[] = {0xc0, 0x80};
     uint64_t seed = 0;

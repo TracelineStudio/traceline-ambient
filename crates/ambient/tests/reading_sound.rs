@@ -1070,13 +1070,15 @@ fn score_phrase_uses_section_entry_and_lente_keeps_starting_tempo() {
     );
     let to = written(DRIFT, 7);
     let next = ReadingState::from(state());
-    for (mode, start, end) in [
-        (Transition::Phrase, 16_000, 18_000),
-        (Transition::Lente, 8_000, 72_000),
+    for (mode, request, start, end) in [
+        (Transition::Phrase, 8_000, 16_000, 18_000),
+        (Transition::Lente, 8_000, 8_000, 72_000),
+        // The audible score is still at 120 BPM; its prepared frames reach 60 BPM.
+        (Transition::Lente, 15_800, 15_800, 79_800),
     ] {
         let (mut control, mut audio) = SoundEngine::prepare_reading(8_000, source.clone()).unwrap();
         let (_, mut unchanged) = SoundEngine::prepare_reading(8_000, source.clone()).unwrap();
-        control.apply_reading_state_at(8_000, &to, mode).unwrap();
+        control.apply_reading_state_at(request, &to, mode).unwrap();
         let prefix = render(&mut audio, start + 128);
         let baseline = render(&mut unchanged, start + 128);
         assert!(bits(

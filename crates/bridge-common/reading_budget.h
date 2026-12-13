@@ -72,7 +72,15 @@ static TASoundScore *stress_score(uint64_t seed, bool strings) {
     return score;
 }
 
-static void reading_budget(const char *scenario, uint32_t block, bool strings) {
+static void advance_budget(TASound *audio, uint32_t frames, uint32_t block, float *pcm) {
+    while (frames) {
+        uint32_t take = frames < block ? frames : block;
+        assert(ta_sound_render(audio, pcm, take, block) == TA_SOUND_OK);
+        frames -= take;
+    }
+}
+
+static void reading_budget(const char *scenario, uint32_t block, bool strings, bool live) {
     enum { RATE = 48000, MEASURES = 4096 };
     assert(block == 128 || block == 256);
     TASoundState scene = {"scifi", "ambient", 3, 7, 0};
@@ -80,6 +88,7 @@ static void reading_budget(const char *scenario, uint32_t block, bool strings) {
     bool first_score = strcmp(scenario, "score") == 0 || strcmp(scenario, "score-score") == 0;
     bool second_score = strcmp(scenario, "scene-score") == 0 || strcmp(scenario, "score-score") == 0;
     bool solo = strcmp(scenario, "scene") == 0 || strcmp(scenario, "score") == 0;
+    assert(!live || !solo);
     assert(solo || second_score || strcmp(scenario, "scene-scene") == 0);
     TASoundScore *a = first_score ? stress_score(7, strings) : NULL;
     TASoundScore *b = second_score ? stress_score(9, strings) : NULL;
@@ -90,35 +99,40 @@ static void reading_budget(const char *scenario, uint32_t block, bool strings) {
     // Preserve the scene reference interval. At 300 BPM this is five
     // score steps, so both decks start notes and percussion together.
     const uint32_t interval = RATE / 4;
-    for (uint32_t at = 0; at < interval;) {
-        uint32_t take = interval - at < block ? interval - at : block;
-        assert(ta_sound_render(audio, pcm, take, block) == TA_SOUND_OK);
-        at += take;
-    }
+    advance_budget(audio, interval, block, pcm);
     uint64_t single = peak_kib();
     uint64_t timing[MEASURES];
     const uint64_t period = UINT64_C(1000000000) * block / RATE;
-    const uint32_t fade = RATE / 20;
+    // Two seconds fit inside four bars even at the maximum score tempo (300 BPM).
+    const uint32_t fade = live ? 2 * RATE : RATE / 20;
     const uint32_t calls_per_fade = (fade + block - 1) / block;
-    const size_t count = solo ? MEASURES : MEASURES / calls_per_fade * calls_per_fade;
+    const size_t group = calls_per_fade * (live ? 2 : 1);
+    const size_t count = solo ? MEASURES : MEASURES / group * group;
     for (size_t i = 0; i < count; i++) {
         if (!solo && i % calls_per_fade == 0) {
-            if (i != 0) {
-                // Pad the incoming deck to an aligned step, after all
-                // four short cues have ended. None of that padding is timed.
-                for (uint32_t tail = calls_per_fade * block; tail < interval;) {
-                    uint32_t take = interval - tail < block ? interval - tail : block;
-                    assert(ta_sound_render(audio, pcm, take, block) == TA_SOUND_OK);
-                    tail += take;
-                }
-            }
             const bool forward = i / calls_per_fade % 2 == 0;
+            if (i != 0 && live) {
+                // The live window ends before the fade does. Start the opposite
+                // direction in a fresh session, at the same outgoing step.
+                assert(ta_sound_missed_cues(audio) == 0);
+                ta_sound_destroy(audio);
+                const TASoundScore *from = forward ? a : b;
+                audio = from ? ta_sound_create_score(RATE, from, 0)
+                    : ta_sound_create(RATE, forward ? &scene : &other);
+                assert(audio);
+                advance_budget(audio, interval, block, pcm);
+            } else if (i != 0) {
+                advance_budget(audio, interval - calls_per_fade * block, block, pcm);
+            }
+            const char *mode = live ? "lente" : "immediate";
             const TASoundScore *score = forward ? b : a;
-            int rc = score ? ta_sound_apply_score(audio, score, 0, "immediate", TA_SOUND_NEXT, NULL)
-                : ta_sound_apply_state(audio, forward ? &other : &scene, "immediate", TA_SOUND_NEXT, NULL);
+            int rc = score ? ta_sound_apply_score(audio, score, 0, mode, TA_SOUND_NEXT, NULL)
+                : ta_sound_apply_state(audio, forward ? &other : &scene, mode, TA_SOUND_NEXT, NULL);
             assert(rc == TA_SOUND_OK);
         }
-        if ((!solo && i % calls_per_fade == 0) || (solo && i % (interval / block + 1) == 0)) {
+        if ((!solo && i % calls_per_fade == 0) ||
+            (live && (i % calls_per_fade) % (interval / block + 1) == 0) ||
+            (solo && i % (interval / block + 1) == 0)) {
             for (size_t cue = 0; cue < 4; cue++) {
                 assert(ta_sound_trigger(audio, "craquement", TA_SOUND_NEXT, NULL) == TA_SOUND_OK);
             }
@@ -137,8 +151,20 @@ static void reading_budget(const char *scenario, uint32_t block, bool strings) {
     qsort(timing, count, sizeof *timing, by_duration);
     size_t overruns = 0;
     for (size_t i = 0; i < count; i++) overruns += timing[i] >= period;
+    if (live) puts("Overlap: live synthesis (lente)");
     if (first_score || second_score) printf("Texture: %s\n", strings ? "strings" : "lines");
     printf("%s @ %d Hz / %u frames, %zu calls: p99 %.3f ms, p99.9 %.3f ms, max %.3f ms, period %.3f ms, overruns %zu; process peak RSS KiB before/one/peak=%" PRIu64 "/%" PRIu64 "/%" PRIu64 "; missed cues %" PRIu64 "\n",
            scenario, RATE, block, count, timing[(count * 99 + 99) / 100 - 1] / 1e6, timing[(count * 999 + 999) / 1000 - 1] / 1e6,
            timing[count - 1] / 1e6, period / 1e6, overruns, empty, single, peak, missed);
+}
+
+static bool run_budget(int argc, char **argv) {
+    if (argc < 2 || (strcmp(argv[1], "--reading-budget") != 0 &&
+                     strcmp(argv[1], "--reading-budget-live") != 0)) return false;
+    assert(argc == 4 || argc == 5);
+    assert(argc == 4 || strcmp(argv[4], "lines") == 0 || strcmp(argv[4], "strings") == 0);
+    reading_budget(argv[2], (uint32_t)strtoul(argv[3], NULL, 10),
+                   argc == 5 && strcmp(argv[4], "strings") == 0,
+                   strcmp(argv[1], "--reading-budget-live") == 0);
+    return true;
 }

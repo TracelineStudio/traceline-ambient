@@ -238,3 +238,5 @@ hardware. Run each score scenario once with `lines` and once with
 `strings`. The test works without audio output; its callback timings and
 peak RSS do not qualify the app mixer, and an emulator does not qualify
 an e-ink reader.
+Repeat the three overlap scenarios with `--reading-budget-live` to time
+live synthesis against its own scene–scene reference.

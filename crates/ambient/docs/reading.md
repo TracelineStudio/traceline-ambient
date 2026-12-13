@@ -223,6 +223,14 @@ textures: three monophonic lines with five percussion tracks, and
 six-note string chords with all six percussion tracks. Both use tempo
 300 and synthesiser-setting curves. Lines start every half step and
 strings every step. The probe submits four cues together.
+Keep the `--reading-budget` rows for solo playback and immediate fades:
+these fades consume the score reserve. Also run `--reading-budget-live`
+with `scene-scene`, `scene-score` and `score-score` at each block size,
+using both textures for each score overlap. This times two seconds of
+`lente` in each direction, with four cues repeatedly triggered together.
+Both `lente` and `phrase` refill the score reserve while they mix; the
+live probe times that synthesis, not the wait for a phrase boundary.
+Compare each overlap only to the same mode and block's scene–scene row.
 Compare the time spent in the callback, not the app's audio routing:
 `p99`, `p99.9`, maximum, missed deadlines and process peak resident
 memory. Look for a score `p99` no greater than 1.5 times the comparable

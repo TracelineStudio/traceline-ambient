@@ -95,6 +95,8 @@ To measure written playback with the same native entry point, pass
 128 and 256 frames in separate processes at 48 kHz. Run each score
 scenario once with `lines` and once with `strings`. The probe prints
 its callback percentiles, maximum, overrun count and process peak RSS.
+Repeat the three overlap scenarios with `--reading-budget-live` to time
+live synthesis against its own scene–scene reference.
 For iPhone qualification use a disposable device runner linked against
 the same static library, not the simulator. The probe does not run
 inside the reading app or use the system audio output.
