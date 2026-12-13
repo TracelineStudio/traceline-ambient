@@ -6,7 +6,7 @@ use traceline_score::{AmbientEngine, Piece, RenderSpec, Spatial};
 const OK: i32 = 0;
 const INVALID: i32 = -1;
 const TEXT_ERROR: i32 = -2;
-const BUFFER_ERROR: i32 = -3;
+pub(super) const BUFFER_ERROR: i32 = -3;
 
 pub struct TAScoreV1(Piece);
 pub struct TAScoreRendererV1(AmbientEngine);
@@ -195,6 +195,14 @@ pub unsafe extern "C" fn ta_score_v1_prepare(
     OK
 }
 
+fn stereo_samples(frames: u32, capacity: u32, max_slice_bytes: usize) -> Option<usize> {
+    let capacity_bytes = u64::from(capacity) * (2 * size_of::<f32>()) as u64;
+    if frames > capacity || capacity_bytes > max_slice_bytes as u64 {
+        return None;
+    }
+    Some(frames as usize * 2)
+}
+
 /// # Safety
 /// The renderer must be live and used exclusively for this call. The aligned
 /// buffer must cover `capacity_frames` writable stereo frames and be disjoint
@@ -210,16 +218,15 @@ pub unsafe extern "C" fn ta_score_v1_render(
         return INVALID;
     }
     let stereo = interleaved.cast::<MaybeUninit<f32>>();
-    if stereo.is_null()
-        || !stereo.is_aligned()
-        || frames > capacity_frames
-        || u64::from(capacity_frames) * (2 * size_of::<f32>()) as u64 > isize::MAX as u64
-    {
+    if stereo.is_null() || !stereo.is_aligned() {
         return BUFFER_ERROR;
     }
+    let Some(samples) = stereo_samples(frames, capacity_frames, isize::MAX as usize) else {
+        return BUFFER_ERROR;
+    };
     (*renderer)
         .0
-        .render_uninit(slice::from_raw_parts_mut(stereo, frames as usize * 2));
+        .render_uninit(slice::from_raw_parts_mut(stereo, samples));
     OK
 }
 

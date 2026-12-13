@@ -21,6 +21,19 @@ private func checkedHandle(
     return handle
 }
 
+private func withScoreUTF8<Result>(
+    _ text: String, _ body: (UnsafePointer<UInt8>?, Int) -> Result
+) -> Result {
+    let limit = Int(TA_SCORE_V1_MAX_UTF8_BYTES)
+    let bounded = text.utf8.prefix(limit + 1)
+    if bounded.count > limit {
+        // C rejects oversized ranges without reading them. Keep that check
+        // in C so companion errors still point at the requesting album line.
+        return withUnsafePointer(to: UInt8(0)) { body($0, limit + 1) }
+    }
+    return Array(bounded).withUnsafeBufferPointer { body($0.baseAddress, $0.count) }
+}
+
 /// Prepare on a serialized control thread. This owner does not open files.
 public final class TracelineScore {
     public enum Placement {
@@ -35,16 +48,12 @@ public final class TracelineScore {
             throw TracelineScoreError(status: TA_SCORE_INVALID, line: 0,
                                       message: "Supply a nonempty companion name")
         }
-        let input = Array(text.utf8)
-        let name = companion.map { Array($0.name.utf8) } ?? []
-        let shared = companion.map { Array($0.text.utf8) } ?? []
         handle = try checkedHandle { out, line, diagnostic in
-            input.withUnsafeBufferPointer { input in
-                name.withUnsafeBufferPointer { name in
-                    shared.withUnsafeBufferPointer { shared in
-                        ta_score_v1_parse(input.baseAddress, input.count, name.baseAddress, name.count,
-                                       shared.baseAddress, shared.count, out, line,
-                                       diagnostic.baseAddress, diagnostic.count)
+            withScoreUTF8(text) { input, inputCount in
+                withScoreUTF8(companion?.name ?? "") { name, nameCount in
+                    withScoreUTF8(companion?.text ?? "") { shared, sharedCount in
+                        ta_score_v1_parse(input, inputCount, name, nameCount, shared, sharedCount,
+                                          out, line, diagnostic.baseAddress, diagnostic.count)
                     }
                 }
             }

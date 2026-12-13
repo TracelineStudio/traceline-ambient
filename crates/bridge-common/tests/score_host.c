@@ -55,7 +55,7 @@ int main(int argc, char **argv) {
     assert(!wrong && line == 0 && strstr((char *)message, "UTF-8"));
     text[0] = first;
     assert(ta_score_v1_parse(text, text_len, name, sizeof(name) - 1, shared,
-                          1024 * 1024 + 1, &wrong, &line, message,
+                          TA_SCORE_V1_MAX_UTF8_BYTES + 1, &wrong, &line, message,
                           sizeof(message)) == TA_SCORE_TEXT_ERROR);
     assert(!wrong && line == 5 && strstr((char *)message, "1 MiB"));
 

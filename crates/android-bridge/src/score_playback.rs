@@ -126,9 +126,13 @@ extern "system" fn Java_org_traceline_ambient_ScorePlayback_renderWorkerNative<'
     frames: jint,
 ) -> jint {
     env.with_env(|env| -> Result<_> {
-        let address = env.get_direct_buffer_address(&buffer)?;
-        let capacity = env.get_direct_buffer_capacity(&buffer)? / (2 * size_of::<f32>());
-        let capacity = capacity.min(u32::MAX as usize) as u32;
+        let (Ok(address), Ok(capacity)) = (
+            env.get_direct_buffer_address(&buffer),
+            env.get_direct_buffer_capacity(&buffer),
+        ) else {
+            return Ok(BUFFER_ERROR);
+        };
+        let capacity = (capacity / (2 * size_of::<f32>())).min(u32::MAX as usize) as u32;
         // Java rejects non-direct and read-only views. The worker owns both
         // borrows exclusively, so the C path can validate and render normally.
         Ok(

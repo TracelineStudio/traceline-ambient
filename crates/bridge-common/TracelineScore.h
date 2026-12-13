@@ -9,6 +9,7 @@ extern "C" {
 #endif
 
 #define TA_SCORE_ABI_VERSION (1)
+#define TA_SCORE_V1_MAX_UTF8_BYTES (1048576)
 #define TA_SCORE_OK (0)
 #define TA_SCORE_INVALID (-1)
 #define TA_SCORE_TEXT_ERROR (-2)

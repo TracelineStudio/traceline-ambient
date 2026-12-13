@@ -75,3 +75,15 @@ fn score_render_matches_rust_without_heap_activity() {
         println!("Morning window: 32768 stereo frames bit-identical (127 vs 256); alloc/realloc/free {heap:?}");
     }
 }
+
+// TRA-155 native ABI: exercise the same size check with a 32-bit slice limit
+// even when the host probe itself is not a 32-bit executable.
+#[test]
+fn score_capacity_rejects_ranges_above_32_bit_slice_limit() {
+    let max_bytes = i32::MAX as usize;
+    assert_eq!(
+        stereo_samples(268_435_455, 268_435_455, max_bytes),
+        Some(536_870_910)
+    );
+    assert_eq!(stereo_samples(0, 268_435_456, max_bytes), None);
+}

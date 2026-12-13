@@ -3,6 +3,9 @@ package org.traceline.ambient
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.channels.FileChannel
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
 
 // TRA-155 native adapter: call JNI on control/worker and C on a native callback.
 object ScorePlaybackProbe {
@@ -36,6 +39,16 @@ object ScorePlaybackProbe {
                 check(ScorePlayback.renderOnWorker(worker, bad, frames) == ScorePlayback.BUFFER_ERROR)
             }
             check(ScorePlayback.renderOnWorker(worker, workerPcm, -1) == ScorePlayback.BUFFER_ERROR)
+            val empty = Files.createTempFile("score-worker", ".pcm")
+            try {
+                FileChannel.open(empty, StandardOpenOption.READ, StandardOpenOption.WRITE).use { file ->
+                    val mapping = file.map(FileChannel.MapMode.READ_WRITE, 0, 0)
+                    check(mapping.isDirect && !mapping.isReadOnly)
+                    check(ScorePlayback.renderOnWorker(worker, mapping, frames) == ScorePlayback.BUFFER_ERROR)
+                }
+            } finally {
+                Files.delete(empty)
+            }
             check(ScorePlayback.frames(worker) == 0L && workerPcm.getFloat(0) == -17f)
             // Position and limit do not describe the direct allocation's writable capacity.
             workerPcm.position(8).limit(16)

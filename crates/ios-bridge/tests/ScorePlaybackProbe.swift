@@ -16,6 +16,27 @@ import TracelineScoreBridge
             precondition(error.status == TA_SCORE_TEXT_ERROR && error.line == 5)
             precondition(error.message.contains("shared.txt"))
         }
+        let oversized = String(repeating: "#", count: Int(TA_SCORE_V1_MAX_UTF8_BYTES) + 1)
+        func expectOversize(
+            _ score: String, _ companion: (name: String, text: String)?, line: UInt32
+        ) throws {
+            do {
+                _ = try TracelineScore(score, companion: companion)
+                preconditionFailure("oversized input was accepted")
+            } catch let error as TracelineScoreError {
+                precondition(error.status == TA_SCORE_TEXT_ERROR && error.line == line)
+                precondition(error.message.contains("1 MiB"))
+            }
+        }
+        try expectOversize(oversized, nil, line: 0)
+        try expectOversize(text, ("shared.txt", oversized), line: 5)
+        do {
+            _ = try TracelineScore(text, companion: ("unrequested.txt", oversized))
+            preconditionFailure("missing companion was accepted")
+        } catch let error as TracelineScoreError {
+            precondition(error.status == TA_SCORE_TEXT_ERROR && error.line == 5)
+            precondition(error.message.contains("supply the companion text for « shared.txt »"))
+        }
         func prepare() throws -> TracelineScoreRenderer {
             let score = try TracelineScore(text, companion: ("shared.txt", companion))
             return try score.prepare(rateHz: 48000, seed: 0xfe87_6543_2109_abcd)
@@ -33,6 +54,6 @@ import TracelineScoreBridge
         owner = nil
         precondition(retired == nil)
         precondition(pcm.allSatisfy(\.isFinite) && pcm.contains { $0 != 0 })
-        print("Swift score: diagnostic at line 5; native callback rendered \(frames) frames; joined before releasing owner")
+        print("Swift score: diagnostics and oversized inputs checked; native callback rendered \(frames) frames; joined before releasing owner")
     }
 }
