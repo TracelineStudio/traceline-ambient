@@ -3630,7 +3630,7 @@ impl Piece {
         let mut add_line = |line, inside, raw| -> Result<(), PieceError> {
             budget
                 .charge(|| 1)
-                .map_err(|message| located(line, inside, message.into()))?;
+                .map_err(|message| located(line, inside, message))?;
             lines.push((line, inside, raw));
             Ok(())
         };
